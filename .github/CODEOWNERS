@@ -1,0 +1,31 @@
+
+# Default
+
+* @PhamMinhTriet005
+
+# Shared Docs, Project Settings & Production Scenes
+/Docs/                                              @PhamMinhTriet005 @NHThong23 @Phu2302
+/ProjectSettings/                                   @PhamMinhTriet005 @NHThong23 @Phu2302
+/Packages/                                          @PhamMinhTriet005 @NHThong23 @Phu2302
+/Assets/Project/Scripts/Core/                       @PhamMinhTriet005 @NHThong23 @Phu2302
+/Assets/Scenes/Production/                          @PhamMinhTriet005 @NHThong23 @Phu2302
+
+# Player, Combat & 2D Physics
+/Assets/Project/Scripts/Gameplay/                   @NHThong23
+/Assets/Project/Scripts/Physics2D/                  @NHThong23
+/Assets/Project/Prefabs/Player/                     @NHThong23
+/Assets/Scenes/Sandboxes/Sandbox_M1_Physics.unity   @NHThong23
+
+# AI, Boss & Combat Balance
+/Assets/Project/Scripts/AI/                         @PhamMinhTriet005
+/Assets/Project/Scripts/Combat/                     @PhamMinhTriet005
+/Assets/Project/Data/                               @PhamMinhTriet005
+/Assets/Project/Prefabs/Enemies/                    @PhamMinhTriet005
+/Assets/Scenes/Sandboxes/Sandbox_M2_AI.unity        @PhamMinhTriet005
+
+# Network (NGO), UI/UX, Audio & World
+/Assets/Project/Scripts/Network/                    @Phu2302
+/Assets/Project/Scripts/UI/                         @Phu2302
+/Assets/Project/Audio/                              @Phu2302
+/Assets/Project/Prefabs/UI_Network/                 @Phu2302
+/Assets/Scenes/Sandboxes/Sandbox_M3_NetUI.unity		@Phu2302
