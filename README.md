@@ -96,6 +96,7 @@ Every design or scope change made during implementation and playtesting is logge
 | Change ID & Date | GDD Section | Original GDD Specification | Updated Implementation | Playtest Evidence / Rationale |
 | :--- | :--- | :--- | :--- | :--- |
 | `CHG-001` (2026-11-19) | All Sections | Initial GDD Baseline | Initial repository & architecture setup | Formal acceptance baseline for development. |
+| `CHG-002` (2026-11-27) | §2.2 Table 2.1 (Interact) | Interact / Loot on `G` / `Left Click` | `Interact` input action bound to `G` (+ D-Pad Down) only | `Left Click` is already Primary Attack; binding both would swing the weapon on every loot pickup. Click-to-loot can be added later by the UI layer on hovered items. |
 
 ## 8. External Asset Credits & Licenses
 

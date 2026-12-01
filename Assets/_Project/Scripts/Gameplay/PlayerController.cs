@@ -1,0 +1,257 @@
+using System.Collections.Generic;
+using Eldoria.Core;
+using Eldoria.PhysicsSystems;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Eldoria.Gameplay
+{
+    /// <summary>
+    /// Local player controller (GDD Table 2.1): WASD 8-directional movement decoupled from mouse /
+    /// right-stick aiming, dodge-roll with i-frames, skill slots, potion and interact.
+    /// Reads the project-wide "Player" action map so keybinds can be remapped from the Settings UI.
+    /// </summary>
+    [RequireComponent(typeof(KinematicMotor2D), typeof(PlayerCombatant), typeof(SkillCaster))]
+    [DisallowMultipleComponent]
+    public class PlayerController : MonoBehaviour
+    {
+        public const float MinAimSensitivity = 0.1f;
+        public const float MaxAimSensitivity = 3f;
+
+        [Header("Input")]
+        [Tooltip("Only the owning client reads input. The Network module toggles this for remote players.")]
+        [SerializeField] private bool readLocalInput = true;
+        [SerializeField] private string actionMapName = "Player";
+
+        [Header("Aim")]
+        [SerializeField, Range(MinAimSensitivity, MaxAimSensitivity)] private float aimSensitivity = 1f;
+        [Tooltip("Right-stick turn rate (deg/s) at 1.0x sensitivity.")]
+        [SerializeField] private float stickTurnRate = 720f;
+        [SerializeField, Range(0.05f, 0.25f)] private float stickDeadzone = 0.15f;
+
+        [Header("Dodge (GDD: 0.25s dash, 0.2s i-frames, ignores unit collision)")]
+        [SerializeField] private float dodgeDistance = 3.5f;
+        [SerializeField] private float dodgeDuration = 0.25f;
+        [SerializeField] private float dodgeInvulnerability = 0.2f;
+        [SerializeField] private float dodgeCooldown = 0.8f;
+
+        [Header("Interact")]
+        [SerializeField] private float interactRadius = 1.5f;
+
+        [Header("Presentation (optional)")]
+        [SerializeField] private SpriteRenderer bodySprite;
+        [SerializeField] private CameraRig2D cameraRig;
+
+        private KinematicMotor2D motor;
+        private PlayerCombatant combatant;
+        private SkillCaster caster;
+        private Camera worldCamera;
+
+        private InputAction moveAction, lookAction, aimAction, dodgeAction, potionAction, interactAction;
+        private readonly InputAction[] skillActions = new InputAction[5];
+        private Vector2 aimDirection = Vector2.right;
+        private float dodgeCooldownTimer;
+        private readonly List<Collider2D> interactBuffer = new List<Collider2D>(8);
+
+        public Vector2 AimDirection => aimDirection;
+        public bool IsDodging => motor != null && motor.IsDashing && dodgeActive;
+        public float DodgeCooldownRemaining => Mathf.Max(0f, dodgeCooldownTimer);
+        public bool ReadLocalInput { get => readLocalInput; set => readLocalInput = value; }
+
+        /// <summary>Aim / right-stick sensitivity from the ESC settings, clamped to 0.1x–3.0x.</summary>
+        public float AimSensitivity
+        {
+            get => aimSensitivity;
+            set => aimSensitivity = Mathf.Clamp(value, MinAimSensitivity, MaxAimSensitivity);
+        }
+
+        /// <summary>Gamepad deadzone from the ESC settings, clamped to 5%–25%.</summary>
+        public float StickDeadzone
+        {
+            get => stickDeadzone;
+            set => stickDeadzone = Mathf.Clamp(value, 0.05f, 0.25f);
+        }
+
+        private bool dodgeActive;
+
+        private void Awake()
+        {
+            motor = GetComponent<KinematicMotor2D>();
+            combatant = GetComponent<PlayerCombatant>();
+            caster = GetComponent<SkillCaster>();
+            if (bodySprite == null) bodySprite = GetComponentInChildren<SpriteRenderer>();
+
+            int playerLayer = PhysicsLayers.PlayerLayer;
+            if (playerLayer >= 0) gameObject.layer = playerLayer;
+
+            motor.DashEnded += OnDashEnded;
+            combatant.Died += OnDied;
+            BindInput();
+        }
+
+        private void OnDestroy()
+        {
+            if (motor != null) motor.DashEnded -= OnDashEnded;
+            if (combatant != null) combatant.Died -= OnDied;
+        }
+
+        private void OnEnable() => EnableInput();
+
+        private void BindInput()
+        {
+            InputActionAsset asset = InputSystem.actions;
+            InputActionMap map = asset != null ? asset.FindActionMap(actionMapName) : null;
+            if (map == null)
+            {
+                Debug.LogWarning($"[PlayerController] Input action map '{actionMapName}' not found in the project-wide actions.", this);
+                return;
+            }
+
+            moveAction = map.FindAction("Move");
+            lookAction = map.FindAction("Look");
+            aimAction = map.FindAction("Aim");
+            dodgeAction = map.FindAction("Dodge");
+            potionAction = map.FindAction("Potion");
+            interactAction = map.FindAction("Interact");
+            skillActions[(int)SkillSlot.Primary] = map.FindAction("PrimaryAttack");
+            skillActions[(int)SkillSlot.Core] = map.FindAction("CoreSkill");
+            skillActions[(int)SkillSlot.Skill1] = map.FindAction("Skill1");
+            skillActions[(int)SkillSlot.Skill2] = map.FindAction("Skill2");
+            skillActions[(int)SkillSlot.Hybrid] = map.FindAction("Skill3");
+        }
+
+        private void EnableInput()
+        {
+            // The map is shared project-wide (UI rebinding reads it too), so it is only ever enabled here.
+            if (readLocalInput) moveAction?.actionMap?.Enable();
+        }
+
+        public void SetCameraRig(CameraRig2D rig)
+        {
+            cameraRig = rig;
+            worldCamera = rig != null ? rig.GetComponent<Camera>() : null;
+        }
+
+        private void Update()
+        {
+            if (dodgeCooldownTimer > 0f) dodgeCooldownTimer -= Time.deltaTime;
+            if (combatant.IsDead) return;
+
+            if (readLocalInput) ReadInput();
+
+            if (bodySprite != null && Mathf.Abs(aimDirection.x) > 0.05f) bodySprite.flipX = aimDirection.x < 0f;
+            if (cameraRig != null) cameraRig.AimDirection = aimDirection;
+        }
+
+        private void ReadInput()
+        {
+            Vector2 move = moveAction != null ? moveAction.ReadValue<Vector2>() : Vector2.zero;
+            SetMoveInput(move);
+            UpdateAim();
+
+            if (dodgeAction != null && dodgeAction.WasPressedThisFrame()) TryDodge(move);
+            if (potionAction != null && potionAction.WasPressedThisFrame()) combatant.TryDrinkPotion();
+            if (interactAction != null && interactAction.WasPressedThisFrame()) TryInteract();
+
+            for (int i = 0; i < skillActions.Length; i++)
+            {
+                InputAction action = skillActions[i];
+                // Holding the primary button keeps attacking (ARPG convention); other skills fire on press.
+                bool pressed = action != null && (i == (int)SkillSlot.Primary ? action.IsPressed() : action.WasPressedThisFrame());
+                if (pressed) caster.TryCast((SkillSlot)i, aimDirection);
+            }
+        }
+
+        /// <summary>Movement input in [-1,1]²; scaled down while a skill roots or slows the caster.</summary>
+        public void SetMoveInput(Vector2 move)
+        {
+            float scale = caster.IsCasting ? caster.CurrentMoveSpeedScale : 1f;
+            motor.SetMoveInput(Vector2.ClampMagnitude(move, 1f) * scale);
+        }
+
+        private void UpdateAim()
+        {
+            // "Look" is bound to the right stick only; the mouse aims through the absolute "Aim" pointer position.
+            Vector2 stick = lookAction != null ? lookAction.ReadValue<Vector2>() : Vector2.zero;
+
+            if (stick.magnitude > stickDeadzone)
+            {
+                // Twin-stick: rotate toward the stick direction at a sensitivity-scaled turn rate.
+                float maxDelta = stickTurnRate * aimSensitivity * Mathf.Deg2Rad * Time.deltaTime;
+                Vector3 rotated = Vector3.RotateTowards(aimDirection, stick.normalized, maxDelta, 0f);
+                aimDirection = ((Vector2)rotated).normalized;
+                return;
+            }
+
+            if (aimAction == null) return;
+            if (worldCamera == null) worldCamera = Camera.main;
+            if (worldCamera == null) return;
+
+            Vector2 screen = aimAction.ReadValue<Vector2>();
+            Vector3 world = worldCamera.ScreenToWorldPoint(new Vector3(screen.x, screen.y, -worldCamera.transform.position.z));
+            Vector2 toCursor = (Vector2)world - motor.Position;
+            if (toCursor.sqrMagnitude > 1e-4f) aimDirection = toCursor.normalized;
+        }
+
+        /// <summary>Overrides the aim (AI-driven bots, network replication, tests).</summary>
+        public void SetAim(Vector2 direction)
+        {
+            if (direction.sqrMagnitude > 1e-6f) aimDirection = direction.normalized;
+        }
+
+        /// <summary>
+        /// Dodge-roll: 0.25s impulse dash toward the move input (or aim when standing still),
+        /// 0.2s of i-frames, passing through units but still blocked by walls.
+        /// </summary>
+        public bool TryDodge(Vector2 moveDirection)
+        {
+            if (combatant.IsDead || motor.IsDashing || dodgeCooldownTimer > 0f) return false;
+
+            Vector2 dir = moveDirection.sqrMagnitude > 0.01f ? moveDirection.normalized : aimDirection;
+            caster.Interrupt();
+            motor.BeginDash(dir, dodgeDistance, dodgeDuration, PhysicsLayers.UnitMask);
+            combatant.SetInvulnerable(dodgeInvulnerability);
+            motor.KnockbackImmune = true;
+            dodgeActive = true;
+            dodgeCooldownTimer = dodgeCooldown;
+            return true;
+        }
+
+        /// <summary>Twin Fangs of Dusk style refunds.</summary>
+        public void RefundDodgeCooldown(float fraction)
+        {
+            dodgeCooldownTimer *= 1f - Mathf.Clamp01(fraction);
+        }
+
+        private void OnDashEnded()
+        {
+            if (!dodgeActive) return;
+            dodgeActive = false;
+            motor.KnockbackImmune = false;
+        }
+
+        private void TryInteract()
+        {
+            interactBuffer.Clear();
+            ContactFilter2D filter = ContactFilter2D.noFilter; // loot & shrines are usually triggers
+            Physics2D.OverlapCircle(motor.Position, interactRadius, filter, interactBuffer);
+
+            IInteractable best = null;
+            float bestDistance = float.MaxValue;
+            foreach (Collider2D col in interactBuffer)
+            {
+                var interactable = col.GetComponentInParent<IInteractable>();
+                if (interactable == null || !interactable.CanInteract(combatant.ClientId)) continue;
+                float d = ((Vector2)col.transform.position - motor.Position).sqrMagnitude;
+                if (d < bestDistance) { bestDistance = d; best = interactable; }
+            }
+            best?.InteractServer(combatant.ClientId);
+        }
+
+        private void OnDied()
+        {
+            caster.Interrupt();
+            motor.SetMoveInput(Vector2.zero);
+        }
+    }
+}
