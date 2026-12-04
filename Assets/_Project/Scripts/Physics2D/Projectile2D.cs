@@ -25,6 +25,15 @@ namespace Eldoria.PhysicsSystems
 
         public Color Tint;
 
+        [Header("Visual (optional)")]
+        [Tooltip("Flipbook frames (art facing +X) replacing the placeholder circle. Tint is ignored when set.")]
+        public Sprite[] Frames;
+        [Min(0f)] public float FrameRate;
+        [Tooltip("World size of the frames. 16 px sprites at 16 PPU are 1 unit at scale 1. 0 = 1.")]
+        [Min(0f)] public float VisualScale;
+
+        public bool HasFrames => Frames != null && Frames.Length > 0;
+
         public static ProjectileSpec Default => new ProjectileSpec
         {
             Speed = 14f,
@@ -54,6 +63,9 @@ namespace Eldoria.PhysicsSystems
         private static ObjectPool<Projectile2D> runtimePool;
         private static Sprite runtimeSprite;
 
+        /// <summary>Sorting layer for the placeholder projectile sprite (so it draws above tilemaps).</summary>
+        public static int RuntimeSortingLayerId;
+
         private Rigidbody2D body;
         private CircleCollider2D sensor;
         private SpriteRenderer spriteRenderer;
@@ -68,6 +80,7 @@ namespace Eldoria.PhysicsSystems
         private int pierceLeft;
         private int ricochetLeft;
         private bool alive;
+        private float launchTime;
         private readonly HashSet<IDamageable> alreadyHit = new HashSet<IDamageable>();
 
         public event Action<Projectile2D> Despawned;
@@ -84,6 +97,7 @@ namespace Eldoria.PhysicsSystems
         {
             pools = new Dictionary<Projectile2D, ObjectPool<Projectile2D>>();
             runtimePool = null;
+            RuntimeSortingLayerId = 0;
         }
 
         /// <summary>
@@ -194,22 +208,42 @@ namespace Eldoria.PhysicsSystems
             alreadyHit.Clear();
             alive = true;
 
-            if (isRuntimeVisual)
+            launchTime = Time.time;
+            if (isRuntimeVisual && spec.HasFrames)
+            {
+                // Sprite art keeps its own size; the collider radius (local space) still matches spec.Radius.
+                float scale = spec.VisualScale > 0f ? spec.VisualScale : 1f;
+                transform.localScale = Vector3.one * scale;
+                sensor.radius = spec.Radius / scale;
+                spriteRenderer.sprite = spec.Frames[0];
+                spriteRenderer.color = Color.white;
+            }
+            else if (isRuntimeVisual)
             {
                 // 1-unit sprite scaled to the projectile diameter; the collider radius is in local space.
                 transform.localScale = Vector3.one * (spec.Radius * 2f);
                 sensor.radius = 0.5f;
+                spriteRenderer.sprite = RuntimeSprite();
+                spriteRenderer.color = spec.Tint.a > 0f ? spec.Tint : Color.white;
             }
             else
             {
                 float scale = Mathf.Max(1e-4f, Mathf.Abs(transform.lossyScale.x));
                 sensor.radius = spec.Radius / scale;
+                if (spriteRenderer != null && spec.Tint.a > 0f) spriteRenderer.color = spec.Tint;
             }
-            if (spriteRenderer != null && spec.Tint.a > 0f) spriteRenderer.color = spec.Tint;
+            if (isRuntimeVisual && spriteRenderer != null) spriteRenderer.sortingLayerID = RuntimeSortingLayerId;
 
             body.position = origin;
             transform.position = origin;
             UpdateRotation();
+        }
+
+        private void Update()
+        {
+            if (!alive || !isRuntimeVisual || !spec.HasFrames || spec.Frames.Length < 2) return;
+            int index = (int)((Time.time - launchTime) * Mathf.Max(1f, spec.FrameRate)) % spec.Frames.Length;
+            spriteRenderer.sprite = spec.Frames[index];
         }
 
         private void FixedUpdate()

@@ -22,6 +22,8 @@ namespace Eldoria.Gameplay
         [SerializeField] private LayerMask obstacleMask;
         [Tooltip("The Hybrid (R) slot unlocks with Level 15 Soul-Binding.")]
         [SerializeField] private bool requireSoulBindingForHybrid = true;
+        [Tooltip("Sprite effects per class; the set matching the current class is applied on class change.")]
+        [SerializeField] private SkillVfxSet[] vfxSets;
 
         private PlayerCombatant combatant;
         private KinematicMotor2D motor;
@@ -47,11 +49,31 @@ namespace Eldoria.Gameplay
             if (targetMask.value == 0) targetMask = PhysicsLayers.UnitMask;
             if (obstacleMask.value == 0) obstacleMask = PhysicsLayers.ObstacleMask;
             combatant.ClassChanged += ResetCooldowns;
+            combatant.ClassChanged += ApplyVfx;
+            ApplyVfx();
         }
 
         private void OnDestroy()
         {
-            if (combatant != null) combatant.ClassChanged -= ResetCooldowns;
+            if (combatant == null) return;
+            combatant.ClassChanged -= ResetCooldowns;
+            combatant.ClassChanged -= ApplyVfx;
+        }
+
+        /// <summary>Assigns the per-class VFX sets and applies the one matching the current class.</summary>
+        public void SetVfxSets(params SkillVfxSet[] sets)
+        {
+            vfxSets = sets;
+            ApplyVfx();
+        }
+
+        private void ApplyVfx()
+        {
+            if (vfxSets == null || combatant.Class == null) return;
+            foreach (SkillVfxSet set in vfxSets)
+            {
+                if (set != null && set.ClassType == combatant.ClassType) set.ApplyTo(combatant.Class);
+            }
         }
 
         private void Update()
@@ -173,6 +195,7 @@ namespace Eldoria.Gameplay
                     break;
             }
 
+            SpriteVfx.Play(skill.CastVfx, origin + aim * CastOriginOffset, aim);
             GameFeel.Shake(skill.ScreenShake);
         }
 
@@ -187,7 +210,12 @@ namespace Eldoria.Gameplay
             for (int i = 0; i < count; i++)
             {
                 Vector2 dir = Quaternion.Euler(0f, 0f, startAngle + step * i) * aim;
-                Projectile2D.Spawn(skill.ProjectilePrefab, origin, dir, skill.Projectile, request);
+                Projectile2D projectile = Projectile2D.Spawn(skill.ProjectilePrefab, origin, dir, skill.Projectile, request);
+                if (skill.DetonateVfx.IsValid)
+                {
+                    VfxClip detonate = skill.DetonateVfx;
+                    projectile.Despawned += p => SpriteVfx.Play(detonate, p.Position, p.Velocity);
+                }
             }
         }
 
@@ -201,6 +229,7 @@ namespace Eldoria.Gameplay
             // overlapped along the way is struck once.
             motor.BeginDash(aim, skill.DashDistance, skill.DashDuration, targetMask);
             combatant.SetInvulnerable(skill.DashDuration * 0.5f);
+            SpriteVfx.Play(skill.CastVfx, motor.Position, aim);
             GameFeel.Shake(skill.ScreenShake);
 
             var overlaps = new List<Collider2D>(16);
@@ -224,6 +253,7 @@ namespace Eldoria.Gameplay
             if (skill.EmberGainPerHit > 0f) combatant.AddEmber(skill.EmberGainPerHit);
             if (skill.AppliesIgnite) IgniteStatus.Apply(hit.Target, combatant.BuildPayload(skill));
             if (skill.HitStop > 0f) GameFeel.HitStop(skill.HitStop);
+            SpriteVfx.Play(skill.ImpactVfx, hit.Point, hit.Point - motor.Position);
 
             // Hellblade "Molten Cleave": every melee hit erupts into a small fiery shockwave around the victim.
             if (skill.ShockwaveRadius > 0f)

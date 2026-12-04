@@ -114,7 +114,10 @@ namespace Eldoria.Gameplay
         internal static CameraRig2D Active => active;
     }
 
-    /// <summary>Fire-and-forget game-feel hooks callable from any gameplay code.</summary>
+    /// <summary>
+    /// Fire-and-forget game-feel hooks callable from any gameplay code. Shake goes to the active
+    /// <see cref="CameraRig2D"/>; in scenes driven by Cinemachine (no rig) it becomes a Cinemachine impulse.
+    /// </summary>
     public static class GameFeel
     {
         /// <summary>
@@ -123,14 +126,121 @@ namespace Eldoria.Gameplay
         /// </summary>
         public static bool HitStopEnabled = true;
 
+        /// <summary>Impulse strength (world units) for trauma = 1 when shaking a Cinemachine camera.</summary>
+        public static float CinemachineShakeStrength = 0.6f;
+
         public static void Shake(float trauma)
         {
-            if (trauma > 0f && CameraRig2D.Active != null) CameraRig2D.Active.AddTrauma(trauma);
+            if (trauma <= 0f) return;
+            if (CameraRig2D.Active != null)
+            {
+                CameraRig2D.Active.AddTrauma(trauma);
+                return;
+            }
+#if ELDORIA_CINEMACHINE
+            CinemachineShakeBridge.Shake(Mathf.Clamp01(trauma) * CinemachineShakeStrength);
+#endif
         }
 
         public static void HitStop(float duration)
         {
             if (CameraRig2D.Active != null) CameraRig2D.Active.HitStop(duration);
+            else HitStopDriver.Run(duration);
+        }
+
+        /// <summary>Runs hit-stop when no CameraRig2D exists (e.g. Cinemachine scenes).</summary>
+        private sealed class HitStopDriver : MonoBehaviour
+        {
+            private static HitStopDriver instance;
+            private float remaining;
+            private float previousScale = 1f;
+
+            public static void Run(float duration)
+            {
+                if (!HitStopEnabled || duration <= 0f) return;
+                if (instance == null)
+                {
+                    var go = new GameObject("GameFeel HitStop") { hideFlags = HideFlags.HideInHierarchy };
+                    instance = go.AddComponent<HitStopDriver>();
+                }
+                if (instance.remaining <= 0f) instance.previousScale = Time.timeScale;
+                instance.remaining = Mathf.Max(instance.remaining, duration);
+                Time.timeScale = 0.02f;
+            }
+
+            private void Update()
+            {
+                if (remaining <= 0f) return;
+                remaining -= Time.unscaledDeltaTime;
+                if (remaining <= 0f) Restore();
+            }
+
+            private void OnDestroy()
+            {
+                if (remaining > 0f) Restore();
+                if (instance == this) instance = null;
+            }
+
+            private void Restore()
+            {
+                remaining = 0f;
+                Time.timeScale = previousScale <= 0.05f ? 1f : previousScale;
+            }
         }
     }
+
+#if ELDORIA_CINEMACHINE
+    /// <summary>
+    /// Turns GameFeel.Shake into a Cinemachine impulse. The listener is added at runtime to the scene's
+    /// CinemachineCamera (scene files are not modified), with the defaults Cinemachine's own Reset() uses.
+    /// </summary>
+    internal static class CinemachineShakeBridge
+    {
+        private static Unity.Cinemachine.CinemachineImpulseSource source;
+
+        public static void Shake(float force)
+        {
+            if (force <= 0f) return;
+            if (source == null && !Setup()) return;
+            source.GenerateImpulseWithVelocity(Random.insideUnitCircle.normalized * force);
+        }
+
+        private static bool Setup()
+        {
+            var cam = Object.FindAnyObjectByType<Unity.Cinemachine.CinemachineCamera>();
+            if (cam == null) return false;
+
+            if (cam.GetComponent<Unity.Cinemachine.CinemachineImpulseListener>() == null)
+            {
+                var listener = cam.gameObject.AddComponent<Unity.Cinemachine.CinemachineImpulseListener>();
+                listener.ApplyAfter = Unity.Cinemachine.CinemachineCore.Stage.Noise;
+                listener.ChannelMask = 1;
+                listener.Gain = 1f;
+                listener.Use2DDistance = true;
+                listener.UseCameraSpace = true;
+                listener.ReactionSettings = new Unity.Cinemachine.CinemachineImpulseListener.ImpulseReaction
+                {
+                    AmplitudeGain = 1f,
+                    FrequencyGain = 1f,
+                    Duration = 1f
+                };
+            }
+
+            var go = new GameObject("GameFeel Impulse Source") { hideFlags = HideFlags.HideInHierarchy };
+            source = go.AddComponent<Unity.Cinemachine.CinemachineImpulseSource>();
+            source.ImpulseDefinition = new Unity.Cinemachine.CinemachineImpulseDefinition
+            {
+                ImpulseChannel = 1,
+                ImpulseShape = Unity.Cinemachine.CinemachineImpulseDefinition.ImpulseShapes.Bump,
+                CustomImpulseShape = new AnimationCurve(),
+                ImpulseDuration = 0.2f,
+                ImpulseType = Unity.Cinemachine.CinemachineImpulseDefinition.ImpulseTypes.Uniform,
+                DissipationDistance = 100f,
+                DissipationRate = 0.25f,
+                PropagationSpeed = 343f
+            };
+            return true;
+        }
+    }
+#endif
 }

@@ -40,6 +40,8 @@ namespace Eldoria.Gameplay
 
         [Header("Presentation (optional)")]
         [SerializeField] private SpriteRenderer bodySprite;
+        [Tooltip("Optional. Driven with the parameters of Art/Animations/Player.controller (InputX, InputY, isWalking, LastInputX, LastInputY).")]
+        [SerializeField] private Animator animator;
         [SerializeField] private CameraRig2D cameraRig;
 
         private KinematicMotor2D motor;
@@ -52,6 +54,14 @@ namespace Eldoria.Gameplay
         private Vector2 aimDirection = Vector2.right;
         private float dodgeCooldownTimer;
         private readonly List<Collider2D> interactBuffer = new List<Collider2D>(8);
+
+        private static readonly int InputXHash = Animator.StringToHash("InputX");
+        private static readonly int InputYHash = Animator.StringToHash("InputY");
+        private static readonly int LastInputXHash = Animator.StringToHash("LastInputX");
+        private static readonly int LastInputYHash = Animator.StringToHash("LastInputY");
+        private static readonly int IsWalkingHash = Animator.StringToHash("isWalking");
+        private bool animatorHasMoveParams;
+        private Vector2 lastMoveInput = Vector2.down;
 
         public Vector2 AimDirection => aimDirection;
         public bool IsDodging => motor != null && motor.IsDashing && dodgeActive;
@@ -80,6 +90,8 @@ namespace Eldoria.Gameplay
             combatant = GetComponent<PlayerCombatant>();
             caster = GetComponent<SkillCaster>();
             if (bodySprite == null) bodySprite = GetComponentInChildren<SpriteRenderer>();
+            if (animator == null) animator = GetComponentInChildren<Animator>();
+            animatorHasMoveParams = animator != null && animator.runtimeAnimatorController != null && HasParameter(animator, IsWalkingHash);
 
             int playerLayer = PhysicsLayers.PlayerLayer;
             if (playerLayer >= 0) gameObject.layer = playerLayer;
@@ -139,7 +151,9 @@ namespace Eldoria.Gameplay
 
             if (readLocalInput) ReadInput();
 
-            if (bodySprite != null && Mathf.Abs(aimDirection.x) > 0.05f) bodySprite.flipX = aimDirection.x < 0f;
+            if (animatorHasMoveParams) UpdateAnimator();
+            // Directional animation clips already face left/right, so only flip plain sprites.
+            else if (bodySprite != null && Mathf.Abs(aimDirection.x) > 0.05f) bodySprite.flipX = aimDirection.x < 0f;
             if (cameraRig != null) cameraRig.AimDirection = aimDirection;
         }
 
@@ -191,6 +205,25 @@ namespace Eldoria.Gameplay
             Vector3 world = worldCamera.ScreenToWorldPoint(new Vector3(screen.x, screen.y, -worldCamera.transform.position.z));
             Vector2 toCursor = (Vector2)world - motor.Position;
             if (toCursor.sqrMagnitude > 1e-4f) aimDirection = toCursor.normalized;
+        }
+
+        private void UpdateAnimator()
+        {
+            Vector2 move = motor.IsDashing ? motor.Velocity.normalized : motor.MoveInput;
+            bool walking = move.sqrMagnitude > 0.01f;
+            if (walking) lastMoveInput = move;
+            animator.SetBool(IsWalkingHash, walking);
+            animator.SetFloat(InputXHash, move.x);
+            animator.SetFloat(InputYHash, move.y);
+            animator.SetFloat(LastInputXHash, lastMoveInput.x);
+            animator.SetFloat(LastInputYHash, lastMoveInput.y);
+        }
+
+        private static bool HasParameter(Animator target, int hash)
+        {
+            foreach (AnimatorControllerParameter p in target.parameters)
+                if (p.nameHash == hash) return true;
+            return false;
         }
 
         /// <summary>Overrides the aim (AI-driven bots, network replication, tests).</summary>

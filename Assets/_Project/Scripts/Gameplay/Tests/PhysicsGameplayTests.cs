@@ -354,6 +354,75 @@ namespace Eldoria.Tests
             yield return new WaitForSeconds(2.2f);
             Assert.AreEqual(30 + Mathf.RoundToInt(130 * 0.35f), player.CurrentHP, 1);
         }
+
+        [UnityTest]
+        public IEnumerator HitStop_WorksWithoutCameraRig()
+        {
+            // Production scenes use Cinemachine instead of CameraRig2D.
+            Assert.IsNull(Object.FindAnyObjectByType<CameraRig2D>());
+            GameFeel.Shake(0.5f); // must not throw without a rig or Cinemachine camera
+            GameFeel.HitStop(0.1f);
+            Assert.Less(Time.timeScale, 0.05f);
+            yield return new WaitForSecondsRealtime(0.25f);
+            Assert.AreEqual(1f, Time.timeScale, 1e-4f);
+        }
+
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator Controller_DrivesTeammateAnimatorParameters()
+        {
+            var controllerAsset = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Project/Art/Animations/Player.controller");
+            if (controllerAsset == null) Assert.Ignore("Player.controller not found");
+
+            var go = new GameObject("AnimatedPlayer");
+            go.SetActive(false);
+            spawned.Add(go);
+            go.AddComponent<CircleCollider2D>().radius = 0.4f;
+            go.AddComponent<SpriteRenderer>();
+            go.AddComponent<Animator>().runtimeAnimatorController = controllerAsset;
+            go.AddComponent<KinematicMotor2D>();
+            go.AddComponent<PlayerCombatant>();
+            go.AddComponent<SkillCaster>();
+            var controller = go.AddComponent<PlayerController>();
+            controller.ReadLocalInput = false;
+            go.SetActive(true);
+            yield return null;
+
+            controller.SetMoveInput(Vector2.left);
+            yield return null;
+            var animator = go.GetComponent<Animator>();
+            Assert.IsTrue(animator.GetBool("isWalking"));
+            Assert.AreEqual(-1f, animator.GetFloat("InputX"), 1e-3f);
+
+            controller.SetMoveInput(Vector2.zero);
+            yield return null;
+            Assert.IsFalse(animator.GetBool("isWalking"));
+            Assert.AreEqual(-1f, animator.GetFloat("LastInputX"), 1e-3f);
+        }
+
+        [UnityTest]
+        public IEnumerator FlameWeaverVfxSet_FillsEverySkillAndPlays()
+        {
+            var set = UnityEditor.AssetDatabase.LoadAssetAtPath<SkillVfxSet>("Assets/_Project/Art/VFX/Skills/FlameWeaver/FlameWeaver_SkillVfx.asset");
+            Assert.NotNull(set, "FlameWeaver_SkillVfx.asset missing");
+            Assert.AreEqual(CharacterClassType.FlameWeaver, set.ClassType);
+
+            ClassDefinition weaver = ClassDefinition.CreateDefault(CharacterClassType.FlameWeaver);
+            set.ApplyTo(weaver);
+            foreach (SkillSlot slot in new[] { SkillSlot.Primary, SkillSlot.Core, SkillSlot.Skill1, SkillSlot.Skill2 })
+            {
+                SkillDefinition skill = weaver.GetSkill(slot);
+                Assert.IsTrue(skill.Projectile.HasFrames, $"{skill.DisplayName} has no projectile frames");
+                foreach (Sprite frame in skill.Projectile.Frames) Assert.NotNull(frame, $"{skill.DisplayName}: broken sprite reference");
+            }
+            Assert.IsTrue(weaver.GetSkill(SkillSlot.Core).DetonateVfx.IsValid, "Fireball explosion missing");
+
+            Projectile2D shot = Projectile2D.Spawn(null, new Vector2(0f, 20f), Vector2.right, weaver.GetSkill(SkillSlot.Core).Projectile, Request(PhysicsLayers.EnemyMask));
+            Assert.AreSame(weaver.GetSkill(SkillSlot.Core).Projectile.Frames[0], shot.GetComponent<SpriteRenderer>().sprite);
+            SpriteVfx.Play(weaver.GetSkill(SkillSlot.Core).DetonateVfx, Vector2.zero, Vector2.right);
+            yield return new WaitForSecondsRealtime(0.6f); // explosion (6 frames @ 14 fps) finishes without errors
+        }
+#endif
     }
 
 #if UNITY_EDITOR
@@ -370,11 +439,12 @@ namespace Eldoria.Tests
         {
             yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
                 ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
-            yield return null;
-            yield return null;
-
             var sandbox = Object.FindAnyObjectByType<PhysicsSandbox>();
             Assert.NotNull(sandbox, "PhysicsSandbox object missing from the scene");
+            float timeout = Time.realtimeSinceStartup + 60f;
+            while (!sandbox.IsReady && Time.realtimeSinceStartup < timeout) yield return null;
+            Assert.IsTrue(sandbox.IsReady, "sandbox did not finish loading");
+            Debug.Log($"[SandboxSceneTests] open map loaded: {sandbox.UsingOpenMap}");
             Assert.NotNull(sandbox.Player, "player was not spawned");
             Assert.AreEqual(8, sandbox.Dummies.Count);
             Assert.NotNull(Camera.main.GetComponent<CameraRig2D>(), "camera rig attached");
@@ -391,7 +461,7 @@ namespace Eldoria.Tests
                     if (player.Class.GetSkill((SkillSlot)slot) == null) continue;
                     sandbox.ResetDummies();
                     motor.Halt();
-                    motor.Body.position = new Vector2(0.5f, 0f); // elite dummy 1.5 m to the right
+                    motor.Body.position = sandbox.Dummies[1].HomePosition - new Vector2(1.5f, 0f); // elite dummy 1.5 m to the right
                     yield return new WaitForFixedUpdate();
 
                     player.AddEmber(player.MaxEmber);

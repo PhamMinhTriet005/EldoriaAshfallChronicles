@@ -75,6 +75,11 @@ namespace Eldoria.Gameplay
         [Min(0f)] public float ShockwaveRadius;
         [Min(0f)] public float ShockwaveMultiplier = 0.35f;
 
+        [Header("VFX (optional, usually filled by a SkillVfxSet)")]
+        public VfxClip CastVfx;
+        public VfxClip ImpactVfx;
+        public VfxClip DetonateVfx;
+
         [Header("Game Feel")]
         [Min(0f)] public float ScreenShake = 0.1f;
         [Min(0f)] public float HitStop;

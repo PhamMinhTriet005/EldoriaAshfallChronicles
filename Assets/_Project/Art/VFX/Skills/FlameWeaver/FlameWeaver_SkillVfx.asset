@@ -1,0 +1,135 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f1e0c9a7d2b4e6f8a3c1b0d9e7f6a52, type: 3}
+  m_Name: FlameWeaver_SkillVfx
+  m_EditorClassIdentifier: Eldoria.Gameplay::Eldoria.Gameplay.SkillVfxSet
+  ClassType: 1
+  Slots:
+  - Slot: 0
+    ProjectileFrames:
+    - {fileID: -6273689497634430738, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: -4196225377903711773, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: 1173316276441947410, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: -601094587446116918, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: 2796784925880020555, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    ProjectileFrameRate: 14
+    ProjectileScale: 1
+    Cast:
+      Frames: []
+      FrameRate: 12
+      Scale: 1
+      AlignToDirection: 0
+    Impact:
+      Frames:
+      - {fileID: -6236866310162800401, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: 613587287029805652, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -1736197947858570241, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: 8491203653101188675, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -4811776491297027541, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      FrameRate: 18
+      Scale: 1
+      AlignToDirection: 0
+    Detonate:
+      Frames: []
+      FrameRate: 12
+      Scale: 1
+      AlignToDirection: 0
+  - Slot: 1
+    ProjectileFrames:
+    - {fileID: 6129605943490249818, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: 6158236507668966523, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    ProjectileFrameRate: 10
+    ProjectileScale: 1.5
+    Cast:
+      Frames:
+      - {fileID: 841785190076080742, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -3029072090286283711, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: 5867240623385167733, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: 6731750281129844330, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      FrameRate: 20
+      Scale: 1
+      AlignToDirection: 1
+    Impact:
+      Frames: []
+      FrameRate: 12
+      Scale: 1
+      AlignToDirection: 0
+    Detonate:
+      Frames:
+      - {fileID: -7024499882298218822, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -4349608454678589403, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -8693089020169674030, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -7967774192459315124, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: 990002193025463243, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: 4858253956895250927, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      FrameRate: 14
+      Scale: 4.5
+      AlignToDirection: 0
+  - Slot: 2
+    ProjectileFrames:
+    - {fileID: -7444284467125032583, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: -803216457144899613, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: 7638419553903892304, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: 5769875012656204034, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    ProjectileFrameRate: 12
+    ProjectileScale: 0.8
+    Cast:
+      Frames: []
+      FrameRate: 12
+      Scale: 1
+      AlignToDirection: 0
+    Impact:
+      Frames:
+      - {fileID: 8917540893779313338, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -7064693648346883505, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -4780882101917682809, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -8374526385613014040, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      FrameRate: 16
+      Scale: 1
+      AlignToDirection: 0
+    Detonate:
+      Frames: []
+      FrameRate: 12
+      Scale: 1
+      AlignToDirection: 0
+  - Slot: 3
+    ProjectileFrames:
+    - {fileID: 1672902282414873760, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: -6505441205906463633, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: -587660141065887445, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    - {fileID: -7088120753638701280, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+    ProjectileFrameRate: 12
+    ProjectileScale: 1.5
+    Cast:
+      Frames:
+      - {fileID: 4347967515397767394, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: 7384036648724471286, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -7578629996838391551, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -5357988315835709027, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      FrameRate: 20
+      Scale: 0.8
+      AlignToDirection: 0
+    Impact:
+      Frames:
+      - {fileID: 8370287862530474204, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: 1357644767095957509, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: -4352108918143244883, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: 5582930948875015785, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      - {fileID: 1187808172651628103, guid: 2247db4a039def447b8f657cae35dfac, type: 3}
+      FrameRate: 18
+      Scale: 1
+      AlignToDirection: 0
+    Detonate:
+      Frames: []
+      FrameRate: 12
+      Scale: 1
+      AlignToDirection: 0

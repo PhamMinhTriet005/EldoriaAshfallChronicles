@@ -258,6 +258,8 @@ MonoBehaviour:
   startingClass: 0
   arenaSize: {x: 26, y: 16}
   showHud: 1
+  skillVfx:
+  - {fileID: 11400000, guid: 8c3d2e1f0a9b4c7d6e5f4a3b2c1d0e9f, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
