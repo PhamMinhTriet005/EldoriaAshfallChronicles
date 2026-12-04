@@ -1,4 +1,5 @@
 using System.Collections;
+using Pathfinding;
 using UnityEngine;
 
 public class AshHusk : MonoBehaviour
@@ -9,6 +10,8 @@ public class AshHusk : MonoBehaviour
     [SerializeField] private float aggoRange = 10f;
     [SerializeField] private float attackRange = 5f;
     [SerializeField] private float obstacleDectectDist = 1f;
+    [SerializeField] private float pathTimerInterval = 0.25f;
+    [SerializeField] private float nextWaypointDistance = 0.4f;
 
     [Header("Stats")]
     [SerializeField] private float attackCooldown = 1.2f;
@@ -24,11 +27,16 @@ public class AshHusk : MonoBehaviour
     private Transform player;
     private EnymeState currentState = EnymeState.Idle;
     private Color originColor;
+    private Seeker seeker;
+    private Path path;
+    private int currentWaypoint = 0;
+    private float pathTimer = 0f;
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
         {
         rb = GetComponent<Rigidbody2D>();
+        seeker = GetComponent<Seeker>();
         spriteRenderer = GetComponentInChildren<SpriteRenderer>();
         originColor = spriteRenderer.color;
         FindTarget();
@@ -51,7 +59,14 @@ public class AshHusk : MonoBehaviour
         else if (distToPlayer <= aggoRange)
         {
             currentState = EnymeState.Chase;
-            MoveToTarget();
+            //MoveToTarget();
+            pathTimer -= Time.deltaTime;
+            if (pathTimer <= 0f)
+            {
+                UpdatePath();
+                pathTimer = pathTimerInterval;
+            }
+            MoveAlongPath();
         }
         else
         {
@@ -73,7 +88,7 @@ public class AshHusk : MonoBehaviour
     {
         currentState = EnymeState.Attack;
         spriteRenderer.color = new Color(255f, 0f, 0f);
-        MoveToTarget();
+        //MoveToTarget();
         yield return new WaitForSeconds(telegraphTime);
         spriteRenderer.color = originColor;
         if (player && Vector2.Distance(transform.position,player.position) <= attackRange )
@@ -85,30 +100,65 @@ public class AshHusk : MonoBehaviour
         currentState = EnymeState.Idle;
 
     }
+
+    //  Update A* path
+    private void UpdatePath()
+    {
+        if (seeker.IsDone() && player)
+        {
+            seeker.StartPath(rb.position, player.position, OnPathComplete);
+        }
+    }
+    //  Callback update Path when completed
+    private void OnPathComplete(Path p)
+    {
+        if (!p.error)
+        {
+            path = p;
+            currentWaypoint = 0;
+
+        }
+    }
+    private void MoveAlongPath()
+    {
+        if (path == null || currentWaypoint >= path.vectorPath.Count)
+        {
+            rb.linearVelocity = Vector2.zero;
+            return;
+        }
+        Vector2 direction = ((Vector2)path.vectorPath[currentWaypoint] - rb.position).normalized;
+        rb.linearVelocity = direction * moveSpeed;
+        FlipSprite(direction.x);
+        if (Vector2.Distance(rb.position, path.vectorPath[currentWaypoint]) < nextWaypointDistance)
+        {
+            currentWaypoint++;
+        }
+    }
+
     // Move to Player function
-    private void MoveToTarget()
-    {
-        Vector2 desired = ((Vector2)player.position - rb.position).normalized;
-        Vector2 finalized = AvoidObstacle(desired);
-        rb.linearVelocity = finalized * moveSpeed;
-        FlipSprite(finalized.x);
-    }
-    //Avoid Obstacle Object
-    private Vector2 AvoidObstacle(Vector2 forward)
-    {
-        RaycastHit2D centerHit = Physics2D.Raycast(rb.position, forward, obstacleDectectDist, obstacleLayer);
-        if (!centerHit) return forward;
-        Vector2 leftDir = Quaternion.Euler(0, 0, 60f)*forward;
-        Vector2 rightDir = Quaternion.Euler(0, 0, -60f) * forward;
+    //private void MoveToTarget()
+    //{
+    //    Vector2 desired = ((Vector2)player.position - rb.position).normalized;
+    //    Vector2 finalized = AvoidObstacle(desired);
+    //    rb.linearVelocity = finalized * moveSpeed;
+    //    FlipSprite(finalized.x);
+    //}
+    ////Avoid Obstacle Object
+    //private Vector2 AvoidObstacle(Vector2 forward)
+    //{
+    //    RaycastHit2D centerHit = Physics2D.Raycast(rb.position, forward, obstacleDectectDist, obstacleLayer);
+    //    if (!centerHit) return forward;
+    //    Vector2 leftDir = Quaternion.Euler(0, 0, 60f)*forward;
+    //    Vector2 rightDir = Quaternion.Euler(0, 0, -60f) * forward;
 
-        bool left = Physics2D.Raycast(rb.position, leftDir, obstacleDectectDist, obstacleLayer);
-        bool right = Physics2D.Raycast(rb.position, rightDir, obstacleDectectDist, obstacleLayer);
+    //    bool left = Physics2D.Raycast(rb.position, leftDir, obstacleDectectDist, obstacleLayer);
+    //    bool right = Physics2D.Raycast(rb.position, rightDir, obstacleDectectDist, obstacleLayer);
 
-        if (left) return leftDir;
-        if (right) return rightDir;
-        return Vector2.Perpendicular(forward);
+    //    if (left) return leftDir;
+    //    if (right) return rightDir;
+    //    return Vector2.Perpendicular(forward);
 
-    }
+    //}
     // Flip the Sprite
     void FlipSprite(float x)
     {
