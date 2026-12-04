@@ -96,6 +96,7 @@ Every design or scope change made during implementation and playtesting is logge
 | Change ID & Date | GDD Section | Original GDD Specification | Updated Implementation | Playtest Evidence / Rationale |
 | :--- | :--- | :--- | :--- | :--- |
 | `CHG-001` (2026-11-19) | All Sections | Initial GDD Baseline | Initial repository & architecture setup | Formal acceptance baseline for development. |
+| `CHG-002` (2026-11-27) | §2.2 Table 2.1 (Interact) | Interact / Loot on `G` / `Left Click` | `Interact` input action bound to `G` (+ D-Pad Down) only | `Left Click` is already Primary Attack; binding both would swing the weapon on every loot pickup. Click-to-loot can be added later by the UI layer on hovered items. |
 
 ## 8. External Asset Credits & Licenses
 
@@ -104,6 +105,7 @@ All third-party assets are stored under `Assets/ThirdParty/` and credited below.
 | Asset / Pack Name | Category | Author / Source | License | Usage in Project |
 | :--- | :--- | :--- | :--- | :--- |
 | *0x72 DungeonTileset II* *(planned)* | 2D Pixel Sprites & Tiles | 0x72 (itch.io) | CC0 1.0 | Base dungeon tileset & character sprite references (customized palette) |
+| *Free Effect and Bullet 16x16* | 2D Pixel VFX Sprites | BDragon1727 ([itch.io](https://bdragon1727.itch.io/free-effect-and-bullet-16x16)) | Free for non-commercial use; commercial use requires a contribution (any value); modification allowed; resale / redistribution prohibited | Flame-Weaver skill VFX: projectiles, impacts & Fireball explosion (`Assets/_Project/Art/VFX/Skills/FlameWeaver/Fire Effect and Bullet 16x16.png`) |
 | *Freesound / Sonniss GDC Audio* *(planned)* | BGM & Combat SFX | Freesound.org / Sonniss | CC0 / Royalty-Free | Combat impacts, boss telegraphs, and dark-fantasy ambient loops |
 
 *(Update every row with exact URLs and asset filenames as packs are imported.)*
