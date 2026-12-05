@@ -48,6 +48,7 @@ namespace Eldoria.AI.Dungeon
 
         public void InitializeDungeonSandbox()
         {
+            Projectile2D.RuntimeSortingLayerId = M2VisualHelper.EntitySortingLayerId;
             RegisterVisuals();
             DiscoverSceneGrids();
             DisableLegacySandboxStubs();
@@ -205,6 +206,9 @@ namespace Eldoria.AI.Dungeon
             {
                 cmCam.Follow = playerInstance.transform;
                 cmCam.LookAt = playerInstance.transform;
+                var tracking = cmCam.Target;
+                tracking.TrackingTarget = playerInstance.transform;
+                cmCam.Target = tracking;
             }
 #endif
             Camera mainCam = Camera.main;

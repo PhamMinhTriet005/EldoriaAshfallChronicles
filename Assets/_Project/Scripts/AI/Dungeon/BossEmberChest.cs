@@ -28,7 +28,7 @@ namespace Eldoria.AI.Dungeon
             if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
             if (sr.sprite == null) sr.sprite = CreateChestSprite();
             sr.color = new Color32(0xF4, 0xC4, 0x30, 0xFF);
-            sr.sortingOrder = 6;
+            M2VisualHelper.ApplySpriteSorting(sr, 6);
         }
 
         public bool CanInteract(ulong clientId) => !IsOpened;

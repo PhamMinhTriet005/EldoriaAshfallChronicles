@@ -92,23 +92,16 @@ namespace Eldoria.AI
             UpdateFacing(dir);
 
             fireCooldown = Data.AttackCooldown / AttackRateMultiplier;
-            var spec = new ProjectileSpec
-            {
-                Speed = ArrowSpeed,
-                Radius = 0.16f,
-                MaxRange = 14f,
-                KnockbackImpulse = 2f,
-                Tint = new Color32(0xFF, 0x6B, 0x1A, 0xFF)
-            };
-            var req = new HitRequest
-            {
-                Payload = BuildEnemyPayload(1f, DamageType.Fire, 3f),
-                TargetMask = PhysicsLayers.PlayerLayer >= 0 ? (LayerMask)(1 << PhysicsLayers.PlayerLayer) : 0,
-                ObstacleMask = PhysicsLayers.ObstacleMask,
-                IgnoreRoot = transform,
-                OnHit = hit => NotifyDamageDealt(hit.FinalDamage, Target)
-            };
-            Projectile2D.Spawn(null, pos + dir * 0.45f, dir, spec, req);
+            EnemyProjectile2D.Spawn(
+                pos + dir * 0.45f,
+                dir,
+                ArrowSpeed,
+                0.16f,
+                14f,
+                new Color32(0xFF, 0x6B, 0x1A, 0xFF),
+                BuildEnemyPayload(1f, DamageType.Fire, 3f),
+                2f,
+                (dmg, victim) => NotifyDamageDealt(dmg, Target));
         }
 
         private sealed class ArcherKiteState : AIStateBase

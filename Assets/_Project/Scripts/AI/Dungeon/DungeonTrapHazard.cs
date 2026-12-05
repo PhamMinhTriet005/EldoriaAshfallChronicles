@@ -55,7 +55,7 @@ namespace Eldoria.AI.Dungeon
             padVisual.color = kind == TrapKind.LavaVent
                 ? new Color32(0xFF, 0x6B, 0x1A, 0x88)
                 : new Color32(0x45, 0x48, 0x56, 0xAA);
-            padVisual.sortingOrder = 1;
+            M2VisualHelper.ApplySpriteSorting(padVisual, -6);
             transform.localScale = new Vector3(areaSize.x, areaSize.y, 1f);
         }
 
@@ -83,27 +83,17 @@ namespace Eldoria.AI.Dungeon
 
         private void DeliverTrapHit()
         {
-            if (PhysicsLayers.PlayerLayer < 0) return;
-
-            var req = new HitRequest
+            var payload = new DamagePayload
             {
-                Payload = new DamagePayload
-                {
-                    AttackerLevel = zoneLevel,
-                    AttackerFaction = FactionType.Neutral,
-                    WeaponDamage = CombatFormulas.ScaleMobDamage(baseDamage, zoneLevel),
-                    SkillMultiplier = 1f,
-                    CritChance = 0f,
-                    Type = kind == TrapKind.LavaVent ? DamageType.Fire : DamageType.Physical,
-                    HitOrigin = transform.position
-                },
-                TargetMask = 1 << PhysicsLayers.PlayerLayer,
-                ObstacleMask = PhysicsLayers.ObstacleMask,
-                RequireLineOfSight = false,
-                KnockbackImpulse = knockbackImpulse,
-                KnockbackOrigin = transform.position
+                AttackerLevel = zoneLevel,
+                AttackerFaction = FactionType.Neutral,
+                WeaponDamage = CombatFormulas.ScaleMobDamage(baseDamage, zoneLevel),
+                SkillMultiplier = 1f,
+                CritChance = 0f,
+                Type = kind == TrapKind.LavaVent ? DamageType.Fire : DamageType.Physical,
+                HitOrigin = transform.position
             };
-            HitQuery2D.Box(transform.position, areaSize, 0f, req);
+            EnemyHitQuery2D.Box(transform.position, areaSize, payload, knockbackImpulse, requireLoS: false);
         }
 
         private static Sprite padSprite;

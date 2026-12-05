@@ -34,7 +34,7 @@ namespace Eldoria.AI.Dungeon
             if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
             if (sr.sprite == null) sr.sprite = CreateCrystalSprite();
             sr.color = new Color32(0xFF, 0x6B, 0x1A, 0xFF); // Ember Orange
-            sr.sortingOrder = 6;
+            M2VisualHelper.ApplySpriteSorting(sr, 6);
         }
 
         private void Update()

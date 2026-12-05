@@ -45,7 +45,7 @@ namespace Eldoria.AI
             shieldVisual = go.AddComponent<SpriteRenderer>();
             shieldVisual.sprite = CreateShieldSprite();
             shieldVisual.color = new Color32(0x00, 0xA8, 0xE8, 0xCC); // Azure & Soul Cyan
-            shieldVisual.sortingOrder = 12;
+            M2VisualHelper.ApplySpriteSorting(shieldVisual, 12);
             go.SetActive(false);
         }
 
@@ -144,20 +144,9 @@ namespace Eldoria.AI
                 if (IsDead || IsStaggered || (motor != null && motor.IsStunned)) return;
 
                 slamCooldown = Data.AttackCooldown / AttackRateMultiplier;
-                if (PhysicsLayers.PlayerLayer >= 0)
-                {
-                    var req = new HitRequest
-                    {
-                        Payload = BuildEnemyPayload(1.1f, DamageType.Physical, 12f),
-                        TargetMask = 1 << PhysicsLayers.PlayerLayer,
-                        ObstacleMask = PhysicsLayers.ObstacleMask,
-                        RequireLineOfSight = true,
-                        KnockbackImpulse = Data.KnockbackImpulse,
-                        IgnoreRoot = transform,
-                        OnHit = hit => NotifyDamageDealt(hit.FinalDamage, Target)
-                    };
-                    HitQuery2D.Cone(origin, dir, Data.AttackRange + 0.35f, 90f, req);
-                }
+                DamagePayload payload = BuildEnemyPayload(1.1f, DamageType.Physical, 12f);
+                EnemyHitQuery2D.Cone(origin, dir, Data.AttackRange + 0.35f, 90f, payload, Data.KnockbackImpulse, requireLoS: true,
+                    (dmg, victim) => NotifyDamageDealt(dmg, Target));
             });
         }
 

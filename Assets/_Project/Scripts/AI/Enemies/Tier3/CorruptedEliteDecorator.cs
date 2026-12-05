@@ -145,7 +145,7 @@ namespace Eldoria.AI
             var sr = aura.AddComponent<SpriteRenderer>();
             sr.sprite = CreateRingSprite();
             sr.color = new Color(EliteAuraColor.r, EliteAuraColor.g, EliteAuraColor.b, 0.75f);
-            sr.sortingOrder = 1;
+            M2VisualHelper.ApplySpriteSorting(sr, -2);
         }
 
         private static Sprite ringSprite;

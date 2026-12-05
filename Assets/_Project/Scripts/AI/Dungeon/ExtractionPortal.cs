@@ -32,7 +32,7 @@ namespace Eldoria.AI.Dungeon
             if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
             if (sr.sprite == null) sr.sprite = CreatePortalSprite();
             sr.color = new Color32(0x00, 0xA8, 0xE8, 0xFF); // Azure & Soul Cyan
-            sr.sortingOrder = 6;
+            M2VisualHelper.ApplySpriteSorting(sr, 6);
         }
 
         private void Update()

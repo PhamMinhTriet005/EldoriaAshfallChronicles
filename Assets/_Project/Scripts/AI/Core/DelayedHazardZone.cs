@@ -23,19 +23,7 @@ namespace Eldoria.AI
         {
             GroundTelegraph2D.SpawnCircle(center, radius, delay, color, () =>
             {
-                var req = new HitRequest
-                {
-                    Payload = payload,
-                    TargetMask = 1 << PhysicsLayers.PlayerLayer,
-                    ObstacleMask = PhysicsLayers.ObstacleMask,
-                    RequireLineOfSight = true,
-                    KnockbackImpulse = knockback,
-                    KnockbackOrigin = center
-                };
-                if (PhysicsLayers.PlayerLayer >= 0)
-                {
-                    HitQuery2D.Circle(center, radius, req);
-                }
+                EnemyHitQuery2D.Circle(center, radius, payload, knockback, requireLoS: true);
             });
         }
 
@@ -60,7 +48,7 @@ namespace Eldoria.AI
             visual = gameObject.AddComponent<SpriteRenderer>();
             visual.sprite = CreateCircleSprite();
             visual.color = new Color(color.r, color.g, color.b, 0.45f);
-            visual.sortingOrder = 1;
+            M2VisualHelper.ApplySpriteSorting(visual, -5);
             transform.localScale = Vector3.one * (r * 2f);
         }
 
@@ -75,19 +63,7 @@ namespace Eldoria.AI
             if (tickTimer <= 0f)
             {
                 tickTimer += tickInterval;
-                if (PhysicsLayers.PlayerLayer >= 0)
-                {
-                    var req = new HitRequest
-                    {
-                        Payload = payload,
-                        TargetMask = 1 << PhysicsLayers.PlayerLayer,
-                        ObstacleMask = PhysicsLayers.ObstacleMask,
-                        RequireLineOfSight = true,
-                        KnockbackImpulse = knockback,
-                        KnockbackOrigin = transform.position
-                    };
-                    HitQuery2D.Circle(transform.position, radius, req);
-                }
+                EnemyHitQuery2D.Circle(transform.position, radius, payload, knockback, requireLoS: true);
             }
 
             if (durationRemaining <= 0f) Destroy(gameObject);

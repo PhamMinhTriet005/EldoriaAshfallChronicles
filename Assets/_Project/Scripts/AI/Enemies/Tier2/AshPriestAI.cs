@@ -45,7 +45,7 @@ namespace Eldoria.AI
             tetherLine.startWidth = 0.08f;
             tetherLine.endWidth = 0.14f;
             tetherLine.useWorldSpace = true;
-            tetherLine.sortingOrder = 14;
+            M2VisualHelper.ApplyLineSorting(tetherLine, 14);
             Color green = new Color32(0x3A, 0x5F, 0x43, 0xFF); // Moss & Vitality Green
             tetherLine.startColor = green;
             tetherLine.endColor = new Color(0.45f, 0.95f, 0.55f, 1f);
@@ -142,23 +142,16 @@ namespace Eldoria.AI
 
             boltCooldown = (Data.AttackCooldown * 1.35f) / AttackRateMultiplier;
             Vector2 dir = (playerPos - pos).normalized;
-            var spec = new ProjectileSpec
-            {
-                Speed = 9.5f,
-                Radius = 0.16f,
-                MaxRange = 11f,
-                KnockbackImpulse = 1f,
-                Tint = new Color32(0x3A, 0x5F, 0x43, 0xFF)
-            };
-            var req = new HitRequest
-            {
-                Payload = BuildEnemyPayload(0.8f, DamageType.Arcane, 2f),
-                TargetMask = PhysicsLayers.PlayerLayer >= 0 ? (LayerMask)(1 << PhysicsLayers.PlayerLayer) : 0,
-                ObstacleMask = PhysicsLayers.ObstacleMask,
-                IgnoreRoot = transform,
-                OnHit = hit => NotifyDamageDealt(hit.FinalDamage, Target)
-            };
-            Projectile2D.Spawn(null, pos + dir * 0.45f, dir, spec, req);
+            EnemyProjectile2D.Spawn(
+                pos + dir * 0.45f,
+                dir,
+                9.5f,
+                0.16f,
+                11f,
+                new Color32(0x3A, 0x5F, 0x43, 0xFF),
+                BuildEnemyPayload(0.8f, DamageType.Arcane, 2f),
+                1f,
+                (dmg, victim) => NotifyDamageDealt(dmg, Target));
         }
 
         private sealed class SupportPositionState : AIStateBase

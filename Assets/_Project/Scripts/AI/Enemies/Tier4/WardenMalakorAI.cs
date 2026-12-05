@@ -50,7 +50,7 @@ namespace Eldoria.AI
             var sr = gameObject.AddComponent<SpriteRenderer>();
             sr.sprite = CreateRingSprite();
             sr.color = new Color32(0xFF, 0x6B, 0x1A, 0xE0);
-            sr.sortingOrder = 11;
+            M2VisualHelper.ApplySpriteSorting(sr, 2);
             transform.localScale = Vector3.one * (currentRadius * 2f);
         }
 
@@ -71,17 +71,7 @@ namespace Eldoria.AI
                         IDamageable dmg = hit.GetComponentInParent<IDamageable>();
                         if (dmg != null && !dmg.IsDead && !hitTargets.Contains(dmg))
                         {
-                            var req = new HitRequest
-                            {
-                                Payload = payload,
-                                TargetMask = 1 << playerLayer,
-                                ObstacleMask = PhysicsLayers.ObstacleMask,
-                                RequireLineOfSight = true,
-                                KnockbackImpulse = 5f,
-                                KnockbackOrigin = transform.position,
-                                IgnoreRoot = ignoreRoot
-                            };
-                            if (HitQuery2D.TryHit(hit, transform.position, req, out _))
+                            if (EnemyHitQuery2D.TryHitCollider(hit, transform.position, payload, 5f))
                             {
                                 hitTargets.Add(dmg);
                             }
@@ -298,20 +288,8 @@ namespace Eldoria.AI
                         FinishTelegraph();
                         if (!CanDeliverBossHit()) return;
                         skillCooldownTimer = recovery;
-                        if (PhysicsLayers.PlayerLayer >= 0)
-                        {
-                            var req = new HitRequest
-                            {
-                                Payload = BuildEnemyPayload(1.15f, DamageType.Fire, 10f),
-                                TargetMask = 1 << PhysicsLayers.PlayerLayer,
-                                ObstacleMask = PhysicsLayers.ObstacleMask,
-                                RequireLineOfSight = true,
-                                KnockbackImpulse = 7.5f,
-                                IgnoreRoot = transform,
-                                OnHit = h => NotifyDamageDealt(h.FinalDamage, Target)
-                            };
-                            HitQuery2D.Cone(origin, dir, 3.6f, 120f, req);
-                        }
+                        EnemyHitQuery2D.Cone(origin, dir, 3.6f, 120f, BuildEnemyPayload(1.15f, DamageType.Fire, 10f), 7.5f, requireLoS: true,
+                            (dmg, victim) => NotifyDamageDealt(dmg, Target));
                     });
                     break;
 
@@ -356,19 +334,8 @@ namespace Eldoria.AI
 
         private void DeliverCircleHit(Vector2 center, float radius, float mult, DamageType dmgType, float knockback)
         {
-            if (PhysicsLayers.PlayerLayer < 0) return;
-            var req = new HitRequest
-            {
-                Payload = BuildEnemyPayload(mult, dmgType, 12f),
-                TargetMask = 1 << PhysicsLayers.PlayerLayer,
-                ObstacleMask = PhysicsLayers.ObstacleMask,
-                RequireLineOfSight = true,
-                KnockbackImpulse = knockback,
-                KnockbackOrigin = center,
-                IgnoreRoot = transform,
-                OnHit = h => NotifyDamageDealt(h.FinalDamage, Target)
-            };
-            HitQuery2D.Circle(center, radius, req);
+            EnemyHitQuery2D.Circle(center, radius, BuildEnemyPayload(mult, dmgType, 12f), knockback, requireLoS: true,
+                (dmg, victim) => NotifyDamageDealt(dmg, Target));
         }
 
         private void SpawnSummonedPriests(Vector2 bossOrigin)

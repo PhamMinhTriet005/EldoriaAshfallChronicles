@@ -74,14 +74,14 @@ namespace Eldoria.AI
             outlineRenderer = outGo.AddComponent<SpriteRenderer>();
             outlineRenderer.sprite = sprite;
             outlineRenderer.color = new Color(color.r, color.g, color.b, 0.32f);
-            outlineRenderer.sortingOrder = 2;
+            M2VisualHelper.ApplySpriteSorting(outlineRenderer, -4);
 
             var fillGo = new GameObject("Fill");
             fillGo.transform.SetParent(transform, false);
             fillRenderer = fillGo.AddComponent<SpriteRenderer>();
             fillRenderer.sprite = sprite;
             fillRenderer.color = new Color(color.r, color.g, color.b, 0.58f);
-            fillRenderer.sortingOrder = 3;
+            M2VisualHelper.ApplySpriteSorting(fillRenderer, -3);
 
             if (s == TelegraphShape.Box)
             {

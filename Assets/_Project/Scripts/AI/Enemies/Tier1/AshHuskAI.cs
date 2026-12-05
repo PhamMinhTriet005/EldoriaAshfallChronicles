@@ -101,19 +101,10 @@ namespace Eldoria.AI
 
         protected virtual void ExecuteMeleeHit(Vector2 dir)
         {
-            if (PhysicsLayers.PlayerLayer < 0) return;
             Vector2 origin = motor != null ? motor.Position : (Vector2)transform.position;
-            var req = new HitRequest
-            {
-                Payload = BuildEnemyPayload(1f, Data.PrimaryDamageType, Data.PoiseDamage),
-                TargetMask = 1 << PhysicsLayers.PlayerLayer,
-                ObstacleMask = PhysicsLayers.ObstacleMask,
-                RequireLineOfSight = true,
-                KnockbackImpulse = Data.KnockbackImpulse,
-                IgnoreRoot = transform,
-                OnHit = hit => NotifyDamageDealt(hit.FinalDamage, Target)
-            };
-            HitQuery2D.Cone(origin, dir, Data.AttackRange + 0.25f, 95f, req);
+            DamagePayload payload = BuildEnemyPayload(1f, Data.PrimaryDamageType, Data.PoiseDamage);
+            EnemyHitQuery2D.Cone(origin, dir, Data.AttackRange + 0.25f, 95f, payload, Data.KnockbackImpulse, requireLoS: true,
+                (dmg, victim) => NotifyDamageDealt(dmg, Target));
         }
 
         protected override void OnInterrupted()

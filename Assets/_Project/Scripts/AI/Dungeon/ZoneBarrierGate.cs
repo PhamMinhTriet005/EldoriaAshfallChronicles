@@ -53,7 +53,7 @@ namespace Eldoria.AI.Dungeon
             barrierVisual.color = lockedColor;
             barrierVisual.drawMode = SpriteDrawMode.Sliced;
             barrierVisual.size = size;
-            barrierVisual.sortingOrder = 15;
+            M2VisualHelper.ApplySpriteSorting(barrierVisual, 8);
         }
 
         public void Lock(bool updateGraph = true) => SetLocked(true, updateGraph);

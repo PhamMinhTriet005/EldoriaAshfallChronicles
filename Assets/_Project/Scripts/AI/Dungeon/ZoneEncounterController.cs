@@ -186,7 +186,8 @@ namespace Eldoria.AI.Dungeon
             col.radius = archetype == ZoneEnemyArchetype.WardenMalakor ? 0.7f : 0.38f;
 
             var sr = go.AddComponent<SpriteRenderer>();
-            sr.sortingOrder = archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6;
+            int order = archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6;
+            M2VisualHelper.ApplySpriteSorting(sr, order);
 
             go.AddComponent<KinematicMotor2D>();
             go.AddComponent<Seeker>();

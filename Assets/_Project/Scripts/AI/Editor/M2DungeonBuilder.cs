@@ -229,7 +229,7 @@ namespace Eldoria.AI.Editor
             var go = new GameObject(prefabName);
             go.AddComponent<CircleCollider2D>().radius = typeof(T) == typeof(WardenMalakorAI) ? 0.7f : 0.38f;
             var sr = go.AddComponent<SpriteRenderer>();
-            sr.sortingOrder = typeof(T) == typeof(WardenMalakorAI) ? 9 : 6;
+            M2VisualHelper.ApplySpriteSorting(sr, typeof(T) == typeof(WardenMalakorAI) ? 9 : 6);
             if (sprites.TryGetValue(type, out Sprite sp) && sp != null) sr.sprite = sp;
             go.AddComponent<KinematicMotor2D>();
             go.AddComponent<Seeker>();

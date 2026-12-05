@@ -108,9 +108,12 @@ namespace Eldoria.Combat.Inventory
 
         private void SetupVisuals(Sprite icon, Color rarityColor, bool showBeam)
         {
+            int playerSortingId = SortingLayer.NameToID("Player");
+
             iconRenderer = gameObject.AddComponent<SpriteRenderer>();
             iconRenderer.sprite = icon != null ? icon : GetFallbackIconSprite();
             iconRenderer.color = icon != null ? Color.white : rarityColor;
+            if (playerSortingId != 0) iconRenderer.sortingLayerID = playerSortingId;
             iconRenderer.sortingOrder = 8;
             if (icon == null) transform.localScale = Vector3.one * 0.45f;
             else transform.localScale = Vector3.one * 0.85f;
@@ -124,6 +127,7 @@ namespace Eldoria.Combat.Inventory
                 beamRenderer = beamGo.AddComponent<SpriteRenderer>();
                 beamRenderer.sprite = GetBeamSprite();
                 beamRenderer.color = new Color(rarityColor.r, rarityColor.g, rarityColor.b, 0.68f);
+                if (playerSortingId != 0) beamRenderer.sortingLayerID = playerSortingId;
                 beamRenderer.sortingOrder = 7;
             }
         }

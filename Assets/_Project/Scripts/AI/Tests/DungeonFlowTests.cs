@@ -68,6 +68,26 @@ namespace Eldoria.AI.Tests
             yield return null;
             Assert.AreEqual(7, z1.LivingEnemyCount);
 
+            // Verify Sorting Layer visibility ("Player" layer above Ground tilemaps)
+            Assert.AreEqual(M2VisualHelper.EntitySortingLayerId, barrier1.GetComponent<SpriteRenderer>().sortingLayerID);
+            AshHuskAI firstHusk = Object.FindAnyObjectByType<AshHuskAI>();
+            Assert.IsNotNull(firstHusk);
+            Assert.AreEqual(M2VisualHelper.EntitySortingLayerId, firstHusk.GetComponent<SpriteRenderer>().sortingLayerID);
+
+            // Verify EnemyHitQuery2D damages Neutral PlayerCombatant
+            int hpBefore = boot.PlayerCombatant.CurrentHP;
+            int hitCount = EnemyHitQuery2D.Circle(boot.PlayerObject.transform.position, 2.0f, new Core.DamagePayload
+            {
+                AttackerLevel = 1,
+                AttackerFaction = Core.FactionType.Neutral,
+                WeaponDamage = 25f,
+                SkillMultiplier = 1f,
+                Type = Core.DamageType.Physical,
+                HitOrigin = boot.PlayerObject.transform.position
+            }, 0f, requireLoS: false);
+            Assert.AreEqual(1, hitCount);
+            Assert.Less(boot.PlayerCombatant.CurrentHP, hpBefore);
+
             foreach (AshHuskAI husk in Object.FindObjectsByType<AshHuskAI>(FindObjectsInactive.Exclude))
             {
                 husk.ReceiveDamageServer(new Core.DamagePayload

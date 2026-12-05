@@ -65,7 +65,7 @@ namespace Eldoria.AI
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = GetWhitePixel();
             sr.color = color;
-            sr.sortingOrder = order;
+            M2VisualHelper.ApplySpriteSorting(sr, order);
             return sr;
         }
 
