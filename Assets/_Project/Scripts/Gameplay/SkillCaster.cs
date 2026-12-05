@@ -33,6 +33,8 @@ namespace Eldoria.Gameplay
         private readonly HashSet<Core.IDamageable> dashHits = new HashSet<Core.IDamageable>();
 
         public event Action<SkillDefinition> SkillStarted;
+        /// <summary>Raised when the windup ends and the skill actually goes off (swing, launch, dash).</summary>
+        public event Action<SkillDefinition> SkillReleased;
         public event Action<SkillDefinition, HitResult> SkillHit;
 
         public bool IsCasting => activeCast != null;
@@ -144,6 +146,7 @@ namespace Eldoria.Gameplay
             if (combatant.IsDead) { Interrupt(); yield break; }
 
             ApplySelfBuffs(skill);
+            SkillReleased?.Invoke(skill);
             if (skill.Delivery == SkillDelivery.DashStrike)
             {
                 yield return DashStrike(skill, aim);
@@ -246,16 +249,29 @@ namespace Eldoria.Gameplay
             dashHits.Clear();
             HitRequest request = MakeRequest(skill);
 
-            if (skill.DashHitsAtStart)
+            if (skill.DashHitsAtStart || skill.DashHitsAtEnd)
             {
-                // Launch slam: everything around the starting point is struck (LoS-checked), then the body dashes away.
+                // Point slams instead of path hits: around the start (launch) and/or the end (landing), LoS-checked.
                 Vector2 start = motor.Position;
-                HitQuery2D.Circle(start, skill.Radius, request);
+                if (skill.DashHitsAtStart)
+                {
+                    HitRequest launch = request;
+                    if (skill.DashHitsAtEnd) launch.StunDuration = 0f; // the stun belongs to the landing
+                    HitQuery2D.Circle(start, skill.Radius, launch);
+                    SpriteVfx.Play(skill.CastVfx, start, aim);
+                }
                 motor.BeginDash(aim, skill.DashDistance, skill.DashDuration, targetMask);
                 combatant.SetInvulnerable(skill.DashDuration * 0.5f);
-                SpriteVfx.Play(skill.CastVfx, start, aim);
                 GameFeel.Shake(skill.ScreenShake);
                 while (motor.IsDashing) yield return new WaitForFixedUpdate();
+
+                if (skill.DashHitsAtEnd && !combatant.IsDead)
+                {
+                    Vector2 end = motor.Position;
+                    HitQuery2D.Circle(end, skill.Radius, request);
+                    SpriteVfx.Play(skill.CastVfx, end, aim);
+                    GameFeel.Shake(skill.ScreenShake);
+                }
                 yield break;
             }
 

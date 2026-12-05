@@ -85,6 +85,9 @@ namespace Eldoria.Gameplay
         [Min(0f)] public float StunDuration;
         [Tooltip("DashStrike only: hit everything around the START point (then dash away) instead of along the path.")]
         public bool DashHitsAtStart;
+        [Tooltip("DashStrike only: hit everything around the END point when the dash finishes. If set, StunDuration " +
+                 "applies only to this landing hit (the start hit just deals damage).")]
+        public bool DashHitsAtEnd;
         [Tooltip("Shield duration for ShieldPercentMaxHp. 0 = Ash Barrier default (6s).")]
         [Min(0f)] public float ShieldDuration;
         [Tooltip("Bonus Armor = this × current Armor, granted on cast (1 = doubles Armor).")]

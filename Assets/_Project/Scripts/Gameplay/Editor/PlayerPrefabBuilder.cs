@@ -22,6 +22,15 @@ namespace Eldoria.Gameplay.Editor
         private const string IdleSpritePath = "Assets/_Project/Art/Sprites/idle/IdleFront.png";
         private const long IdleSpriteFileId = -6383675189048885704; // the sprite Triết's scenes use for the player
 
+        // Per-class art from Art/Animations (read only here).
+        private const string AnimationFolder = "Assets/_Project/Art/Animations";
+        private static readonly (CharacterClassType type, string folder, string controller)[] ClassArt =
+        {
+            (CharacterClassType.AshWarden, "AshWarden", "AshWarden.controller"),
+            (CharacterClassType.FlameWeaver, "FlameWeaver", "Flame Weaver.controller"),
+            (CharacterClassType.Hellblade, "HellBlade", "HellBlade.controller"),
+        };
+
         private static readonly CharacterClassType[] MvpClasses =
             { CharacterClassType.AshWarden, CharacterClassType.FlameWeaver, CharacterClassType.Hellblade };
 
@@ -114,14 +123,19 @@ namespace Eldoria.Gameplay.Editor
             var go = new GameObject("Player");
             try
             {
+                go.tag = "Player"; // CameraTrackingTarget finds the player by tag
                 int layer = LayerMask.NameToLayer(PhysicsLayers.Player);
                 if (layer >= 0) go.layer = layer;
 
-                var sr = go.AddComponent<SpriteRenderer>();
+                // Sprite + animator on a child: class idle clips bob the Transform, which must not move the body.
+                var visual = new GameObject("Visual");
+                visual.layer = go.layer;
+                visual.transform.SetParent(go.transform, false);
+                var sr = visual.AddComponent<SpriteRenderer>();
                 sr.sprite = LoadIdleSprite();
                 sr.sortingLayerName = "Player";
 
-                var animator = go.AddComponent<Animator>();
+                var animator = visual.AddComponent<Animator>();
                 animator.runtimeAnimatorController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(AnimatorPath);
 
                 var body = go.AddComponent<Rigidbody2D>();
@@ -156,6 +170,19 @@ namespace Eldoria.Gameplay.Editor
                 so = new SerializedObject(controller);
                 so.FindProperty("bodySprite").objectReferenceValue = sr;
                 so.FindProperty("animator").objectReferenceValue = animator;
+                so.FindProperty("playerSfx").objectReferenceValue =
+                    AssetDatabase.LoadAssetAtPath<PlayerSfxSet>(PlayerFolder + "/PlayerSfx.asset");
+                SerializedProperty visuals = so.FindProperty("classVisuals");
+                visuals.arraySize = ClassArt.Length;
+                for (int i = 0; i < ClassArt.Length; i++)
+                {
+                    string folder = ClassArt[i].folder;
+                    SerializedProperty v = visuals.GetArrayElementAtIndex(i);
+                    v.FindPropertyRelative("ClassType").intValue = (int)ClassArt[i].type;
+                    v.FindPropertyRelative("Animator").objectReferenceValue =
+                        AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>($"{AnimationFolder}/{folder}/{ClassArt[i].controller}");
+                    v.FindPropertyRelative("IdleSprite").objectReferenceValue = FirstFrame($"{AnimationFolder}/{folder}/IdleDown.anim");
+                }
                 so.ApplyModifiedPropertiesWithoutUndo();
 
                 so = new SerializedObject(driver);
@@ -181,6 +208,19 @@ namespace Eldoria.Gameplay.Editor
                 if (AssetDatabase.TryGetGUIDAndLocalFileIdentifier(sprite, out _, out long id) && id == IdleSpriteFileId) return sprite;
             }
             return fallback;
+        }
+
+        /// <summary>First sprite key of a clip (the frame shown before the animator updates).</summary>
+        private static Sprite FirstFrame(string clipPath)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath);
+            if (clip == null) return null;
+            foreach (EditorCurveBinding binding in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+            {
+                ObjectReferenceKeyframe[] keys = AnimationUtility.GetObjectReferenceCurve(clip, binding);
+                if (keys != null && keys.Length > 0 && keys[0].value is Sprite sprite) return sprite;
+            }
+            return null;
         }
 
         private static void SetArray(SerializedProperty array, Object[] values)

@@ -112,10 +112,11 @@ namespace Eldoria.Gameplay
             slam.ShieldPercentMaxHp = 0.15f; // Ash Barrier signature
             slam.ScreenShake = 0.35f; slam.HitStop = 0.06f; slam.MoveSpeedWhileCasting = 0f;
 
-            // Q: slams the ground where it starts (damage + 1s stun in 2m), then charges forward with +100% Armor for 4s.
+            // Q: slams the ground where it starts (damage in 2m), charges forward with +100% Armor for 4s,
+            // then slams again where it lands (damage + 1s stun in 2m).
             var charge = SkillDefinition.Create("Bulwark Charge", SkillSlot.Skill1, SkillDelivery.DashStrike);
             charge.Cooldown = 9f; charge.SkillMultiplier = 1.2f; charge.Windup = 0.05f;
-            charge.DashHitsAtStart = true; charge.Radius = 2f; charge.StunDuration = 1f;
+            charge.DashHitsAtStart = true; charge.DashHitsAtEnd = true; charge.Radius = 2f; charge.StunDuration = 1f;
             charge.DashDistance = 4.5f; charge.DashDuration = 0.3f;
             charge.ArmorBuffPercent = 1f; charge.ArmorBuffDuration = 4f;
             charge.KnockbackImpulse = 0f; charge.PoiseDamage = 12f; charge.ScreenShake = 0.25f; charge.HitStop = 0.05f;

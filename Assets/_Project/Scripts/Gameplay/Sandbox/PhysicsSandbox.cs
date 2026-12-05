@@ -15,7 +15,7 @@ namespace Eldoria.Gameplay.Sandbox
     /// only its tilemaps are kept, its "Collision" tilemap is treated as Obstacle for this session, and
     /// its player sprite/animator are reused. Otherwise (or if the map cannot be loaded) a plain arena
     /// with an LoS pillar and a ricochet deflector is built.
-    /// F1/F2/F3 = Ash-Warden / Flame-Weaver / Hellblade (Lv 15), F5 = reset dummies, F6 = toggle hit-stop.
+    /// F1/F2/F3 = Ash-Warden / Flame-Weaver / Hellblade (Lv 15), F5 = reset dummies, F6 = toggle hit-stop, F7 = fill Ember, F8 = level up.
     /// </summary>
     public class PhysicsSandbox : MonoBehaviour
     {
@@ -32,6 +32,10 @@ namespace Eldoria.Gameplay.Sandbox
         [SerializeField] private SkillVfxSet[] skillVfx;
         [Tooltip("Dodge trail, heal, shield, stun, burn and armor-buff effects shared by every class.")]
         [SerializeField] private SharedVfxSet sharedVfx;
+        [Tooltip("Per-class animator + idle sprite; switching class (F1-F3) swaps the art.")]
+        [SerializeField] private ClassVisual[] classVisuals;
+        [Tooltip("Dodge / potion / level-up / skill sounds.")]
+        [SerializeField] private PlayerSfxSet playerSfx;
 
         [Header("Open map (loaded additively, never modified)")]
         [SerializeField] private bool useOpenMap = true;
@@ -64,6 +68,7 @@ namespace Eldoria.Gameplay.Sandbox
         private void Awake()
         {
             if (sharedVfx != null) SharedVfxSet.Active = sharedVfx;
+            if (playerSfx != null) PlayerSfxSet.Active = playerSfx;
         }
 
         private IEnumerator Start()
@@ -89,6 +94,7 @@ namespace Eldoria.Gameplay.Sandbox
         {
             Projectile2D.RuntimeSortingLayerId = 0;
             if (SharedVfxSet.Active == sharedVfx) SharedVfxSet.Active = null;
+            if (PlayerSfxSet.Active == playerSfx) PlayerSfxSet.Active = null;
         }
 
         // ------------------------------------------------------------------ open map
@@ -181,6 +187,7 @@ namespace Eldoria.Gameplay.Sandbox
             if (kb.f5Key.wasPressedThisFrame) ResetDummies();
             if (kb.f6Key.wasPressedThisFrame) GameFeel.HitStopEnabled = !GameFeel.HitStopEnabled;
             if (kb.f7Key.wasPressedThisFrame) player.AddEmber(player.MaxEmber);
+            if (kb.f8Key.wasPressedThisFrame) player.LevelUp();
         }
 
         public void ResetDummies()
@@ -257,7 +264,7 @@ namespace Eldoria.Gameplay.Sandbox
         public static PlayerCombatant CreatePlayer(Vector2 position, CharacterClassType classType, int level,
                                                    Sprite sprite, Material material, RuntimeAnimatorController animatorController, int sortingLayerId)
         {
-            var go = new GameObject("Player");
+            var go = new GameObject("Player") { tag = "Player" };
             go.SetActive(false); // configure fully before Awake runs
             go.transform.position = position;
             if (sprite != null)
@@ -324,6 +331,7 @@ namespace Eldoria.Gameplay.Sandbox
             controller = player.GetComponent<PlayerController>();
             caster = player.GetComponent<SkillCaster>();
             caster.SetVfxSets(skillVfx);
+            controller.SetClassVisuals(classVisuals);
 
             Camera cam = Camera.main;
             if (cam == null) return;
@@ -358,7 +366,7 @@ namespace Eldoria.Gameplay.Sandbox
             }
             GUILayout.Space(6);
             GUILayout.Label("WASD move · Mouse aim · Space dodge · 1/F potion · G interact", labelStyle);
-            GUILayout.Label($"F1 Warden · F2 Weaver · F3 Hellblade · F5 reset · F6 hit-stop ({(GameFeel.HitStopEnabled ? "on" : "off")}) · F7 fill Ember", labelStyle);
+            GUILayout.Label($"F1 Warden · F2 Weaver · F3 Hellblade · F5 reset · F6 hit-stop ({(GameFeel.HitStopEnabled ? "on" : "off")}) · F7 fill Ember · F8 level up", labelStyle);
             GUILayout.EndArea();
 
             Camera cam = Camera.main;
