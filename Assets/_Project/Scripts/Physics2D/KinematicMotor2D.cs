@@ -5,16 +5,31 @@ using UnityEngine;
 namespace Eldoria.PhysicsSystems
 {
     /// <summary>
+    /// Units that can be stunned (cannot move or act). Duration is reduced by crowd-control resistance:
+    /// t = t_base · (1 − Tenacity), so Tenacity 1 (bosses) is immune — bosses are only stopped by Poise/Stagger.
+    /// AI code should check <see cref="IsStunned"/> before acting.
+    /// </summary>
+    public interface IStunnable
+    {
+        bool IsStunned { get; }
+        void ApplyStunServer(float baseDuration);
+    }
+
+    /// <summary>
     /// Top-down movement body shared by players and monsters (GDD §2.3.1 / §2.3.2).
     /// - Dynamic Rigidbody2D, zero gravity, linear damping μd = 12 for crisp stops.
     /// - Movement applies a force toward the desired velocity, clamped to the max speed.
     /// - Knockback follows Eq. (2.1): v = J / m · (1 − Tenacity) · dir.
     /// - Dash overrides velocity for a fixed duration (dodge-roll, dash skills).
+    /// - Stun freezes movement input for t · (1 − Tenacity) seconds.
     /// </summary>
     [RequireComponent(typeof(Rigidbody2D))]
     [DisallowMultipleComponent]
-    public class KinematicMotor2D : MonoBehaviour, IKnockbackable
+    public class KinematicMotor2D : MonoBehaviour, IKnockbackable, IStunnable
     {
+        /// <summary>Stuns shorter than this (after Tenacity) are ignored.</summary>
+        public const float MinStunDuration = 0.05f;
+
         public const float DefaultLinearDamping = 12f;
 
         /// <summary>Team mass tiers from GDD Eq. (2.1).</summary>
@@ -39,6 +54,7 @@ namespace Eldoria.PhysicsSystems
         private Rigidbody2D body;
         private Vector2 moveInput;
         private float controlLockTimer;
+        private float stunTimer;
 
         private Vector2 dashVelocity;
         private float dashTimer;
@@ -46,13 +62,17 @@ namespace Eldoria.PhysicsSystems
 
         public event Action<Vector2> KnockbackApplied;
         public event Action DashEnded;
+        /// <summary>Raised with the effective (Tenacity-reduced) duration.</summary>
+        public event Action<float> Stunned;
 
         public Rigidbody2D Body => body;
         public Vector2 Velocity => body.linearVelocity;
         public Vector2 Position => body.position;
         public Vector2 MoveInput => moveInput;
         public bool IsDashing => dashTimer > 0f;
-        public bool IsControlLocked => controlLockTimer > 0f || IsDashing;
+        public bool IsControlLocked => controlLockTimer > 0f || IsDashing || IsStunned;
+        public bool IsStunned => stunTimer > 0f;
+        public float StunRemaining => Mathf.Max(0f, stunTimer);
 
         /// <summary>When true, incoming knockback is ignored (i-frames, super armor).</summary>
         public bool KnockbackImmune { get; set; }
@@ -123,13 +143,16 @@ namespace Eldoria.PhysicsSystems
                 return;
             }
 
+            if (stunTimer > 0f) stunTimer -= dt;
+
             if (controlLockTimer > 0f)
             {
                 controlLockTimer -= dt;
                 return; // let damping bleed the knockback velocity off
             }
 
-            Vector2 accel = ComputeMovementAcceleration(body.linearVelocity, moveInput * maxSpeed, linearDamping, dt, maxAcceleration);
+            Vector2 target = IsStunned ? Vector2.zero : moveInput * maxSpeed;
+            Vector2 accel = ComputeMovementAcceleration(body.linearVelocity, target, linearDamping, dt, maxAcceleration);
             body.AddForce(accel * body.mass, ForceMode2D.Force);
         }
 
@@ -174,6 +197,25 @@ namespace Eldoria.PhysicsSystems
             KnockbackApplied?.Invoke(deltaV);
         }
 
+        /// <summary>Crowd-control resistance applied to stun duration: t · (1 − Tenacity).</summary>
+        public static float ComputeStunDuration(float baseDuration, float tenacity)
+        {
+            if (baseDuration <= 0f) return 0f;
+            return baseDuration * (1f - Mathf.Clamp01(tenacity));
+        }
+
+        /// <summary>Same immunity rules as knockback: dashing / dodging / immune bodies are not stunned.</summary>
+        public void ApplyStunServer(float baseDuration)
+        {
+            if (KnockbackImmune || IsDashing) return;
+            float duration = ComputeStunDuration(baseDuration, Tenacity);
+            if (duration < MinStunDuration) return;
+            stunTimer = Mathf.Max(stunTimer, duration);
+            Stunned?.Invoke(duration);
+        }
+
+        public void ClearStun() => stunTimer = 0f;
+
         /// <summary>
         /// Instant impulse dash: constant velocity for <paramref name="duration"/> seconds, damping suspended.
         /// <paramref name="ignoredLayers"/> lets the dash pass through units (dodge ignores unit collision).
@@ -210,6 +252,7 @@ namespace Eldoria.PhysicsSystems
         {
             CancelDash();
             moveInput = Vector2.zero;
+            stunTimer = 0f;
             body.linearVelocity = Vector2.zero;
         }
     }

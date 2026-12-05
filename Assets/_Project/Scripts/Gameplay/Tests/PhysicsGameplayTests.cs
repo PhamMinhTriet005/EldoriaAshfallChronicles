@@ -276,6 +276,89 @@ namespace Eldoria.Tests
 
         // ------------------------------------------------------------------ player
 
+        [Test]
+        public void Stun_IsReducedByTenacity_BossesImmune()
+        {
+            Assert.AreEqual(1f, KinematicMotor2D.ComputeStunDuration(1f, 0f), 1e-5f);
+            Assert.AreEqual(0.8f, KinematicMotor2D.ComputeStunDuration(1f, 0.2f), 1e-5f, "elite Tenacity 0.2");
+            Assert.AreEqual(0f, KinematicMotor2D.ComputeStunDuration(1f, 1f), 1e-5f, "boss Tenacity 1");
+        }
+
+        [UnityTest]
+        public IEnumerator WardenCharge_StunsAroundStart_AndDoublesArmor()
+        {
+            PlayerCombatant player = Track(PhysicsSandbox.CreatePlayer(Vector2.zero, CharacterClassType.AshWarden, 1));
+            player.GetComponent<PlayerController>().ReadLocalInput = false;
+            var caster = player.GetComponent<SkillCaster>();
+            TrainingDummy behind = Dummy(new Vector2(-1.5f, 0f));             // behind the start point, not on the path
+            TrainingDummy boss = Dummy(new Vector2(0f, 1.5f), KinematicMotor2D.MassImmune, true, 1f);
+            TrainingDummy far = Dummy(new Vector2(0f, -6f));
+            yield return Fixed(1);
+
+            float baseArmor = player.Armor;
+            Assert.IsTrue(caster.TryCast(SkillSlot.Skill1, Vector2.right));
+            yield return new WaitForSeconds(0.15f);
+
+            Assert.Greater(behind.TotalDamage, 0f, "start-point slam hits around the caster");
+            Assert.IsTrue(behind.GetComponent<KinematicMotor2D>().IsStunned, "stunned");
+            Assert.Greater(boss.TotalDamage, 0f);
+            Assert.IsFalse(boss.GetComponent<KinematicMotor2D>().IsStunned, "Tenacity 1 bosses are immune");
+            Assert.AreEqual(0f, far.TotalDamage);
+            Assert.AreEqual(baseArmor * 2f, player.Armor, 0.01f, "+100% Armor");
+
+            yield return Fixed(15);
+            Assert.Greater(player.transform.position.x, 3.5f, "charged forward");
+            yield return new WaitForSeconds(1.2f);
+            Assert.IsFalse(behind.GetComponent<KinematicMotor2D>().IsStunned, "1s stun expired");
+            yield return new WaitForSeconds(3f);
+            Assert.AreEqual(baseArmor, player.Armor, 0.01f, "armor buff expired after 4s");
+        }
+
+        [UnityTest]
+        public IEnumerator WardenTremorWave_StunsEveryUnitItPasses()
+        {
+            PlayerCombatant player = Track(PhysicsSandbox.CreatePlayer(Vector2.zero, CharacterClassType.AshWarden, 1));
+            player.GetComponent<PlayerController>().ReadLocalInput = false;
+            TrainingDummy a = Dummy(new Vector2(2.5f, 0f));
+            TrainingDummy b = Dummy(new Vector2(4.5f, 0f));
+            yield return Fixed(1);
+
+            Assert.IsTrue(player.GetComponent<SkillCaster>().TryCast(SkillSlot.Skill2, Vector2.right));
+            yield return new WaitForSeconds(0.75f);
+            Assert.Greater(a.TotalDamage, 0f);
+            Assert.Greater(b.TotalDamage, 0f, "the wave pierces");
+            Assert.IsTrue(b.GetComponent<KinematicMotor2D>().IsStunned, "every unit hit is stunned");
+        }
+
+        [UnityTest]
+        public IEnumerator HellbladeRush_GrantsShieldScaledByMaxHp()
+        {
+            PlayerCombatant player = Track(PhysicsSandbox.CreatePlayer(Vector2.zero, CharacterClassType.Hellblade, 15));
+            player.GetComponent<PlayerController>().ReadLocalInput = false;
+            yield return Fixed(1);
+
+            Assert.IsTrue(player.GetComponent<SkillCaster>().TryCast(SkillSlot.Skill1, Vector2.right));
+            yield return new WaitForSeconds(0.15f);
+            Assert.AreEqual(player.MaxHP * 0.1f, player.Shield, 0.5f, "10% Max HP shield");
+            yield return new WaitForSeconds(4.1f);
+            Assert.AreEqual(0f, player.Shield, 1e-3f, "shield lasts 4s");
+        }
+
+        [UnityTest]
+        public IEnumerator StunnedPlayer_CannotCastOrDodge()
+        {
+            PlayerCombatant player = Track(PhysicsSandbox.CreatePlayer(Vector2.zero, CharacterClassType.AshWarden, 1));
+            var controller = player.GetComponent<PlayerController>();
+            controller.ReadLocalInput = false;
+            yield return Fixed(1);
+
+            player.GetComponent<KinematicMotor2D>().ApplyStunServer(0.5f);
+            Assert.IsFalse(player.GetComponent<SkillCaster>().TryCast(SkillSlot.Primary, Vector2.right));
+            Assert.IsFalse(controller.TryDodge(Vector2.right));
+            yield return new WaitForSeconds(0.6f);
+            Assert.IsTrue(player.GetComponent<SkillCaster>().TryCast(SkillSlot.Primary, Vector2.right));
+        }
+
         [UnityTest]
         public IEnumerator Dodge_GrantsIFrames_AndPassesThroughUnits()
         {
@@ -421,6 +504,108 @@ namespace Eldoria.Tests
             Assert.AreSame(weaver.GetSkill(SkillSlot.Core).Projectile.Frames[0], shot.GetComponent<SpriteRenderer>().sprite);
             SpriteVfx.Play(weaver.GetSkill(SkillSlot.Core).DetonateVfx, Vector2.zero, Vector2.right);
             yield return new WaitForSecondsRealtime(0.6f); // explosion (6 frames @ 14 fps) finishes without errors
+        }
+
+        [UnityTest]
+        public IEnumerator SharedVfx_StunHaloAndArmorGrowthKeepHitbox()
+        {
+            var set = UnityEditor.AssetDatabase.LoadAssetAtPath<SharedVfxSet>("Assets/_Project/Art/VFX/Skills/Shared/SharedVfx.asset");
+            Assert.NotNull(set, "SharedVfx.asset missing");
+            foreach (VfxClip clip in new[] { set.DodgeTrail, set.HealBurst, set.HealTick, set.ShieldGain })
+            {
+                Assert.IsTrue(clip.IsValid);
+                foreach (Sprite f in clip.Frames) Assert.NotNull(f, "broken sprite reference");
+            }
+            foreach (LoopVfx loop in new[] { set.ShieldLoop, set.StunLoop, set.BurnLoop })
+            {
+                Assert.IsTrue(loop.IsValid);
+                foreach (Sprite f in loop.Frames) Assert.NotNull(f, "broken sprite reference");
+            }
+
+            SharedVfxSet previous = SharedVfxSet.Active;
+            SharedVfxSet.Active = set;
+            try
+            {
+                TrainingDummy dummy = Dummy(new Vector2(3f, 0f));
+                StatusVfxDriver.Ensure(dummy.gameObject);
+                dummy.GetComponent<KinematicMotor2D>().ApplyStunServer(1f);
+                yield return null;
+                yield return null;
+                Transform halo = dummy.transform.Find("StatusVfx");
+                Assert.NotNull(halo, "stun halo spawned");
+                Assert.IsTrue(halo.gameObject.activeSelf);
+                Assert.Greater(halo.position.y, dummy.transform.position.y + 0.4f, "halo above the head");
+
+                PlayerCombatant player = Track(PhysicsSandbox.CreatePlayer(Vector2.zero, CharacterClassType.AshWarden, 1));
+                player.GetComponent<PlayerController>().ReadLocalInput = false;
+                var col = player.GetComponent<CircleCollider2D>();
+                yield return null;
+                float worldRadius = col.radius * player.transform.lossyScale.x;
+                float baseScale = player.transform.localScale.x;
+
+                player.AddArmorBuff(50f, 2f);
+                yield return new WaitForSeconds(0.5f);
+                Assert.AreEqual(baseScale * set.ArmorBuffVisualScale, player.transform.localScale.x, 1e-3f, "grows while buffed");
+                Assert.AreEqual(worldRadius, col.radius * player.transform.lossyScale.x, 1e-4f, "hitbox unchanged");
+                yield return new WaitForSeconds(2f);
+                Assert.AreEqual(baseScale, player.transform.localScale.x, 1e-3f, "shrinks back");
+            }
+            finally
+            {
+                SharedVfxSet.Active = previous;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PlayerPrefab_IsFullyWired_AndNeverWritesIntoClassAssets()
+        {
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Player/Player.prefab");
+            if (prefab == null) Assert.Ignore("Player.prefab not built yet (Eldoria > Player > Build Player Prefab + Class Data)");
+
+            Assert.AreEqual(PhysicsLayers.PlayerLayer, prefab.layer, "layer Player");
+            Assert.NotNull(prefab.GetComponent<SpriteRenderer>().sprite);
+            Assert.NotNull(prefab.GetComponent<Animator>().runtimeAnimatorController);
+            Assert.NotNull(prefab.GetComponent<CircleCollider2D>());
+            Assert.NotNull(prefab.GetComponent<StatusVfxDriver>());
+
+            var weaverAsset = UnityEditor.AssetDatabase.LoadAssetAtPath<ClassDefinition>("Assets/_Project/Prefabs/Player/Classes/Class_FlameWeaver.asset");
+            Assert.NotNull(weaverAsset, "class asset");
+            Assert.IsFalse(weaverAsset.GetSkill(SkillSlot.Core).Projectile.HasFrames, "asset starts without runtime VFX");
+
+            GameObject player = Object.Instantiate(prefab, new Vector3(0f, -30f, 0f), Quaternion.identity);
+            spawned.Add(player);
+            player.GetComponent<PlayerController>().ReadLocalInput = false;
+            yield return null;
+
+            var combatant = player.GetComponent<PlayerCombatant>();
+            combatant.ApplyClass(CharacterClassType.FlameWeaver, 1);
+            Assert.AreEqual(weaverAsset.GetSkill(SkillSlot.Core).DisplayName, combatant.Class.GetSkill(SkillSlot.Core).DisplayName, "uses the class asset");
+            Assert.IsTrue(combatant.Class.GetSkill(SkillSlot.Core).Projectile.HasFrames, "VFX applied to the runtime copy");
+            Assert.IsFalse(weaverAsset.GetSkill(SkillSlot.Core).Projectile.HasFrames, "asset on disk untouched");
+            Assert.NotNull(SharedVfxSet.Active, "prefab activates the shared VFX on its own");
+        }
+
+        [TestCase("AshWarden/AshWarden_SkillVfx.asset", CharacterClassType.AshWarden)]
+        [TestCase("FlameWeaver/FlameWeaver_SkillVfx.asset", CharacterClassType.FlameWeaver)]
+        [TestCase("Hellblade/Hellblade_SkillVfx.asset", CharacterClassType.Hellblade)]
+        public void ClassVfxSet_GivesEverySkillAVisual(string path, CharacterClassType classType)
+        {
+            var set = UnityEditor.AssetDatabase.LoadAssetAtPath<SkillVfxSet>("Assets/_Project/Art/VFX/Skills/" + path);
+            Assert.NotNull(set, path + " missing");
+            Assert.AreEqual(classType, set.ClassType);
+
+            ClassDefinition definition = ClassDefinition.CreateDefault(classType);
+            set.ApplyTo(definition);
+            foreach (SkillDefinition skill in definition.Skills)
+            {
+                if (skill == null) continue;
+                bool hasVisual = skill.Projectile.HasFrames || skill.CastVfx.IsValid;
+                Assert.IsTrue(hasVisual, $"{skill.DisplayName} has no cast or projectile effect");
+                if (skill.Delivery == SkillDelivery.Projectile) Assert.IsTrue(skill.Projectile.HasFrames, $"{skill.DisplayName} projectile has no frames");
+                foreach (VfxClip clip in new[] { skill.CastVfx, skill.ImpactVfx, skill.DetonateVfx })
+                    if (clip.IsValid) foreach (Sprite f in clip.Frames) Assert.NotNull(f, $"{skill.DisplayName}: broken sprite reference");
+                if (skill.Projectile.HasFrames) foreach (Sprite f in skill.Projectile.Frames) Assert.NotNull(f, $"{skill.DisplayName}: broken sprite reference");
+            }
         }
 #endif
     }

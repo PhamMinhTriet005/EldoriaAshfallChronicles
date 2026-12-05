@@ -73,6 +73,7 @@ namespace Eldoria.Gameplay.Sandbox
             HitCount = 0;
             TotalDamage = 0f;
             LastDamage = 0;
+            if (motor != null) motor.ClearStun();
             if (sprite != null) sprite.color = baseColor;
         }
 
