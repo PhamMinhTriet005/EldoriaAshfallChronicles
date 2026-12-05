@@ -1,0 +1,219 @@
+using System;
+using Eldoria.Combat.Loot;
+using Eldoria.Core;
+using Eldoria.PhysicsSystems;
+using UnityEngine;
+
+namespace Eldoria.AI
+{
+    [Serializable]
+    public class EnemyData
+    {
+        public string Id = "ash_husk";
+        public string DisplayName = "Ash Husk";
+        public EnemyTier Tier = EnemyTier.Tier1Creep;
+        public EnemyRole Role = EnemyRole.Swarmer;
+
+        [Header("Base Stats (GDD Table 4.2)")]
+        public float BaseHP = 80f;
+        public float BaseATK = 12f;
+        public float Armor = 10f;
+        public float ElementalResistance = 5f;
+        public float MoveSpeed = 4.0f;
+        public float Mass = KinematicMotor2D.MassStandard;
+        [Range(0f, 1f)] public float Tenacity = 0f;
+        public float MaxPoise = 0f;
+
+        [Header("Combat & AI")]
+        public float AggroRange = 11f;
+        public float AttackRange = 1.6f;
+        public float AttackCooldown = 1.2f;
+        public float TelegraphTime = 0.45f;
+        public float PoiseDamage = 5f;
+        public float KnockbackImpulse = 3f;
+        public DamageType PrimaryDamageType = DamageType.Physical;
+
+        [Header("Progression & Loot")]
+        public int ZoneLevel = 1;
+        public int XpReward = 25;
+        public float Scale = 1f;
+        public LootTableData LootTable;
+    }
+
+    [CreateAssetMenu(menuName = "Eldoria/M2/Enemy Definition", fileName = "Enemy_")]
+    public class EnemyDefinition : ScriptableObject
+    {
+        public EnemyData Data = new EnemyData();
+        public LootTableDefinition LootTableAsset;
+        public Sprite Sprite;
+    }
+
+    /// <summary>
+    /// Exact GDD Table 4.2 baseline stats for every enemy &amp; boss archetype.
+    /// </summary>
+    public static class EnemyCatalogFactory
+    {
+        public static EnemyData AshHusk() => new EnemyData
+        {
+            Id = "ash_husk",
+            DisplayName = "Ash Husk",
+            Tier = EnemyTier.Tier1Creep,
+            Role = EnemyRole.Swarmer,
+            BaseHP = 80f,
+            BaseATK = 12f,
+            Armor = 5f,
+            ElementalResistance = 0f,
+            MoveSpeed = 3.8f,
+            Mass = KinematicMotor2D.MassStandard,
+            Tenacity = 0f,
+            AggroRange = 12f,
+            AttackRange = 1.45f,
+            AttackCooldown = 1.25f,
+            TelegraphTime = 0.45f,
+            ZoneLevel = 1,
+            XpReward = 22,
+            LootTable = ItemCatalogFactory.CreateTier1LootTable()
+        };
+
+        public static EnemyData CryptSkitterer() => new EnemyData
+        {
+            Id = "crypt_skitterer",
+            DisplayName = "Crypt Skitterer",
+            Tier = EnemyTier.Tier1Creep,
+            Role = EnemyRole.Flanker,
+            BaseHP = 50f,
+            BaseATK = 15f,
+            Armor = 0f,
+            ElementalResistance = 0f,
+            MoveSpeed = 5.2f, // GDD Table 4.2: 5.2 m/s
+            Mass = KinematicMotor2D.MassStandard,
+            Tenacity = 0f,
+            AggroRange = 13f,
+            AttackRange = 1.35f,
+            AttackCooldown = 0.95f,
+            TelegraphTime = 0.35f,
+            ZoneLevel = 2,
+            XpReward = 24,
+            LootTable = ItemCatalogFactory.CreateTier1LootTable()
+        };
+
+        public static EnemyData EmberSlime() => new EnemyData
+        {
+            Id = "ember_slime",
+            DisplayName = "Ember Slime",
+            Tier = EnemyTier.Tier1Creep,
+            Role = EnemyRole.Hazard,
+            BaseHP = 100f,
+            BaseATK = 14f,
+            Armor = 10f,
+            ElementalResistance = 25f,
+            MoveSpeed = 3.2f,
+            Mass = KinematicMotor2D.MassStandard,
+            Tenacity = 0.1f,
+            AggroRange = 11f,
+            AttackRange = 1.5f,
+            AttackCooldown = 1.4f,
+            TelegraphTime = 0.5f,
+            PrimaryDamageType = DamageType.Fire,
+            ZoneLevel = 2,
+            XpReward = 28,
+            LootTable = ItemCatalogFactory.CreateTier1LootTable()
+        };
+
+        public static EnemyData IronBoundSentinel() => new EnemyData
+        {
+            Id = "iron_bound_sentinel",
+            DisplayName = "Iron-Bound Sentinel",
+            Tier = EnemyTier.Tier2Squad,
+            Role = EnemyRole.Tank,
+            BaseHP = 240f,
+            BaseATK = 22f,
+            Armor = 55f,
+            ElementalResistance = 20f,
+            MoveSpeed = 3.2f,
+            Mass = 1.6f,
+            Tenacity = 0.25f,
+            MaxPoise = 50f,
+            AggroRange = 14f,
+            AttackRange = 2.1f,
+            AttackCooldown = 1.8f,
+            TelegraphTime = 0.75f,
+            KnockbackImpulse = 6f,
+            ZoneLevel = 2,
+            XpReward = 70,
+            Scale = 1.15f,
+            LootTable = ItemCatalogFactory.CreateTier2LootTable()
+        };
+
+        public static EnemyData CinderArcher() => new EnemyData
+        {
+            Id = "cinder_archer",
+            DisplayName = "Cinder-Archer",
+            Tier = EnemyTier.Tier2Squad,
+            Role = EnemyRole.KiterDPS,
+            BaseHP = 65f,
+            BaseATK = 18f,
+            Armor = 8f,
+            ElementalResistance = 15f,
+            MoveSpeed = 4.0f,
+            Mass = KinematicMotor2D.MassStandard,
+            Tenacity = 0f,
+            AggroRange = 16f,
+            AttackRange = 10.5f,
+            AttackCooldown = 1.6f,
+            TelegraphTime = 0.35f,
+            PrimaryDamageType = DamageType.Fire,
+            ZoneLevel = 2,
+            XpReward = 55,
+            LootTable = ItemCatalogFactory.CreateTier2LootTable()
+        };
+
+        public static EnemyData AshPriest() => new EnemyData
+        {
+            Id = "ash_priest",
+            DisplayName = "Ash-Priest",
+            Tier = EnemyTier.Tier2Squad,
+            Role = EnemyRole.Healer,
+            BaseHP = 110f,
+            BaseATK = 10f,
+            Armor = 12f,
+            ElementalResistance = 30f,
+            MoveSpeed = 3.7f,
+            Mass = KinematicMotor2D.MassStandard,
+            Tenacity = 0f,
+            AggroRange = 15f,
+            AttackRange = 9.0f,
+            AttackCooldown = 1.5f,
+            TelegraphTime = 0.4f,
+            PrimaryDamageType = DamageType.Arcane,
+            ZoneLevel = 3,
+            XpReward = 65,
+            LootTable = ItemCatalogFactory.CreateTier2LootTable()
+        };
+
+        public static EnemyData WardenMalakor() => new EnemyData
+        {
+            Id = "warden_malakor",
+            DisplayName = "Warden Malakor",
+            Tier = EnemyTier.Tier4Boss,
+            Role = EnemyRole.Boss,
+            BaseHP = 2800f,
+            BaseATK = 45f,
+            Armor = 65f,
+            ElementalResistance = 45f,
+            MoveSpeed = 3.3f,
+            Mass = KinematicMotor2D.MassImmune, // Immune to displacement
+            Tenacity = 1.0f,                    // Immune to normal stuns; only Poise/Stagger interrupts
+            MaxPoise = 120f,
+            AggroRange = 20f,
+            AttackRange = 3.2f,
+            AttackCooldown = 2.0f,
+            TelegraphTime = 1.0f,
+            KnockbackImpulse = 10f,
+            ZoneLevel = 4,
+            XpReward = 550,
+            Scale = 1.85f,
+            LootTable = ItemCatalogFactory.CreateBossLootTable()
+        };
+    }
+}

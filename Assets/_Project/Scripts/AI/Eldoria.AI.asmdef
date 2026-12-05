@@ -1,0 +1,21 @@
+{
+    "name": "Eldoria.AI",
+    "rootNamespace": "Eldoria.AI",
+    "references": [
+        "Eldoria.Core",
+        "Eldoria.PhysicsSystems",
+        "Eldoria.Gameplay",
+        "Eldoria.Combat",
+        "AstarPathfindingProject",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
