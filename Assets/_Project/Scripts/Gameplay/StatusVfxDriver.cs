@@ -52,8 +52,7 @@ namespace Eldoria.Gameplay
             if (sharedVfx != null && SharedVfxSet.Active == null) SharedVfxSet.Active = sharedVfx;
             stunnable = GetComponent<IStunnable>();
             combatant = GetComponent<PlayerCombatant>();
-            unitSprite = GetComponent<SpriteRenderer>();
-            if (unitSprite == null) unitSprite = GetComponentInChildren<SpriteRenderer>();
+            ResolveUnitSprite();
             colliders = GetComponents<Collider2D>();
             baseScale = transform.localScale;
             foreach (Collider2D col in colliders)
@@ -184,6 +183,7 @@ namespace Eldoria.Gameplay
 
         private void UpdateLoop(Loop loop, in LoopVfx vfx)
         {
+            if (unitSprite == null) ResolveUnitSprite(); // e.g. moved to a child after a class change
             if (loop == null || loop.Transform == null || !loop.Transform.gameObject.activeSelf || !vfx.IsValid) return;
 
             loop.Elapsed += Time.deltaTime;
@@ -203,6 +203,16 @@ namespace Eldoria.Gameplay
             Vector3 parent = transform.lossyScale;
             float s = vfx.Scale > 0f ? vfx.Scale : 1f;
             loop.Transform.localScale = new Vector3(s / Mathf.Max(1e-4f, Mathf.Abs(parent.x)), s / Mathf.Max(1e-4f, Mathf.Abs(parent.y)), 1f);
+        }
+
+        /// <summary>The unit's body renderer (players keep it on a "Visual" child), never one of our own loop renderers.</summary>
+        private void ResolveUnitSprite()
+        {
+            if (TryGetComponent(out PlayerController pc) && pc.BodySprite != null) { unitSprite = pc.BodySprite; return; }
+            unitSprite = GetComponent<SpriteRenderer>();
+            if (unitSprite != null) return;
+            foreach (SpriteRenderer sr in GetComponentsInChildren<SpriteRenderer>(true))
+                if (sr.gameObject.name != "StatusVfx") { unitSprite = sr; return; }
         }
 
         private float TopOfUnit()

@@ -42,6 +42,10 @@ namespace Eldoria.Gameplay
         [SerializeField] private SpriteRenderer bodySprite;
         [Tooltip("Optional. Driven with the parameters of Art/Animations/Player.controller (InputX, InputY, isWalking, LastInputX, LastInputY).")]
         [SerializeField] private Animator animator;
+        [Tooltip("Per-class art (Art/Animations/<Class>/<Class>.controller). Swapped in whenever the class changes.")]
+        [SerializeField] private ClassVisual[] classVisuals;
+        [Tooltip("Optional. Becomes PlayerSfxSet.Active if no scene set one, so the prefab has sound in any scene.")]
+        [SerializeField] private PlayerSfxSet playerSfx;
         [SerializeField] private CameraRig2D cameraRig;
 
         private KinematicMotor2D motor;
@@ -98,7 +102,11 @@ namespace Eldoria.Gameplay
 
             motor.DashEnded += OnDashEnded;
             combatant.Died += OnDied;
+            combatant.ClassChanged += ApplyClassVisual;
+            ApplyClassVisual(); // the combatant already applied its starting class in its own Awake
             StatusVfxDriver.Ensure(gameObject);
+            if (playerSfx != null && PlayerSfxSet.Active == null) PlayerSfxSet.Active = playerSfx;
+            PlayerAudio.Ensure(gameObject);
             BindInput();
         }
 
@@ -106,6 +114,7 @@ namespace Eldoria.Gameplay
         {
             if (motor != null) motor.DashEnded -= OnDashEnded;
             if (combatant != null) combatant.Died -= OnDied;
+            if (combatant != null) combatant.ClassChanged -= ApplyClassVisual;
         }
 
         private void OnEnable() => EnableInput();
@@ -222,6 +231,75 @@ namespace Eldoria.Gameplay
             animator.SetFloat(LastInputYHash, lastMoveInput.y);
         }
 
+        /// <summary>Sets the per-class art (e.g. from a sandbox or spawner) and applies it to the current class.</summary>
+        public void SetClassVisuals(ClassVisual[] visuals)
+        {
+            classVisuals = visuals;
+            ApplyClassVisual();
+        }
+
+        public SpriteRenderer BodySprite => bodySprite;
+        public event System.Action Dodged;
+
+        /// <summary>
+        /// Class idle clips animate the Transform (a small breathing bob on localPosition/localScale). On the root that
+        /// would pin the physics body to the clip's position and shrink the hitbox, so the sprite and animator live on a
+        /// "Visual" child instead. Moves them there if they were set up on the root.
+        /// </summary>
+        private void EnsureVisualChild()
+        {
+            if (bodySprite == null || bodySprite.gameObject != gameObject) return;
+
+            var visual = new GameObject("Visual");
+            visual.layer = gameObject.layer;
+            visual.transform.SetParent(transform, false);
+            SpriteRenderer moved = visual.AddComponent<SpriteRenderer>();
+            moved.sprite = bodySprite.sprite;
+            moved.color = bodySprite.color;
+            moved.sharedMaterial = bodySprite.sharedMaterial;
+            moved.sortingLayerID = bodySprite.sortingLayerID;
+            moved.sortingOrder = bodySprite.sortingOrder;
+            moved.flipX = bodySprite.flipX;
+
+            RuntimeAnimatorController controllerAsset = null;
+            if (animator != null && animator.gameObject == gameObject)
+            {
+                controllerAsset = animator.runtimeAnimatorController;
+                Destroy(animator);
+                animator = null;
+            }
+            Destroy(bodySprite);
+            bodySprite = moved;
+            if (controllerAsset != null) animator = visual.AddComponent<Animator>();
+            if (animator != null) animator.runtimeAnimatorController = controllerAsset;
+        }
+
+        public RuntimeAnimatorController CurrentAnimatorController => animator != null ? animator.runtimeAnimatorController : null;
+
+        private void ApplyClassVisual()
+        {
+            if (classVisuals == null || combatant == null || combatant.Class == null) return;
+            CharacterClassType type = combatant.Class.ClassType;
+            foreach (ClassVisual visual in classVisuals)
+            {
+                if (visual.ClassType != type || visual.Animator == null) continue;
+                if (bodySprite == null) return; // no renderer to animate
+
+                EnsureVisualChild();
+                if (animator == null) animator = bodySprite.gameObject.AddComponent<Animator>();
+                if (animator.runtimeAnimatorController != visual.Animator)
+                {
+                    animator.runtimeAnimatorController = visual.Animator;
+                    if (visual.IdleSprite != null) bodySprite.sprite = visual.IdleSprite; // no stale frame before the first update
+                }
+                bodySprite.color = Color.white;
+                bodySprite.flipX = false;
+                animatorHasMoveParams = HasParameter(animator, IsWalkingHash);
+                if (animatorHasMoveParams && isActiveAndEnabled) UpdateAnimator(); // keep facing across the swap
+                return;
+            }
+        }
+
         private static bool HasParameter(Animator target, int hash)
         {
             foreach (AnimatorControllerParameter p in target.parameters)
@@ -250,6 +328,7 @@ namespace Eldoria.Gameplay
             motor.KnockbackImmune = true;
             dodgeActive = true;
             dodgeCooldownTimer = dodgeCooldown;
+            Dodged?.Invoke();
             return true;
         }
 

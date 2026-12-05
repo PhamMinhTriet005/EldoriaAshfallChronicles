@@ -43,6 +43,9 @@ namespace Eldoria.Gameplay
         public event Action<float> Healed;
         public event Action Died;
         public event Action ClassChanged;
+        public event Action PotionDrunk;
+        /// <summary>Raised with the new level.</summary>
+        public event Action<int> LevelledUp;
 
         public ClassDefinition Class => classDefinition;
         public CharacterClassType ClassType => classType;
@@ -224,6 +227,21 @@ namespace Eldoria.Gameplay
             potionCharges--;
             potionHealRemaining = MaxHP * PotionHealPercent;
             potionTimer = PotionDuration;
+            PotionDrunk?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// Gains one level (max 20) keeping the class. Max HP grows and the gained HP is added to current HP;
+        /// ATK and Armor follow the new level. Returns false at the cap. XP/progression decides when to call it.
+        /// </summary>
+        public bool LevelUp()
+        {
+            if (IsDead || level >= 20 || classDefinition == null) return false;
+            float oldMax = MaxHP;
+            level++;
+            hp = Mathf.Min(MaxHP, hp + (MaxHP - oldMax));
+            LevelledUp?.Invoke(level);
             return true;
         }
 

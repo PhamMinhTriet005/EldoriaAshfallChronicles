@@ -155,16 +155,20 @@ Slams the ground around the Warden, knocking everyone back and raising an **Ash 
 
 ### Q — Bulwark Charge *(proposed)*
 
-Stomps the ground at the starting point, then charges forward with doubled Armor.
+Stomps the ground at the starting point, charges forward with doubled Armor, then slams the ground where it lands, **stunning** enemies around the landing point.
 
-| Type | Multiplier | Hit radius | Stun | Dash | Poise | Cooldown |
-| --- | --- | --- | --- | --- | --- | --- |
-| Dash strike, Physical | ×1.2 | 2 m (at start) | 1.0 s | 4.5 m in 0.3 s | 12 | 9 s |
+| Hit | Type | Multiplier | Radius | Stun | Poise |
+| --- | --- | --- | --- | --- | --- |
+| Start slam | Physical | ×1.2 | 2 m around the start point | — | 12 |
+| Landing slam | Physical | ×1.2 | 2 m around the end point | 1.0 s | 12 |
 
-- The hit lands **only at the starting point**, not along the dash. No knockback, so stunned enemies stay in place.
+| Dash | Armor buff | Cooldown | Windup |
+| --- | --- | --- | --- |
+| 4.5 m in 0.3 s (invulnerable for the first 0.15 s) | +100% base Armor for 4 s | 9 s | 0.05 s |
+
+- Hits land **only at the two points** (start and landing), not along the dash; both need line of sight. No knockback, so stunned enemies stay in place.
+- An enemy within 2 m of both points takes both hits (×2.4 total) but is stunned only by the landing slam.
 - **Armor buff:** +100% base Armor for 4 s (Lv 1: 60 → 120 Armor, Physical mitigation vs a Lv 1 attacker from 12% to 21%).
-- Windup 0.05 s.
-
 ### E — Tremor Wave *(stun proposed)*
 
 Sends a ground wave forward that passes through every enemy in its path.
@@ -308,7 +312,7 @@ All sprites come from *Free Effect and Bullet 16x16* by BDragon1727 (see README 
 
 | Class | Sheet | Notes |
 | --- | --- | --- |
-| Ash-Warden | Purple | Shield push on LMB, purple swirl at the Q start point, tall wave on E, stun sparks on hit. |
+| Ash-Warden | Purple | Shield push on LMB, purple swirl at the Q start and landing points, tall wave on E, stun sparks on hit. |
 | Flame-Weaver | Fire | Fire bolts and explosions; Fireball detonation scaled ×4.5. |
 | Hellblade | Fire | Tall slash arc on LMB, fire ring on E, large burst on R. |
 
@@ -328,7 +332,7 @@ All sprites come from *Free Effect and Bullet 16x16* by BDragon1727 (see README 
 - Class stats and the Ember, Ignite, Ash Barrier, Molten Cleave shockwave, dodge and potion rules follow the GDD.
 - The following were added during implementation and are **proposed values pending review** by the AI & Combat owner (`@PhamMinhTriet005`). They should be logged as a GDD Change Log entry (`CHG-003`) in the README:
   - Ash-Warden LMB changed from a slash to **Shield Bash**.
-  - Ash-Warden Q **Bulwark Charge**: hit and 1 s stun at the start point, +100% Armor for 4 s.
+  - Ash-Warden Q **Bulwark Charge**: damage at the start point, damage + 1 s stun at the landing point, +100% Armor for 4 s.
   - Ash-Warden E **Tremor Wave**: 0.75 s stun on every enemy hit.
   - Hellblade Q **Searing Rush**: 10% Max HP shield for 4 s.
 - Most skill names and numbers were designed in code; the GDD does not define a full per-skill table.

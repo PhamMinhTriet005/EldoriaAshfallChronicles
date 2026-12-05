@@ -285,13 +285,14 @@ namespace Eldoria.Tests
         }
 
         [UnityTest]
-        public IEnumerator WardenCharge_StunsAroundStart_AndDoublesArmor()
+        public IEnumerator WardenCharge_DamagesStart_StunsLanding_AndDoublesArmor()
         {
             PlayerCombatant player = Track(PhysicsSandbox.CreatePlayer(Vector2.zero, CharacterClassType.AshWarden, 1));
             player.GetComponent<PlayerController>().ReadLocalInput = false;
             var caster = player.GetComponent<SkillCaster>();
-            TrainingDummy behind = Dummy(new Vector2(-1.5f, 0f));             // behind the start point, not on the path
-            TrainingDummy boss = Dummy(new Vector2(0f, 1.5f), KinematicMotor2D.MassImmune, true, 1f);
+            TrainingDummy behind = Dummy(new Vector2(-1.5f, 0f));             // near the start point only
+            TrainingDummy landing = Dummy(new Vector2(5.5f, 1.2f));           // near the landing point (dash 4.5 m) only
+            TrainingDummy boss = Dummy(new Vector2(4.5f, -1.5f), KinematicMotor2D.MassImmune, true, 1f);
             TrainingDummy far = Dummy(new Vector2(0f, -6f));
             yield return Fixed(1);
 
@@ -299,18 +300,22 @@ namespace Eldoria.Tests
             Assert.IsTrue(caster.TryCast(SkillSlot.Skill1, Vector2.right));
             yield return new WaitForSeconds(0.15f);
 
-            Assert.Greater(behind.TotalDamage, 0f, "start-point slam hits around the caster");
-            Assert.IsTrue(behind.GetComponent<KinematicMotor2D>().IsStunned, "stunned");
-            Assert.Greater(boss.TotalDamage, 0f);
-            Assert.IsFalse(boss.GetComponent<KinematicMotor2D>().IsStunned, "Tenacity 1 bosses are immune");
-            Assert.AreEqual(0f, far.TotalDamage);
+            Assert.Greater(behind.TotalDamage, 0f, "start slam hits around the caster");
+            Assert.IsFalse(behind.GetComponent<KinematicMotor2D>().IsStunned, "start slam does not stun");
             Assert.AreEqual(baseArmor * 2f, player.Armor, 0.01f, "+100% Armor");
 
-            yield return Fixed(15);
+            yield return new WaitForSeconds(0.4f); // dash (0.3 s) has landed
             Assert.Greater(player.transform.position.x, 3.5f, "charged forward");
+            Assert.Greater(landing.TotalDamage, 0f, "landing slam hits");
+            Assert.IsTrue(landing.GetComponent<KinematicMotor2D>().IsStunned, "landing slam stuns");
+            Assert.Greater(boss.TotalDamage, 0f);
+            Assert.IsFalse(boss.GetComponent<KinematicMotor2D>().IsStunned, "Tenacity 1 bosses are immune");
+            Assert.IsFalse(behind.GetComponent<KinematicMotor2D>().IsStunned, "start target still not stunned");
+            Assert.AreEqual(0f, far.TotalDamage);
+
             yield return new WaitForSeconds(1.2f);
-            Assert.IsFalse(behind.GetComponent<KinematicMotor2D>().IsStunned, "1s stun expired");
-            yield return new WaitForSeconds(3f);
+            Assert.IsFalse(landing.GetComponent<KinematicMotor2D>().IsStunned, "1s stun expired");
+            yield return new WaitForSeconds(2.5f);
             Assert.AreEqual(baseArmor, player.Armor, 0.01f, "armor buff expired after 4s");
         }
 
@@ -583,6 +588,89 @@ namespace Eldoria.Tests
             Assert.IsTrue(combatant.Class.GetSkill(SkillSlot.Core).Projectile.HasFrames, "VFX applied to the runtime copy");
             Assert.IsFalse(weaverAsset.GetSkill(SkillSlot.Core).Projectile.HasFrames, "asset on disk untouched");
             Assert.NotNull(SharedVfxSet.Active, "prefab activates the shared VFX on its own");
+        }
+
+        [UnityTest]
+        public IEnumerator SwitchingClass_SwapsToThatClassAnimator()
+        {
+            const string root = "Assets/_Project/Art/Animations/";
+            var visuals = new[]
+            {
+                new ClassVisual { ClassType = CharacterClassType.AshWarden, Animator = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(root + "AshWarden/AshWarden.controller") },
+                new ClassVisual { ClassType = CharacterClassType.FlameWeaver, Animator = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(root + "FlameWeaver/Flame Weaver.controller") },
+                new ClassVisual { ClassType = CharacterClassType.Hellblade, Animator = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(root + "HellBlade/HellBlade.controller") },
+            };
+            foreach (ClassVisual v in visuals) Assert.NotNull(v.Animator, $"{v.ClassType} controller missing");
+
+            PlayerCombatant player = Track(PhysicsSandbox.CreatePlayer(new Vector2(0f, -30f), CharacterClassType.AshWarden, 1));
+            var controller = player.GetComponent<PlayerController>();
+            controller.ReadLocalInput = false;
+            controller.SetClassVisuals(visuals);
+            Assert.AreSame(visuals[0].Animator, controller.CurrentAnimatorController, "starting class art");
+
+            player.ApplyClass(CharacterClassType.FlameWeaver, 1);
+            Assert.AreSame(visuals[1].Animator, controller.CurrentAnimatorController);
+            player.ApplyClass(CharacterClassType.Hellblade, 15);
+            Assert.AreSame(visuals[2].Animator, controller.CurrentAnimatorController);
+
+            controller.SetMoveInput(Vector2.left);
+            yield return null;
+            yield return null;
+            Animator animator = player.GetComponentInChildren<Animator>();
+            Assert.IsTrue(animator.GetBool("isWalking"), "new controller is driven");
+            Assert.Less(animator.GetFloat("InputX"), 0f);
+
+            // Idle clips animate the Transform; they must only move the Visual child, never the physics body.
+            Assert.AreNotSame(player.gameObject, animator.gameObject, "animator lives on a child");
+            Vector2 start = player.transform.position;
+            float rootScale = player.transform.localScale.y;
+            yield return new WaitForSeconds(0.5f);
+            Assert.Less(player.transform.position.x, start.x - 0.5f, "player can still walk");
+            controller.SetMoveInput(Vector2.zero);
+            yield return new WaitForSeconds(0.6f); // idle bob plays
+            Assert.AreEqual(rootScale, player.transform.localScale.y, 1e-4f, "idle bob does not scale the hitbox");
+        }
+
+        [UnityTest]
+        public IEnumerator PlayerSfx_PlaysOnDodgePotionLevelUpAndWardenLmb()
+        {
+            var set = UnityEditor.AssetDatabase.LoadAssetAtPath<PlayerSfxSet>("Assets/_Project/Prefabs/Player/PlayerSfx.asset");
+            Assert.NotNull(set, "PlayerSfx.asset missing");
+            Assert.IsTrue(set.Dodge.IsValid && set.DrinkPotion.IsValid && set.LevelUp.IsValid, "shared clips wired");
+            Assert.IsTrue(set.TryGetSkill(CharacterClassType.AshWarden, SkillSlot.Primary, out SfxClip lmb), "Warden LMB wired");
+
+            PlayerSfxSet previous = PlayerSfxSet.Active;
+            PlayerSfxSet.Active = set;
+            try
+            {
+                PlayerCombatant player = Track(PhysicsSandbox.CreatePlayer(new Vector2(0f, -30f), CharacterClassType.AshWarden, 1));
+                var controller = player.GetComponent<PlayerController>();
+                controller.ReadLocalInput = false;
+                Assert.NotNull(player.GetComponent<PlayerAudio>());
+                yield return null;
+
+                Assert.IsTrue(controller.TryDodge(Vector2.right));
+                Assert.AreSame(set.Dodge.Clip, SfxPlayer.LastClip, "dodge");
+
+                player.ReceiveDamageServer(new DamagePayload { WeaponDamage = 50f, SkillMultiplier = 1f, Type = DamageType.TrueDamage }, out _, out _);
+                Assert.IsTrue(player.TryDrinkPotion());
+                Assert.AreSame(set.DrinkPotion.Clip, SfxPlayer.LastClip, "potion");
+
+                int maxBefore = player.MaxHP;
+                Assert.IsTrue(player.LevelUp());
+                Assert.AreEqual(2, player.Level);
+                Assert.Greater(player.MaxHP, maxBefore, "level up raises Max HP");
+                Assert.AreSame(set.LevelUp.Clip, SfxPlayer.LastClip, "level up");
+
+                yield return new WaitForSeconds(0.5f); // dodge finished
+                Assert.IsTrue(player.GetComponent<SkillCaster>().TryCast(SkillSlot.Primary, Vector2.right));
+                yield return new WaitForSeconds(0.2f); // past the windup
+                Assert.AreSame(lmb.Clip, SfxPlayer.LastClip, "Warden LMB");
+            }
+            finally
+            {
+                PlayerSfxSet.Active = previous;
+            }
         }
 
         [TestCase("AshWarden/AshWarden_SkillVfx.asset", CharacterClassType.AshWarden)]
