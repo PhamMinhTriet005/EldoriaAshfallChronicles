@@ -33,7 +33,8 @@ namespace Eldoria.AI.Editor
             (ZoneEnemyArchetype.IronBoundSentinel, "iron_bound_sentinel", @"Actor\Character\Knight\SpriteSheet.png", "IronBoundSentinel", 16, 16, 16f),
             (ZoneEnemyArchetype.CinderArcher, "cinder_archer", @"Actor\Character\Hunter\SpriteSheet.png", "CinderArcher", 16, 16, 16f),
             (ZoneEnemyArchetype.AshPriest, "ash_priest", @"Actor\Character\SorcererBlack\SpriteSheet.png", "AshPriest", 16, 16, 16f),
-            (ZoneEnemyArchetype.WardenMalakor, "warden_malakor", @"Actor\Boss\GiantRedSamurai\Idle.png", "WardenMalakor", 48, 48, 28f)
+            (ZoneEnemyArchetype.WardenMalakor, "warden_malakor", @"Actor\Boss\GiantRedSamurai\Idle.png", "WardenMalakor", 48, 48, 28f),
+            (ZoneEnemyArchetype.IgnisVahl, "ignis_vahl", @"Actor\Boss\GiantFlam\Idle.png", "IgnisVahl", 50, 50, 24f)
         };
 
         private static readonly (string srcRel, string dstRel)[] VfxAssets =
@@ -187,7 +188,8 @@ namespace Eldoria.AI.Editor
                 (ZoneEnemyArchetype.IronBoundSentinel, EnemyCatalogFactory.IronBoundSentinel()),
                 (ZoneEnemyArchetype.CinderArcher, EnemyCatalogFactory.CinderArcher()),
                 (ZoneEnemyArchetype.AshPriest, EnemyCatalogFactory.AshPriest()),
-                (ZoneEnemyArchetype.WardenMalakor, EnemyCatalogFactory.WardenMalakor())
+                (ZoneEnemyArchetype.WardenMalakor, EnemyCatalogFactory.WardenMalakor()),
+                (ZoneEnemyArchetype.IgnisVahl, EnemyCatalogFactory.IgnisVahl())
             };
 
             foreach (var entry in defs)
@@ -221,15 +223,18 @@ namespace Eldoria.AI.Editor
             CreateEnemyPrefab<CinderArcherAI>("CinderArcher_M2", ZoneEnemyArchetype.CinderArcher, sprites);
             CreateEnemyPrefab<AshPriestAI>("AshPriest_M2", ZoneEnemyArchetype.AshPriest, sprites);
             CreateEnemyPrefab<WardenMalakorAI>("WardenMalakor_M2", ZoneEnemyArchetype.WardenMalakor, sprites);
+            CreateEnemyPrefab<IgnisVahlAI>("IgnisVahl_M2", ZoneEnemyArchetype.IgnisVahl, sprites);
         }
 
         private static void CreateEnemyPrefab<T>(string prefabName, ZoneEnemyArchetype type, Dictionary<ZoneEnemyArchetype, Sprite> sprites) where T : EnemyBase
         {
             string path = $"{EnemyPrefabRoot}/{prefabName}.prefab";
             var go = new GameObject(prefabName);
-            go.AddComponent<CircleCollider2D>().radius = typeof(T) == typeof(WardenMalakorAI) ? 0.7f : 0.38f;
+            bool isIgnis = typeof(T) == typeof(IgnisVahlAI);
+            bool isMalakor = typeof(T) == typeof(WardenMalakorAI);
+            go.AddComponent<CircleCollider2D>().radius = isIgnis ? 0.85f : (isMalakor ? 0.7f : 0.38f);
             var sr = go.AddComponent<SpriteRenderer>();
-            M2VisualHelper.ApplySpriteSorting(sr, typeof(T) == typeof(WardenMalakorAI) ? 9 : 6);
+            M2VisualHelper.ApplySpriteSorting(sr, isIgnis ? 10 : (isMalakor ? 9 : 6));
             if (sprites.TryGetValue(type, out Sprite sp) && sp != null) sr.sprite = sp;
             go.AddComponent<KinematicMotor2D>();
             go.AddComponent<Seeker>();
@@ -279,8 +284,8 @@ namespace Eldoria.AI.Editor
             }
 
             SerializedProperty spriteArr = so.FindProperty("archetypeSprites");
-            spriteArr.arraySize = 7;
-            for (int i = 0; i < 7; i++)
+            spriteArr.arraySize = 8;
+            for (int i = 0; i < 8; i++)
             {
                 sprites.TryGetValue((ZoneEnemyArchetype)i, out Sprite sp);
                 spriteArr.GetArrayElementAtIndex(i).objectReferenceValue = sp;

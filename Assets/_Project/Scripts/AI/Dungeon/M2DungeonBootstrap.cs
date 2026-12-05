@@ -26,7 +26,7 @@ namespace Eldoria.AI.Dungeon
         [SerializeField] private GameObject playerPrefab;
         [SerializeField] private Grid dungeonGrid;
         [SerializeField] private Grid openMapGrid;
-        [Tooltip("Indexed by ZoneEnemyArchetype: AshHusk, CryptSkitterer, EmberSlime, IronBoundSentinel, CinderArcher, AshPriest, WardenMalakor")]
+        [Tooltip("Indexed by ZoneEnemyArchetype: AshHusk, CryptSkitterer, EmberSlime, IronBoundSentinel, CinderArcher, AshPriest, WardenMalakor, IgnisVahl")]
         [SerializeField] private Sprite[] archetypeSprites;
         [SerializeField] private Sprite chestSprite;
 
@@ -34,7 +34,7 @@ namespace Eldoria.AI.Dungeon
         private GameObject playerInstance;
         private PlayerCombatant playerCombatant;
         private readonly List<ZoneEncounterController> zones = new List<ZoneEncounterController>();
-        private BossEmberChest bossChest;
+        private readonly List<BossEmberChest> bossChests = new List<BossEmberChest>();
 
         public GameObject PlayerObject => playerInstance;
         public PlayerCombatant PlayerCombatant => playerCombatant;
@@ -294,10 +294,8 @@ namespace Eldoria.AI.Dungeon
             CreateTrap("Z2_LavaVent_West", new Vector2(-4f, 24f), TrapKind.LavaVent, new Vector2(2.4f, 2.4f), 2, 3.8f, 0.5f);
             CreateTrap("Z2_LavaVent_East", new Vector2(5f, 34f), TrapKind.LavaVent, new Vector2(2.4f, 2.4f), 2, 3.8f, 1.9f);
 
-            // Zone 3A Narrow Chokepoint Corridor (Y: 41..57): 3 Knockback Spike Traps
-            CreateTrap("Z3_CorridorSpike_1", new Vector2(0f, 44f), TrapKind.KnockbackSpikes, new Vector2(2.4f, 1.8f), 3, 3.0f, 0.0f);
-            CreateTrap("Z3_CorridorSpike_2", new Vector2(0f, 49f), TrapKind.KnockbackSpikes, new Vector2(2.4f, 1.8f), 3, 3.0f, 1.0f);
-            CreateTrap("Z3_CorridorSpike_3", new Vector2(0f, 54f), TrapKind.KnockbackSpikes, new Vector2(2.4f, 1.8f), 3, 3.0f, 2.0f);
+            // Zone 3A Narrow Chokepoint Corridor (Y: 41..57): align directly to Triet's painted WalkInFront spike tiles
+            BuildZone3CorridorSpikes();
 
             // Zone 3B Gauntlet (Y: 58..75): Full Synergistic Squad (Tank + Healer + 2 DPS) + Tier 3 Corrupted Elite + Ember Shrine
             var z3Entries = new List<ZoneSpawnEntry>
@@ -331,21 +329,76 @@ namespace Eldoria.AI.Dungeon
             zones.Add(CreateZone("Zone4_BossArena", 4, "Zone 4: Warden Malakor Arena", 4,
                 new Bounds(new Vector3(0f, 90f, 0f), new Vector3(34f, 26f, 4f)), gate3to4, gate4to5, z4Entries));
 
-            // Zone 5 Extraction (Y: 106..112): Boss Ember Chest + Extraction Portal
-            var chestGo = new GameObject("Zone5_BossEmberChest");
-            chestGo.transform.SetParent(dungeonContentRoot.transform, false);
-            chestGo.transform.position = new Vector2(0f, 108.5f);
-            bossChest = chestGo.AddComponent<BossEmberChest>();
-            if (chestSprite != null && chestGo.TryGetComponent(out SpriteRenderer chestSr))
-            {
-                chestSr.sprite = chestSprite;
-                chestSr.color = Color.white;
-            }
+            // Zone 5 Extraction (Y: 106..112): Bind directly onto Triet's 2 painted top-wall chests + centered Extraction Portal
+            bossChests.Clear();
+            bossChests.Add(CreateZone5Chest("Zone5_BossEmberChest_Left", "Left Boss Ember Chest", new Vector2(0.0f, 111.5f), variant: 0));
+            bossChests.Add(CreateZone5Chest("Zone5_BossEmberChest_Right", "Right Boss Ember Chest", new Vector2(3.0f, 111.5f), variant: 1));
 
             var portalGo = new GameObject("Zone5_ExtractionPortal");
             portalGo.transform.SetParent(dungeonContentRoot.transform, false);
-            portalGo.transform.position = new Vector2(2.4f, 109.5f);
+            portalGo.transform.position = new Vector2(1.5f, 108.5f);
             portalGo.AddComponent<ExtractionPortal>();
+        }
+
+        private void BuildZone3CorridorSpikes()
+        {
+            var trapCells = new List<Vector2Int>();
+            if (dungeonGrid != null)
+            {
+                Transform wif = dungeonGrid.transform.Find("WalkInFront");
+                Tilemap walkInFrontMap = wif != null ? wif.GetComponent<Tilemap>() : null;
+                if (walkInFrontMap != null)
+                {
+                    BoundsInt cb = walkInFrontMap.cellBounds;
+                    int xMin = Mathf.Max(cb.xMin, -4);
+                    int xMax = Mathf.Min(cb.xMax - 1, 4);
+                    int yMin = Mathf.Max(cb.yMin, 40);
+                    int yMax = Mathf.Min(cb.yMax - 1, 58);
+
+                    for (int y = yMin; y <= yMax; y++)
+                    for (int x = xMin; x <= xMax; x++)
+                    {
+                        TileBase tile = walkInFrontMap.GetTile(new Vector3Int(x, y, 0));
+                        if (tile != null && tile.name.IndexOf("trap", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            trapCells.Add(new Vector2Int(x, y));
+                        }
+                    }
+                }
+            }
+
+            List<Bounds> clusters = DungeonTrapHazard.ExtractTrapClusterBounds(trapCells);
+            if (clusters.Count > 0)
+            {
+                for (int i = 0; i < clusters.Count; i++)
+                {
+                    Bounds b = clusters[i];
+                    CreateTrap(
+                        $"Z3_CorridorSpike_{i + 1}",
+                        new Vector2(b.center.x, b.center.y),
+                        TrapKind.KnockbackSpikes,
+                        new Vector2(b.size.x, b.size.y),
+                        level: 3,
+                        interval: 3.0f,
+                        offset: i * 1.4f,
+                        showPadVisual: false);
+                }
+            }
+            else
+            {
+                CreateTrap("Z3_CorridorSpike_1", new Vector2(0.5f, 47.5f), TrapKind.KnockbackSpikes, new Vector2(3.0f, 3.0f), 3, 3.0f, 0.0f, showPadVisual: false);
+                CreateTrap("Z3_CorridorSpike_2", new Vector2(0.5f, 54.5f), TrapKind.KnockbackSpikes, new Vector2(3.0f, 3.0f), 3, 3.0f, 1.4f, showPadVisual: false);
+            }
+        }
+
+        private BossEmberChest CreateZone5Chest(string goName, string label, Vector2 position, int variant)
+        {
+            var go = new GameObject(goName);
+            go.transform.SetParent(dungeonContentRoot.transform, false);
+            go.transform.position = position;
+            var chest = go.AddComponent<BossEmberChest>();
+            chest.Configure(label, useMapVisual: true, variant: variant);
+            return chest;
         }
 
         private ZoneBarrierGate CreateGate(string name, Vector2 pos, Vector2 size, bool startLocked)
@@ -369,13 +422,13 @@ namespace Eldoria.AI.Dungeon
             return ctrl;
         }
 
-        private void CreateTrap(string name, Vector2 pos, TrapKind kind, Vector2 size, int level, float interval, float offset)
+        private void CreateTrap(string name, Vector2 pos, TrapKind kind, Vector2 size, int level, float interval, float offset, bool showPadVisual = true)
         {
             var go = new GameObject(name);
             go.transform.SetParent(dungeonContentRoot.transform, false);
             go.transform.position = pos;
             var trap = go.AddComponent<DungeonTrapHazard>();
-            trap.Configure(kind, size, level, interval, offset);
+            trap.Configure(kind, size, level, interval, offset, showPadVisual);
         }
 
         private void EnsureUI()
@@ -394,7 +447,7 @@ namespace Eldoria.AI.Dungeon
         public void ResetFullDungeon()
         {
             for (int i = 0; i < zones.Count; i++) zones[i]?.ResetZone();
-            bossChest?.ResetChest();
+            for (int i = 0; i < bossChests.Count; i++) bossChests[i]?.ResetChest();
             DungeonRunManager.Active?.ResetRun();
             if (playerInstance != null)
             {

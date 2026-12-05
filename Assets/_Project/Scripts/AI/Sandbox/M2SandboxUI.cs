@@ -34,7 +34,7 @@ namespace Eldoria.AI.Sandbox
         private PlayerInventory inventory;
         private PlayerWallet wallet;
         private EquipmentStatBridge statBridge;
-        private WardenMalakorAI boss;
+        private IBossHudSource activeBoss;
 
         private GUIStyle headerStyle;
         private GUIStyle smallStyle;
@@ -70,10 +70,30 @@ namespace Eldoria.AI.Sandbox
                     statBridge = player.GetComponent<EquipmentStatBridge>();
                 }
             }
-            if (boss == null || boss.IsDead)
+            activeBoss = FindBestActiveBoss();
+        }
+
+        private IBossHudSource FindBestActiveBoss()
+        {
+            EnemyBase[] enemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Exclude);
+            IBossHudSource best = null;
+            float bestDist = float.MaxValue;
+            Vector2 playerPos = player != null ? (Vector2)player.transform.position : Vector2.zero;
+
+            for (int i = 0; i < enemies.Length; i++)
             {
-                boss = FindAnyObjectByType<WardenMalakorAI>();
+                if (!(enemies[i] is IBossHudSource hudBoss) || hudBoss.IsDead) continue;
+                float dist = player != null ? Vector2.Distance(playerPos, hudBoss.Transform.position) : 0f;
+                bool engaged = hudBoss.CurrentHP < hudBoss.MaxHP;
+                if (hudBoss is IgnisVahlAI && !engaged && dist > 26f) continue;
+
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = hudBoss;
+                }
             }
+            return best;
         }
 
         private void Update()
@@ -174,23 +194,29 @@ namespace Eldoria.AI.Sandbox
 
         private void DrawBossBar()
         {
-            if (boss == null || boss.IsDead) return;
-            float w = 520f;
+            if (activeBoss == null || activeBoss.IsDead) return;
+            float w = 540f;
             float x = (Screen.width - w) * 0.5f;
-            GUILayout.BeginArea(new Rect(x, 12, w, 92), GUI.skin.box);
-            GUILayout.Label($"<color=#FF6B1A><b>{boss.BossName} (Phase {boss.Phase})</b></color> — HP: {boss.CurrentHP}/{boss.MaxHP}", warningStyle);
+            bool hasSub = !string.IsNullOrEmpty(activeBoss.StatusSubtitle);
+            float h = hasSub ? 114f : 92f;
+            GUILayout.BeginArea(new Rect(x, 12, w, h), GUI.skin.box);
+            GUILayout.Label($"<color=#FF6B1A><b>{activeBoss.BossName} (Phase {activeBoss.Phase})</b></color> — HP: {activeBoss.CurrentHP}/{activeBoss.MaxHP}", warningStyle);
 
-            float hpFrac = boss.MaxHP > 0 ? (float)boss.CurrentHP / boss.MaxHP : 0f;
+            float hpFrac = activeBoss.MaxHP > 0 ? (float)activeBoss.CurrentHP / activeBoss.MaxHP : 0f;
             Rect hpRect = GUILayoutUtility.GetRect(w - 20, 14);
             DrawBar(hpRect, hpFrac, new Color32(0xD9, 0x1E, 0x36, 0xFF));
 
-            float poiseFrac = boss.MaxPoise > 0 ? (boss.IsStaggered ? 1f : boss.CurrentPoise / boss.MaxPoise) : 0f;
+            float poiseFrac = activeBoss.MaxPoise > 0 ? (activeBoss.IsStaggered ? 1f : activeBoss.CurrentPoise / activeBoss.MaxPoise) : 0f;
             Rect poiseRect = GUILayoutUtility.GetRect(w - 20, 10);
-            DrawBar(poiseRect, poiseFrac, boss.IsStaggered ? Color.magenta : new Color32(0xF4, 0xC4, 0x30, 0xFF));
+            DrawBar(poiseRect, poiseFrac, activeBoss.IsStaggered ? Color.magenta : new Color32(0xF4, 0xC4, 0x30, 0xFF));
 
-            if (!string.IsNullOrEmpty(boss.ActiveWarningText))
+            if (hasSub)
             {
-                GUILayout.Label($"<color=#D91E36><b>! {boss.ActiveWarningText} !</b></color>", warningStyle);
+                GUILayout.Label($"<color=#F4C430><b>{activeBoss.StatusSubtitle}</b></color>", warningStyle);
+            }
+            if (!string.IsNullOrEmpty(activeBoss.ActiveWarningText))
+            {
+                GUILayout.Label($"<color=#D91E36><b>! {activeBoss.ActiveWarningText} !</b></color>", warningStyle);
             }
             GUILayout.EndArea();
         }

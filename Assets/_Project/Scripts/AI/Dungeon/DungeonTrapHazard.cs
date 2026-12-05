@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Eldoria.Combat;
 using Eldoria.Core;
 using Eldoria.PhysicsSystems;
@@ -14,6 +15,8 @@ namespace Eldoria.AI.Dungeon
     /// <summary>
     /// Rhythmic environmental hazard for Dungeon Zone 2 &amp; Zone 3 narrow corridor (GDD §4.2):
     /// renders a 0.9s high-contrast red box telegraph before triggering damage + knockback impulse.
+    /// Supports both standalone pads (Lava Vents) and invisible triggers overlaid directly onto
+    /// Triet's painted WalkInFront spike tiles (showPadVisual = false).
     /// </summary>
     public class DungeonTrapHazard : MonoBehaviour
     {
@@ -25,12 +28,16 @@ namespace Eldoria.AI.Dungeon
         [SerializeField] private float baseDamage = 22f;
         [SerializeField] private float knockbackImpulse = 9.5f;
         [SerializeField] private float phaseOffset;
+        [SerializeField] private bool showPadVisual = true;
 
         private SpriteRenderer padVisual;
         private float cycleTimer;
         private bool telegraphActive;
 
-        public void Configure(TrapKind trapKind, Vector2 size, int zLevel, float interval = 3.2f, float offset = 0f)
+        public Vector2 AreaSize => areaSize;
+        public bool ShowPadVisual => showPadVisual;
+
+        public void Configure(TrapKind trapKind, Vector2 size, int zLevel, float interval = 3.2f, float offset = 0f, bool showPad = true)
         {
             kind = trapKind;
             areaSize = size;
@@ -38,6 +45,7 @@ namespace Eldoria.AI.Dungeon
             cycleInterval = interval;
             phaseOffset = offset;
             cycleTimer = offset;
+            showPadVisual = showPad;
             SetupVisual();
         }
 
@@ -50,7 +58,15 @@ namespace Eldoria.AI.Dungeon
         private void SetupVisual()
         {
             padVisual = GetComponent<SpriteRenderer>();
+            if (!showPadVisual)
+            {
+                if (padVisual != null) padVisual.enabled = false;
+                transform.localScale = Vector3.one;
+                return;
+            }
+
             if (padVisual == null) padVisual = gameObject.AddComponent<SpriteRenderer>();
+            padVisual.enabled = true;
             padVisual.sprite = CreatePadSprite();
             padVisual.color = kind == TrapKind.LavaVent
                 ? new Color32(0xFF, 0x6B, 0x1A, 0x88)
@@ -83,6 +99,9 @@ namespace Eldoria.AI.Dungeon
 
         private void DeliverTrapHit()
         {
+            // Brief active strike flash right on top of the painted spike/vent area
+            GroundTelegraph2D.SpawnBox(transform.position, areaSize, 0.18f, new Color32(0xFF, 0x35, 0x35, 0xDD), null);
+
             var payload = new DamagePayload
             {
                 AttackerLevel = zoneLevel,
@@ -94,6 +113,54 @@ namespace Eldoria.AI.Dungeon
                 HitOrigin = transform.position
             };
             EnemyHitQuery2D.Box(transform.position, areaSize, payload, knockbackImpulse, requireLoS: false);
+        }
+
+        /// <summary>
+        /// Groups contiguous 4-connected grid cells (each cell occupying [x, x+1] x [y, y+1] in world space)
+        /// into sorted world-space Bounds clusters matching painted map trap patches.
+        /// </summary>
+        public static List<Bounds> ExtractTrapClusterBounds(IReadOnlyCollection<Vector2Int> trapCells)
+        {
+            var result = new List<Bounds>();
+            if (trapCells == null || trapCells.Count == 0) return result;
+
+            var remaining = new HashSet<Vector2Int>(trapCells);
+            var dirs = new[] { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
+
+            foreach (Vector2Int start in trapCells)
+            {
+                if (!remaining.Remove(start)) continue;
+
+                var q = new Queue<Vector2Int>();
+                q.Enqueue(start);
+                int minX = start.x, maxX = start.x;
+                int minY = start.y, maxY = start.y;
+
+                while (q.Count > 0)
+                {
+                    Vector2Int cur = q.Dequeue();
+                    if (cur.x < minX) minX = cur.x;
+                    if (cur.x > maxX) maxX = cur.x;
+                    if (cur.y < minY) minY = cur.y;
+                    if (cur.y > maxY) maxY = cur.y;
+
+                    for (int i = 0; i < dirs.Length; i++)
+                    {
+                        Vector2Int nxt = cur + dirs[i];
+                        if (remaining.Remove(nxt))
+                        {
+                            q.Enqueue(nxt);
+                        }
+                    }
+                }
+
+                Vector3 center = new Vector3((minX + maxX + 1) * 0.5f, (minY + maxY + 1) * 0.5f, 0f);
+                Vector3 size = new Vector3((maxX - minX + 1), (maxY - minY + 1), 1f);
+                result.Add(new Bounds(center, size));
+            }
+
+            result.Sort((a, b) => a.center.y.CompareTo(b.center.y));
+            return result;
         }
 
         private static Sprite padSprite;

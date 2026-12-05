@@ -215,5 +215,31 @@ namespace Eldoria.AI
             Scale = 1.85f,
             LootTable = ItemCatalogFactory.CreateBossLootTable()
         };
+
+        public static EnemyData IgnisVahl() => new EnemyData
+        {
+            Id = "ignis_vahl",
+            DisplayName = "Ignis-Vahl",
+            Tier = EnemyTier.Tier4Boss,
+            Role = EnemyRole.Boss,
+            BaseHP = 12000f,
+            BaseATK = 65f,
+            Armor = 75f,
+            ElementalResistance = 50f,
+            MoveSpeed = 3.0f,
+            Mass = KinematicMotor2D.MassImmune,
+            Tenacity = 1.0f,
+            MaxPoise = 200f,
+            AggroRange = 16f,
+            AttackRange = 4.2f,
+            AttackCooldown = 2.2f,
+            TelegraphTime = 1.0f,
+            KnockbackImpulse = 15f,
+            PrimaryDamageType = DamageType.Fire,
+            ZoneLevel = 5,
+            XpReward = 1500,
+            Scale = 2.1f,
+            LootTable = ItemCatalogFactory.CreateBossLootTable()
+        };
     }
 }

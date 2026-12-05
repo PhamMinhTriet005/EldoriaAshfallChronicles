@@ -15,7 +15,8 @@ namespace Eldoria.AI.Dungeon
         IronBoundSentinel,
         CinderArcher,
         AshPriest,
-        WardenMalakor
+        WardenMalakor,
+        IgnisVahl
     }
 
     [Serializable]
@@ -183,10 +184,10 @@ namespace Eldoria.AI.Dungeon
             go.transform.position = position;
 
             var col = go.AddComponent<CircleCollider2D>();
-            col.radius = archetype == ZoneEnemyArchetype.WardenMalakor ? 0.7f : 0.38f;
+            col.radius = archetype == ZoneEnemyArchetype.IgnisVahl ? 0.85f : (archetype == ZoneEnemyArchetype.WardenMalakor ? 0.7f : 0.38f);
 
             var sr = go.AddComponent<SpriteRenderer>();
-            int order = archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6;
+            int order = archetype == ZoneEnemyArchetype.IgnisVahl ? 10 : (archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6);
             M2VisualHelper.ApplySpriteSorting(sr, order);
 
             go.AddComponent<KinematicMotor2D>();
@@ -224,6 +225,11 @@ namespace Eldoria.AI.Dungeon
                     enemy = go.AddComponent<WardenMalakorAI>();
                     enemy.Configure(EnemyCatalogFactory.WardenMalakor(), zoneLevel);
                     ApplyEnemyVisual(sr, archetype, new Color32(0xD9, 0x1E, 0x36, 0xFF));
+                    break;
+                case ZoneEnemyArchetype.IgnisVahl:
+                    enemy = go.AddComponent<IgnisVahlAI>();
+                    enemy.Configure(EnemyCatalogFactory.IgnisVahl(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color32(0xFF, 0x4D, 0x1A, 0xFF));
                     break;
                 case ZoneEnemyArchetype.AshHusk:
                 default:

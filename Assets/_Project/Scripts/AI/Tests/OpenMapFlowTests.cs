@@ -40,6 +40,22 @@ namespace Eldoria.AI.Tests
             Assert.IsNotNull(mapCtrl);
             Assert.IsNotNull(boot.OpenMapGrid, "OpenMap Grid [OFF] must be discovered");
 
+            // Verify Zone 3 painted spike alignment (2 patches) & Zone 5 dual painted chests (2 chests)
+            DungeonTrapHazard[] traps = Object.FindObjectsByType<DungeonTrapHazard>(FindObjectsInactive.Exclude);
+            int spikeCount = 0;
+            foreach (DungeonTrapHazard t in traps)
+            {
+                if (t.name.StartsWith("Z3_CorridorSpike_"))
+                {
+                    spikeCount++;
+                    Assert.IsFalse(t.ShowPadVisual, "Zone 3 corridor spikes must not cover painted map tiles with a grey pad");
+                }
+            }
+            Assert.AreEqual(2, spikeCount, "Zone 3 corridor must match Triet's 2 painted 3x3 spike patches");
+
+            BossEmberChest[] chests = Object.FindObjectsByType<BossEmberChest>(FindObjectsInactive.Exclude);
+            Assert.AreEqual(2, chests.Length, "Zone 5 must bind onto Triet's 2 painted chests without a 3rd extra chest");
+
             // Switch to Forgotten Crypt Open Map
             mapCtrl.SwitchToOpenMap();
             yield return null;
@@ -49,14 +65,27 @@ namespace Eldoria.AI.Tests
             Assert.IsFalse(boot.DungeonGrid.gameObject.activeSelf);
             Assert.AreEqual(ScalingMode.OpenWorldProximity, DifficultyScaler.Active.Mode);
 
-            // Verify A* scanned Open Map clearings as walkable
+            // Verify A* scanned Open Map dry clearings as walkable & blocked exterior cyan water_coasts_3 lakes!
             Assert.IsTrue(AstarPath.active.GetNearest(new Vector3(0f, 0f, 0f)).node.Walkable);
-            Assert.IsTrue(AstarPath.active.GetNearest(new Vector3(38f, 18f, 0f)).node.Walkable);
+            Assert.IsTrue(AstarPath.active.GetNearest(new Vector3(42.5f, -0.5f, 0f)).node.Walkable);
+            Assert.IsFalse(AstarPath.active.GetNearest(new Vector3(24f, 12f, 0f), Pathfinding.NNConstraint.None).node.Walkable,
+                "Exterior cyan water_coasts_3 at (24,12) must be marked unwalkable in A*");
+            Assert.IsFalse(AstarPath.active.GetNearest(new Vector3(38f, 18f, 0f), Pathfinding.NNConstraint.None).node.Walkable,
+                "Exterior cyan water_coasts_3 at (38,18) must be marked unwalkable in A*");
 
-            // Verify Open World Populator spawned enemies + Unstable Ember Nodes
+            // Verify Open World Populator spawned enemies + Ignis-Vahl strictly on dry ground + 3 Unstable Ember Nodes
             OpenWorldZonePopulator pop = Object.FindAnyObjectByType<OpenWorldZonePopulator>();
             Assert.IsNotNull(pop);
-            Assert.GreaterOrEqual(pop.LivingOpenWorldEnemies, 20);
+            Assert.GreaterOrEqual(pop.LivingOpenWorldEnemies, 22);
+            Assert.IsNotNull(pop.WorldBoss, "Global World Boss Ignis-Vahl must be spawned in Open Map");
+            Assert.IsFalse(pop.WorldBoss.IsDead);
+            for (int i = 0; i < pop.SpawnedEnemies.Count; i++)
+            {
+                EnemyBase e = pop.SpawnedEnemies[i];
+                Assert.IsNotNull(e);
+                Assert.IsTrue(pop.IsWorldPositionOnDryGround(e.transform.position),
+                    $"Enemy {e.name} spawned at {e.transform.position} which is not reachable dry ground!");
+            }
             UnstableEmberNode[] nodes = Object.FindObjectsByType<UnstableEmberNode>(FindObjectsInactive.Exclude);
             Assert.AreEqual(3, nodes.Length);
 

@@ -118,7 +118,7 @@ namespace Eldoria.AI
     /// - P1: Mace Slams &amp; Cinder Cleaves with 1.0s Warning Red telegraphs.
     /// - P2 (&lt; 50% HP): Enrage, summons Ash-Priests, and emits Expanding Fire Rings.
     /// </summary>
-    public class WardenMalakorAI : EnemyBase
+    public class WardenMalakorAI : EnemyBase, IBossHudSource
     {
         public const int MaxSummonedPriests = 2;
 
@@ -138,8 +138,10 @@ namespace Eldoria.AI
 
         public int Phase => phase;
         public string ActiveWarningText { get; private set; }
+        public string StatusSubtitle => string.Empty;
         public string BossName => Data != null ? Data.DisplayName : "Warden Malakor";
         public string CurrentStateName => fsm.CurrentStateName;
+        public Transform Transform => transform;
 
         public event Action<WardenMalakorAI> BossDefeated;
 

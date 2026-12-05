@@ -8,27 +8,71 @@ namespace Eldoria.AI.Dungeon
 {
     /// <summary>
     /// Zone 5 Boss Ember Chest (GDD §4.2 &amp; Table 6.1 Radiant Gold #F4C430):
-    /// spawns guaranteed Rare + Ember-Forged gear, Ash Shards, and Unstable Ember when opened.
+    /// binds directly onto Triet's painted Zone 5 chests (useExistingMapVisual = true)
+    /// and drops guaranteed Rare + Ember-Forged gear, Ash Shards, and Unstable Ember onto the walkable floor.
     /// </summary>
     public class BossEmberChest : MonoBehaviour, IInteractable
     {
+        private static readonly Color32 GoldColor = new Color32(0xF4, 0xC4, 0x30, 0xFF);
+        private static readonly Color32 GlowColor = new Color32(0xF4, 0xC4, 0x30, 0x88);
+        private static readonly Color32 DimGlowColor = new Color32(0xF4, 0xC4, 0x30, 0x18);
+
+        [SerializeField] private string chestLabel = "Boss Ember Chest";
+        [SerializeField] private bool useExistingMapVisual;
+        [SerializeField] private int rewardVariant;
+
         public bool IsOpened { get; private set; }
-        public string InteractPrompt => IsOpened ? "Boss Ember Chest (Opened)" : "[G] Open Boss Ember Chest";
+        public bool UseExistingMapVisual => useExistingMapVisual;
+        public string InteractPrompt => IsOpened ? $"{chestLabel} (Opened)" : $"[G] Open {chestLabel}";
 
         private SpriteRenderer sr;
+        private CircleCollider2D triggerCol;
+
+        public void Configure(string label, bool useMapVisual, int variant = 0)
+        {
+            chestLabel = string.IsNullOrEmpty(label) ? "Boss Ember Chest" : label;
+            useExistingMapVisual = useMapVisual;
+            rewardVariant = variant;
+            ApplySetup();
+        }
 
         private void Awake()
         {
-            var col = GetComponent<CircleCollider2D>();
-            if (col == null) col = gameObject.AddComponent<CircleCollider2D>();
-            col.isTrigger = true;
-            col.radius = 1.4f;
+            ApplySetup();
+        }
+
+        private void ApplySetup()
+        {
+            triggerCol = GetComponent<CircleCollider2D>();
+            if (triggerCol == null) triggerCol = gameObject.AddComponent<CircleCollider2D>();
+            triggerCol.isTrigger = true;
+            triggerCol.radius = useExistingMapVisual ? 2.0f : 1.4f;
+            triggerCol.offset = useExistingMapVisual ? new Vector2(0f, -0.75f) : Vector2.zero;
 
             sr = GetComponent<SpriteRenderer>();
             if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
-            if (sr.sprite == null) sr.sprite = CreateChestSprite();
-            sr.color = new Color32(0xF4, 0xC4, 0x30, 0xFF);
-            M2VisualHelper.ApplySpriteSorting(sr, 6);
+
+            if (useExistingMapVisual)
+            {
+                sr.sprite = CreateGlowRingSprite();
+                sr.color = IsOpened ? (Color)DimGlowColor : (Color)GlowColor;
+                transform.localScale = new Vector3(2.2f, 2.2f, 1f);
+                M2VisualHelper.ApplySpriteSorting(sr, 5);
+            }
+            else
+            {
+                if (sr.sprite == null) sr.sprite = CreateChestSprite();
+                sr.color = IsOpened ? new Color(0.55f, 0.45f, 0.25f, 1f) : (Color)GoldColor;
+                transform.localScale = Vector3.one;
+                M2VisualHelper.ApplySpriteSorting(sr, 6);
+            }
+        }
+
+        private void Update()
+        {
+            if (sr == null || !useExistingMapVisual || IsOpened) return;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 4f + rewardVariant * 1.5f);
+            sr.color = new Color(1f, 0.80f, 0.22f, Mathf.Lerp(0.32f, 0.65f, pulse));
         }
 
         public bool CanInteract(ulong clientId) => !IsOpened;
@@ -38,26 +82,60 @@ namespace Eldoria.AI.Dungeon
             if (IsOpened) return;
             IsOpened = true;
 
-            Vector2 pos = transform.position;
+            Vector2 baseDrop = (Vector2)transform.position + (useExistingMapVisual ? new Vector2(0f, -1.85f) : Vector2.zero);
             var gen = new LootGenerator();
             LootTableData table = ItemCatalogFactory.CreateBossEmberChestTable();
 
-            // Guarantee 1 Rare + 1 Ember-Forged drop + extra roll
-            WorldLootDrop.SpawnGear(gen.GenerateItem(ItemRarity.Rare, 5), pos + new Vector2(-1.2f, -0.6f));
-            WorldLootDrop.SpawnGear(gen.GenerateItem(ItemRarity.EmberForged, 5), pos + new Vector2(1.2f, -0.6f));
-            WorldLootDrop.SpawnGear(gen.GenerateItem(table.RollRarity(new System.Random()), 5), pos + new Vector2(0f, -1.2f));
+            if (rewardVariant == 1)
+            {
+                WorldLootDrop.SpawnGear(gen.GenerateItem(ItemRarity.EmberForged, 5), baseDrop + new Vector2(-0.75f, -0.35f));
+                WorldLootDrop.SpawnGear(gen.GenerateItem(table.RollRarity(new System.Random()), 5), baseDrop + new Vector2(0.75f, -0.35f));
+                WorldLootDrop.SpawnCurrency(CurrencyType.AshShards, 55, baseDrop + new Vector2(-0.45f, -0.85f));
+                WorldLootDrop.SpawnCurrency(CurrencyType.UnstableEmber, 40, baseDrop + new Vector2(0.45f, -0.85f));
+                WorldLootDrop.SpawnCurrency(CurrencyType.EmberSparks, 1, baseDrop + new Vector2(0f, -1.1f));
+            }
+            else
+            {
+                WorldLootDrop.SpawnGear(gen.GenerateItem(ItemRarity.Rare, 5), baseDrop + new Vector2(-0.8f, -0.35f));
+                WorldLootDrop.SpawnGear(gen.GenerateItem(ItemRarity.EmberForged, 5), baseDrop + new Vector2(0.8f, -0.35f));
+                WorldLootDrop.SpawnCurrency(CurrencyType.AshShards, 60, baseDrop + new Vector2(-0.45f, -0.85f));
+                WorldLootDrop.SpawnCurrency(CurrencyType.UnstableEmber, 35, baseDrop + new Vector2(0.45f, -0.85f));
+            }
 
-            WorldLootDrop.SpawnCurrency(CurrencyType.AshShards, 85, pos + new Vector2(-0.8f, 0.5f));
-            WorldLootDrop.SpawnCurrency(CurrencyType.UnstableEmber, 45, pos + new Vector2(0.8f, 0.5f));
-
-            if (sr != null) sr.color = new Color(0.55f, 0.45f, 0.25f, 1f);
-            CombatEvents.RaiseStatusBanner("Boss Ember Chest Opened! Collect your Rare & Ember-Forged rewards [G]!");
+            if (sr != null)
+            {
+                sr.color = useExistingMapVisual ? (Color)DimGlowColor : new Color(0.55f, 0.45f, 0.25f, 1f);
+            }
+            CombatEvents.RaiseStatusBanner($"{chestLabel} Opened! Collect your Rare & Ember-Forged rewards [G]!");
         }
 
         public void ResetChest()
         {
             IsOpened = false;
-            if (sr != null) sr.color = new Color32(0xF4, 0xC4, 0x30, 0xFF);
+            if (sr != null)
+            {
+                sr.color = useExistingMapVisual ? (Color)GlowColor : (Color)GoldColor;
+            }
+        }
+
+        private static Sprite glowRingSprite;
+        private static Sprite CreateGlowRingSprite()
+        {
+            if (glowRingSprite != null) return glowRingSprite;
+            const int s = 32;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            float half = s * 0.5f;
+            for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++)
+            {
+                float dx = (x + 0.5f - half) / half;
+                float dy = (y + 0.5f - half) / half;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                tex.SetPixel(x, y, (r >= 0.72f && r <= 0.98f) ? Color.white : Color.clear);
+            }
+            tex.Apply();
+            glowRingSprite = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), s);
+            return glowRingSprite;
         }
 
         private static Sprite chestSprite;

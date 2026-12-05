@@ -55,7 +55,7 @@ namespace Eldoria.AI.Dungeon
 
             bootstrap.OpenMapGrid.gameObject.SetActive(true);
             M2DungeonBootstrap.SetCollisionLayerToObstacle(bootstrap.OpenMapGrid.transform);
-            M2DungeonBootstrap.ConfigureAStarGrid(new Vector3(16f, 0f, 0f), 100, 100);
+            M2DungeonBootstrap.ConfigureAStarGrid(new Vector3(20f, -4f, 0f), 116, 104);
 
             if (DifficultyScaler.Active != null)
             {
@@ -64,10 +64,11 @@ namespace Eldoria.AI.Dungeon
 
             if (openWorldPopulator == null) openWorldPopulator = gameObject.AddComponent<OpenWorldZonePopulator>();
             openWorldPopulator.SetOpenWorldActive(true);
+            openWorldPopulator.MaskAStarGraphToDryGround();
 
             TeleportPlayerToOrigin();
             DungeonRunManager.Active?.NotifyZoneEntered(0, "Forgotten Crypt (Open Map · 25m Scaling)");
-            CombatEvents.RaiseStatusBanner("Entered Forgotten Crypt Open Map! Harvest Unstable Ember & engage Roaming Squads.");
+            CombatEvents.RaiseStatusBanner("Entered Forgotten Crypt Open Map! Harvest Unstable Ember, battle Squads & challenge World Boss IGNIS-VAHL (East Arena)!");
         }
 
         public void SwitchToDungeon()
