@@ -7,7 +7,8 @@
         "Eldoria.Gameplay",
         "Eldoria.Combat",
         "AstarPathfindingProject",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.Cinemachine"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -16,6 +17,12 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.cinemachine",
+            "expression": "3.0.0",
+            "define": "ELDORIA_CINEMACHINE"
+        }
+    ],
     "noEngineReferences": false
 }

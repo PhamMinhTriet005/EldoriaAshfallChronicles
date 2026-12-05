@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c705c0ab1a5f56438db07fdcbe21941b, type: 3}
+  m_Name: Affix_suf_swiftness
+  m_EditorClassIdentifier: Eldoria.Combat::Eldoria.Combat.Loot.AffixDefinition
+  Data:
+    Id: suf_swiftness
+    DisplayName: of Swiftness
+    Kind: 1
+    StatType: 9
+    MinRoll: 4
+    MaxRoll: 12
+    Weight: 1
+    IsPercentage: 1
+    AllowedSlots: 0300000004000000i

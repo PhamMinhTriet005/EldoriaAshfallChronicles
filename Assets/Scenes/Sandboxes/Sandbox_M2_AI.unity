@@ -160691,7 +160691,7 @@ GameObject:
   - component: {fileID: 1280495233}
   - component: {fileID: 1280495235}
   - component: {fileID: 1280495236}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Collision
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -183245,6 +183245,62 @@ Tilemap:
     e31: 0
     e32: 0
     e33: 1
+--- !u!1 &1439994090
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1439994092}
+  - component: {fileID: 1439994091}
+  m_Layer: 0
+  m_Name: M2_Bootstrap
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1439994091
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1439994090}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d1ef81ca9ca5430a1b27c1f633a2d9b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Eldoria.AI::Eldoria.AI.Dungeon.M2DungeonBootstrap
+  playerPrefab: {fileID: 8268514850761123525, guid: 1b93319eaf7ae3a49a32e729b58675e4, type: 3}
+  dungeonGrid: {fileID: 0}
+  openMapGrid: {fileID: 0}
+  archetypeSprites:
+  - {fileID: 5546671543968653177, guid: e18e9c2ff894f7944b9b5e2e4be4288a, type: 3}
+  - {fileID: 21300000, guid: 3ba08dafaa933754bb66b8edafa27865, type: 3}
+  - {fileID: 21300000, guid: b9095e4f61368384c9e6fb26630318b3, type: 3}
+  - {fileID: 21300000, guid: 5ec932fed5c543546a021439b08efa3c, type: 3}
+  - {fileID: 21300000, guid: c943f949a6b6cff4ea2fe4a94a604819, type: 3}
+  - {fileID: 21300000, guid: c0b96d8f9db5e704b8acd18a75d8b744, type: 3}
+  - {fileID: 21300000, guid: dab6b584934c59b4db126e92fedc40d4, type: 3}
+  chestSprite: {fileID: -2718868813195652388, guid: 7a664a850f6eb194d9e52ee8c1c60a51, type: 3}
+--- !u!4 &1439994092
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1439994090}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1456270695
 GameObject:
   m_ObjectHideFlags: 0
@@ -203741,7 +203797,7 @@ GameObject:
   - component: {fileID: 1688430793}
   - component: {fileID: 1688430796}
   - component: {fileID: 1688430795}
-  m_Layer: 6
+  m_Layer: 7
   m_Name: Collision
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -262367,3 +262423,4 @@ SceneRoots:
   - {fileID: 1089223552}
   - {fileID: 256550183}
   - {fileID: 527556632}
+  - {fileID: 1439994092}

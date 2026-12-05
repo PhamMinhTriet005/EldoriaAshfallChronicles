@@ -8,7 +8,8 @@
         "Eldoria.PhysicsSystems",
         "Eldoria.Gameplay",
         "Eldoria.Combat",
-        "Eldoria.AI"
+        "Eldoria.AI",
+        "AstarPathfindingProject"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
