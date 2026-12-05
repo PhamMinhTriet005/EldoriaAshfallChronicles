@@ -84,5 +84,61 @@ namespace Eldoria.AI.Tests
             Assert.IsTrue(z1.IsCleared, "Zone 1 should clear when all 7 Ash Husks are defeated");
             Assert.IsFalse(barrier1.IsLocked, "Gate 1->2 should unlock after clearing Zone 1");
         }
+
+        [UnityTest]
+        [Category("UnityEngineRequired")]
+        public IEnumerator LiveAIBehaviours_SquadHealerFlee_BossPoiseStaggerPhase2_AndEliteScaling()
+        {
+            // 1. Squad Blackboard: Sentinel + Ash-Priest
+            var board = new SquadBlackboard("TestSquad");
+            var tank = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.IronBoundSentinel, Vector2.zero, 1) as IronBoundSentinelAI;
+            var priest = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.AshPriest, new Vector2(2f, 0f), 1) as AshPriestAI;
+            var dummyPlayer = new GameObject("DummyPlayer") { layer = PhysicsLayers.PlayerLayer };
+            dummyPlayer.transform.position = new Vector2(-5f, 0f);
+            board.Register(tank);
+            board.Register(priest);
+            board.BroadcastAggro(dummyPlayer.transform);
+
+            yield return null;
+            Assert.IsTrue(board.HasLivingTank);
+
+            // Damage tank so Priest finds it on blackboard
+            tank.ReceiveDamageServer(new Core.DamagePayload { AttackerLevel = 1, WeaponDamage = 80f, SkillMultiplier = 1f, Type = Core.DamageType.TrueDamage }, out _, out _);
+            Assert.Less(tank.CurrentHP, tank.MaxHP);
+            Assert.AreEqual(tank, board.GetLowestHpDamagedAlly(priest));
+
+            // Kill tank -> Priest must transition to FleeKite
+            tank.ReceiveDamageServer(new Core.DamagePayload { AttackerLevel = 1, WeaponDamage = 5000f, SkillMultiplier = 1f, Type = Core.DamageType.TrueDamage }, out _, out _);
+            yield return null;
+            yield return null;
+            Assert.IsFalse(board.HasLivingTank);
+            Assert.AreEqual("FleeKite", priest.CurrentStateName);
+
+            // 2. Warden Malakor Poise Stagger & Phase 2
+            var boss = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.WardenMalakor, new Vector2(20f, 0f), 1) as WardenMalakorAI;
+            yield return null;
+            Assert.AreEqual(2800, boss.MaxHP);
+            boss.AddPoiseDamageServer(120f);
+            Assert.IsTrue(boss.IsStaggered);
+            Assert.AreEqual(1, boss.Phase);
+
+            // Drop below 50% HP -> Phase 2 Enrage
+            boss.ReceiveDamageServer(new Core.DamagePayload { AttackerLevel = 1, WeaponDamage = 1500f, SkillMultiplier = 1f, Type = Core.DamageType.TrueDamage }, out _, out _);
+            yield return null;
+            Assert.AreEqual(2, boss.Phase);
+
+            // 3. Corrupted Elite Decorator (2.5x HP, 1.3x scale, Hasted)
+            var eliteHusk = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.AshHusk, new Vector2(40f, 0f), 1) as AshHuskAI;
+            CorruptedEliteDecorator.Promote(eliteHusk, EliteAffix.Hasted, EliteAffix.Vampiric);
+            yield return null;
+            Assert.IsTrue(eliteHusk.IsElite);
+            Assert.AreEqual(200, eliteHusk.MaxHP); // 80 * 2.5 = 200
+            Assert.AreEqual(1.3f, eliteHusk.transform.localScale.x, 0.01f);
+
+            Object.Destroy(dummyPlayer);
+            if (priest != null) Object.Destroy(priest.gameObject);
+            if (boss != null) Object.Destroy(boss.gameObject);
+            if (eliteHusk != null) Object.Destroy(eliteHusk.gameObject);
+        }
     }
 }

@@ -376,6 +376,10 @@ namespace Eldoria.AI.Dungeon
 
         private void EnsureUI()
         {
+            if (GetComponent<M2MapModeController>() == null)
+            {
+                gameObject.AddComponent<M2MapModeController>();
+            }
             if (FindAnyObjectByType<M2SandboxUI>() == null)
             {
                 var uiGo = new GameObject("M2_SandboxUI");

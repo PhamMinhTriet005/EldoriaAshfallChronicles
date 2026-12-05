@@ -371,7 +371,7 @@ namespace Eldoria.AI.Sandbox
             if (GUILayout.Button("Enter Forgotten Crypt Open Map [F9]"))
             {
                 run.ExtractionModalOpen = false;
-                SendMessage("ToggleMapMode", SendMessageOptions.DontRequireReceiver);
+                FindAnyObjectByType<M2MapModeController>()?.SwitchToOpenMap();
             }
             if (GUILayout.Button("Close"))
             {

@@ -161,12 +161,22 @@ namespace Eldoria.AI
             bossSquad = new SquadBlackboard("WardenMalakor_Court");
             bossSquad.Register(this);
             fsm.SetState(new BossIdleState(this));
+            Damaged += OnBossDamaged;
             Died += OnBossDied;
         }
 
         private void OnDestroy()
         {
+            Damaged -= OnBossDamaged;
             Died -= OnBossDied;
+        }
+
+        private void OnBossDamaged(int dmg)
+        {
+            if (ShouldTriggerPhase2(phase, CurrentHP, MaxHP))
+            {
+                EnterPhase2();
+            }
         }
 
         private void OnBossDied(EnemyBase self)
