@@ -30,6 +30,8 @@ namespace Eldoria.Gameplay.Sandbox
         [SerializeField] private bool showHud = true;
         [Tooltip("Sprite effects per class (Art/VFX/Skills/<Class>/<Class>_SkillVfx).")]
         [SerializeField] private SkillVfxSet[] skillVfx;
+        [Tooltip("Dodge trail, heal, shield, stun, burn and armor-buff effects shared by every class.")]
+        [SerializeField] private SharedVfxSet sharedVfx;
 
         [Header("Open map (loaded additively, never modified)")]
         [SerializeField] private bool useOpenMap = true;
@@ -59,6 +61,11 @@ namespace Eldoria.Gameplay.Sandbox
         public bool IsReady { get; private set; }
         public bool UsingOpenMap => mapLoaded;
 
+        private void Awake()
+        {
+            if (sharedVfx != null) SharedVfxSet.Active = sharedVfx;
+        }
+
         private IEnumerator Start()
         {
             if (useOpenMap) yield return LoadOpenMap();
@@ -81,6 +88,7 @@ namespace Eldoria.Gameplay.Sandbox
         private void OnDestroy()
         {
             Projectile2D.RuntimeSortingLayerId = 0;
+            if (SharedVfxSet.Active == sharedVfx) SharedVfxSet.Active = null;
         }
 
         // ------------------------------------------------------------------ open map
@@ -238,6 +246,7 @@ namespace Eldoria.Gameplay.Sandbox
             motor.Configure(0f, mass, tenacity, immune);
             var dummy = go.AddComponent<TrainingDummy>();
             dummy.Configure(hp, armor, poise);
+            StatusVfxDriver.Ensure(go);
             return dummy;
         }
 
@@ -336,7 +345,7 @@ namespace Eldoria.Gameplay.Sandbox
             labelStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 13, richText = true };
 
             GUILayout.BeginArea(new Rect(10, 10, 430, 330), GUI.skin.box);
-            GUILayout.Label($"<b>{player.ClassType}</b> Lv {player.Level}   HP {player.CurrentHP}/{player.MaxHP}   Shield {player.Shield:0}", labelStyle);
+            GUILayout.Label($"<b>{player.ClassType}</b> Lv {player.Level}   HP {player.CurrentHP}/{player.MaxHP}   Shield {player.Shield:0}   Armor {player.Armor:0}{(player.ArmorBuff > 0f ? $" (+{player.ArmorBuff:0} {player.ArmorBuffRemaining:0.0}s)" : "")}", labelStyle);
             GUILayout.Label($"Ember {player.Ember:0}/{player.MaxEmber:0}   Potions {player.PotionCharges}/{PlayerCombatant.MaxPotionCharges}   Dodge CD {controller.DodgeCooldownRemaining:0.0}s", labelStyle);
             for (int i = 0; i < 5; i++)
             {
@@ -361,6 +370,7 @@ namespace Eldoria.Gameplay.Sandbox
                 if (screen.z < 0f) continue;
                 string poise = d.MaxPoise > 0f ? $"\nPoise {d.CurrentPoise:0}/{d.MaxPoise:0}{(d.IsStaggered ? " STAGGER" : "")}" : "";
                 string hit = d.LastDamage > 0 ? $"\n-{d.LastDamage}{(d.LastWasCrit ? "!" : "")}" : "";
+                if (d.TryGetComponent(out KinematicMotor2D dm) && dm.IsStunned) hit += $"\nSTUN {dm.StunRemaining:0.0}s";
                 GUI.Label(new Rect(screen.x - 60f, Screen.height - screen.y - 40f, 160f, 60f), $"{d.CurrentHP}/{d.MaxHP}{poise}{hit}", labelStyle);
             }
         }

@@ -1,0 +1,20 @@
+{
+    "name": "Eldoria.Gameplay.Editor",
+    "rootNamespace": "Eldoria.Gameplay.Editor",
+    "references": [
+        "Eldoria.Core",
+        "Eldoria.PhysicsSystems",
+        "Eldoria.Gameplay"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

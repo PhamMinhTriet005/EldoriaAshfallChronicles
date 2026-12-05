@@ -42,6 +42,27 @@ namespace Eldoria.Gameplay
             return Skills != null && i < Skills.Length ? Skills[i] : null;
         }
 
+        /// <summary>
+        /// Independent runtime copy (class + every skill). Runtime systems (e.g. SkillVfxSet) write into
+        /// skills, so assets must never be used directly — in the Editor that would modify the files on disk.
+        /// </summary>
+        public ClassDefinition CloneForRuntime()
+        {
+            ClassDefinition copy = Instantiate(this);
+            copy.name = name;
+            if (Skills != null)
+            {
+                copy.Skills = new SkillDefinition[Skills.Length];
+                for (int i = 0; i < Skills.Length; i++)
+                {
+                    if (Skills[i] == null) continue;
+                    copy.Skills[i] = Instantiate(Skills[i]);
+                    copy.Skills[i].name = Skills[i].name;
+                }
+            }
+            return copy;
+        }
+
         /// <summary>Builds the GDD baseline kit for the three MVP classes (runtime instances, not assets).</summary>
         public static ClassDefinition CreateDefault(CharacterClassType type)
         {
@@ -79,10 +100,11 @@ namespace Eldoria.Gameplay
         // ---------------------------------------------------------------- Ash-Warden (Tank)
         private static void BuildAshWardenKit(ClassDefinition def)
         {
-            var cleave = SkillDefinition.Create("Ashen Cleave", SkillSlot.Primary, SkillDelivery.MeleeCone);
-            cleave.Cooldown = 0.55f; cleave.EmberGainPerHit = 5f; cleave.SkillMultiplier = 1f;
-            cleave.Radius = 1.6f; cleave.ConeAngle = 110f; cleave.KnockbackImpulse = 2f; cleave.PoiseDamage = 4f;
-            cleave.ScreenShake = 0.08f; cleave.HitStop = 0.03f;
+            // LMB: shoves the shield forward. Narrower and shorter than a swing, but pushes enemies back harder.
+            var bash = SkillDefinition.Create("Shield Bash", SkillSlot.Primary, SkillDelivery.MeleeCone);
+            bash.Cooldown = 0.6f; bash.EmberGainPerHit = 5f; bash.SkillMultiplier = 1f;
+            bash.Radius = 1.4f; bash.ConeAngle = 80f; bash.KnockbackImpulse = 4f; bash.PoiseDamage = 5f;
+            bash.ScreenShake = 0.1f; bash.HitStop = 0.04f;
 
             var slam = SkillDefinition.Create("Cinder Slam", SkillSlot.Core, SkillDelivery.CircleAoE);
             slam.Cooldown = 1f; slam.EmberCost = 35f; slam.SkillMultiplier = 2.2f; slam.Windup = 0.25f;
@@ -90,21 +112,25 @@ namespace Eldoria.Gameplay
             slam.ShieldPercentMaxHp = 0.15f; // Ash Barrier signature
             slam.ScreenShake = 0.35f; slam.HitStop = 0.06f; slam.MoveSpeedWhileCasting = 0f;
 
+            // Q: slams the ground where it starts (damage + 1s stun in 2m), then charges forward with +100% Armor for 4s.
             var charge = SkillDefinition.Create("Bulwark Charge", SkillSlot.Skill1, SkillDelivery.DashStrike);
-            charge.Cooldown = 6f; charge.SkillMultiplier = 1.4f; charge.Windup = 0.05f;
-            charge.DashDistance = 4.5f; charge.DashDuration = 0.3f; charge.Radius = 0.8f;
-            charge.KnockbackImpulse = 7f; charge.PoiseDamage = 12f; charge.ScreenShake = 0.2f;
+            charge.Cooldown = 9f; charge.SkillMultiplier = 1.2f; charge.Windup = 0.05f;
+            charge.DashHitsAtStart = true; charge.Radius = 2f; charge.StunDuration = 1f;
+            charge.DashDistance = 4.5f; charge.DashDuration = 0.3f;
+            charge.ArmorBuffPercent = 1f; charge.ArmorBuffDuration = 4f;
+            charge.KnockbackImpulse = 0f; charge.PoiseDamage = 12f; charge.ScreenShake = 0.25f; charge.HitStop = 0.05f;
 
             var tremor = SkillDefinition.Create("Tremor Wave", SkillSlot.Skill2, SkillDelivery.Projectile);
-            tremor.Cooldown = 8f; tremor.SkillMultiplier = 1.3f; tremor.Windup = 0.15f;
+            // E: a piercing ground wave; every enemy it passes through is damaged and stunned for 0.75s.
+            tremor.Cooldown = 10f; tremor.SkillMultiplier = 1.2f; tremor.Windup = 0.15f; tremor.StunDuration = 0.75f;
             tremor.Projectile = new ProjectileSpec
             {
-                Speed = 9f, Radius = 0.45f, MaxRange = 8f, PierceCount = 99, KnockbackImpulse = 5f,
+                Speed = 9f, Radius = 0.45f, MaxRange = 8f, PierceCount = 99, KnockbackImpulse = 2f,
                 Tint = new Color(0.75f, 0.7f, 0.65f)
             };
             tremor.ScreenShake = 0.15f;
 
-            def.Skills = new[] { cleave, slam, charge, tremor, null };
+            def.Skills = new[] { bash, slam, charge, tremor, null };
         }
 
         // ---------------------------------------------------------------- Flame-Weaver (Mage)
@@ -166,7 +192,9 @@ namespace Eldoria.Gameplay
             slam.ScreenShake = 0.35f; slam.HitStop = 0.06f;
 
             var dash = SkillDefinition.Create("Searing Rush", SkillSlot.Skill1, SkillDelivery.DashStrike);
-            dash.Cooldown = 5f; dash.SkillMultiplier = 1.5f; dash.DamageType = DamageType.Fire; dash.AppliesIgnite = true;
+            // Q: burns through enemies along the dash (unchanged) and now grants a 10% Max HP shield for 4s.
+            dash.Cooldown = 7f; dash.SkillMultiplier = 1.5f; dash.DamageType = DamageType.Fire; dash.AppliesIgnite = true;
+            dash.ShieldPercentMaxHp = 0.1f; dash.ShieldDuration = 4f;
             dash.DashDistance = 5f; dash.DashDuration = 0.25f; dash.Radius = 0.9f; dash.KnockbackImpulse = 4f;
             dash.PoiseDamage = 10f; dash.ScreenShake = 0.18f; dash.Windup = 0.05f;
 

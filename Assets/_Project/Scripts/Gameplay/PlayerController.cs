@@ -98,6 +98,7 @@ namespace Eldoria.Gameplay
 
             motor.DashEnded += OnDashEnded;
             combatant.Died += OnDied;
+            StatusVfxDriver.Ensure(gameObject);
             BindInput();
         }
 
@@ -147,9 +148,11 @@ namespace Eldoria.Gameplay
         private void Update()
         {
             if (dodgeCooldownTimer > 0f) dodgeCooldownTimer -= Time.deltaTime;
+            if (IsDodging) EmitDodgeTrail();
             if (combatant.IsDead) return;
 
-            if (readLocalInput) ReadInput();
+            if (motor.IsStunned) motor.SetMoveInput(Vector2.zero);
+            else if (readLocalInput) ReadInput();
 
             if (animatorHasMoveParams) UpdateAnimator();
             // Directional animation clips already face left/right, so only flip plain sprites.
@@ -238,7 +241,7 @@ namespace Eldoria.Gameplay
         /// </summary>
         public bool TryDodge(Vector2 moveDirection)
         {
-            if (combatant.IsDead || motor.IsDashing || dodgeCooldownTimer > 0f) return false;
+            if (combatant.IsDead || motor.IsDashing || motor.IsStunned || dodgeCooldownTimer > 0f) return false;
 
             Vector2 dir = moveDirection.sqrMagnitude > 0.01f ? moveDirection.normalized : aimDirection;
             caster.Interrupt();
@@ -248,6 +251,19 @@ namespace Eldoria.Gameplay
             dodgeActive = true;
             dodgeCooldownTimer = dodgeCooldown;
             return true;
+        }
+
+        private float trailTimer;
+
+        /// <summary>Shared dodge trail (SharedVfxSet.DodgeTrail), dropped behind the body while dodging.</summary>
+        private void EmitDodgeTrail()
+        {
+            SharedVfxSet set = SharedVfxSet.Active;
+            if (set == null || !set.DodgeTrail.IsValid) return;
+            trailTimer -= Time.deltaTime;
+            if (trailTimer > 0f) return;
+            trailTimer = set.DodgeTrailInterval;
+            SpriteVfx.Play(set.DodgeTrail, motor.Position, -motor.Velocity);
         }
 
         /// <summary>Twin Fangs of Dusk style refunds.</summary>

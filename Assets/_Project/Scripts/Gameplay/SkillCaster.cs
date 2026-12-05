@@ -50,14 +50,18 @@ namespace Eldoria.Gameplay
             if (obstacleMask.value == 0) obstacleMask = PhysicsLayers.ObstacleMask;
             combatant.ClassChanged += ResetCooldowns;
             combatant.ClassChanged += ApplyVfx;
+            motor.Stunned += OnStunned;
             ApplyVfx();
         }
+
+        private void OnStunned(float duration) => Interrupt();
 
         private void OnDestroy()
         {
             if (combatant == null) return;
             combatant.ClassChanged -= ResetCooldowns;
             combatant.ClassChanged -= ApplyVfx;
+            if (motor != null) motor.Stunned -= OnStunned;
         }
 
         /// <summary>Assigns the per-class VFX sets and applies the one matching the current class.</summary>
@@ -104,6 +108,7 @@ namespace Eldoria.Gameplay
                    && !combatant.IsDead
                    && !IsCasting
                    && !motor.IsDashing
+                   && !motor.IsStunned
                    && IsSlotUnlocked(slot)
                    && cooldowns[(int)slot] <= 0f
                    && combatant.Ember + 1e-4f >= skill.EmberCost;
@@ -138,6 +143,7 @@ namespace Eldoria.Gameplay
             if (skill.Windup > 0f) yield return new WaitForSeconds(skill.Windup);
             if (combatant.IsDead) { Interrupt(); yield break; }
 
+            ApplySelfBuffs(skill);
             if (skill.Delivery == SkillDelivery.DashStrike)
             {
                 yield return DashStrike(skill, aim);
@@ -162,8 +168,22 @@ namespace Eldoria.Gameplay
                 RequireLineOfSight = true,
                 KnockbackImpulse = skill.KnockbackImpulse,
                 IgnoreRoot = transform,
+                StunDuration = skill.StunDuration,
                 OnHit = hit => OnSkillHit(skill, hit)
             };
+        }
+
+        /// <summary>Shield (% Max HP) and Armor buffs granted when the skill fires, whether or not it hits.</summary>
+        private void ApplySelfBuffs(SkillDefinition skill)
+        {
+            if (skill.ShieldPercentMaxHp > 0f)
+            {
+                float amount = combatant.MaxHP * skill.ShieldPercentMaxHp;
+                if (skill.ShieldDuration > 0f) combatant.AddShield(amount, skill.ShieldDuration);
+                else combatant.AddShield(amount);
+            }
+            if (skill.ArmorBuffPercent > 0f && skill.ArmorBuffDuration > 0f)
+                combatant.AddArmorBuff(combatant.BaseArmor * skill.ArmorBuffPercent, skill.ArmorBuffDuration);
         }
 
         private void Deliver(SkillDefinition skill, Vector2 aim)
@@ -171,10 +191,12 @@ namespace Eldoria.Gameplay
             Vector2 origin = motor.Position;
             HitRequest request = MakeRequest(skill);
             hitBuffer.Clear();
+            Vector2 vfxPosition = origin + aim * CastOriginOffset;
 
             switch (skill.Delivery)
             {
                 case SkillDelivery.MeleeCone:
+                    vfxPosition = origin + aim * (skill.Radius * 0.6f); // slash arc drawn across the cone
                     HitQuery2D.Cone(origin, aim, skill.Radius, skill.ConeAngle, request, hitBuffer);
                     break;
 
@@ -186,8 +208,8 @@ namespace Eldoria.Gameplay
                         RaycastHit2D wall = Physics2D.Linecast(origin, center, obstacleMask.value);
                         center = wall.point - aim * 0.05f;
                     }
+                    vfxPosition = center; // AoE effects are drawn on the damage area
                     HitQuery2D.Circle(center, skill.Radius, request, hitBuffer);
-                    if (skill.ShieldPercentMaxHp > 0f) combatant.AddShield(combatant.MaxHP * skill.ShieldPercentMaxHp);
                     break;
 
                 case SkillDelivery.Projectile:
@@ -195,7 +217,7 @@ namespace Eldoria.Gameplay
                     break;
             }
 
-            SpriteVfx.Play(skill.CastVfx, origin + aim * CastOriginOffset, aim);
+            SpriteVfx.Play(skill.CastVfx, vfxPosition, aim);
             GameFeel.Shake(skill.ScreenShake);
         }
 
@@ -223,6 +245,20 @@ namespace Eldoria.Gameplay
         {
             dashHits.Clear();
             HitRequest request = MakeRequest(skill);
+
+            if (skill.DashHitsAtStart)
+            {
+                // Launch slam: everything around the starting point is struck (LoS-checked), then the body dashes away.
+                Vector2 start = motor.Position;
+                HitQuery2D.Circle(start, skill.Radius, request);
+                motor.BeginDash(aim, skill.DashDistance, skill.DashDuration, targetMask);
+                combatant.SetInvulnerable(skill.DashDuration * 0.5f);
+                SpriteVfx.Play(skill.CastVfx, start, aim);
+                GameFeel.Shake(skill.ScreenShake);
+                while (motor.IsDashing) yield return new WaitForFixedUpdate();
+                yield break;
+            }
+
             request.RequireLineOfSight = false;
 
             // The body dashes through units (they are excluded from its collisions) and every unit
@@ -250,6 +286,7 @@ namespace Eldoria.Gameplay
 
         private void OnSkillHit(SkillDefinition skill, HitResult hit)
         {
+            if (hit.Target is Component victim) StatusVfxDriver.Ensure(victim.gameObject); // stun / burn visuals
             if (skill.EmberGainPerHit > 0f) combatant.AddEmber(skill.EmberGainPerHit);
             if (skill.AppliesIgnite) IgniteStatus.Apply(hit.Target, combatant.BuildPayload(skill));
             if (skill.HitStop > 0f) GameFeel.HitStop(skill.HitStop);
@@ -263,6 +300,7 @@ namespace Eldoria.Gameplay
                 wave.Payload.PoiseDamage = 0f;
                 wave.KnockbackImpulse = 0f;
                 wave.OnHit = null; // shockwaves neither chain nor generate Ember
+                wave.StunDuration = 0f;
                 wave.Payload.HitOrigin = hit.Point;
                 HitQuery2D.Circle(hit.Point, skill.ShockwaveRadius, wave);
             }

@@ -160,6 +160,12 @@ namespace Eldoria.PhysicsSystems
                 poise?.AddPoiseDamageServer(request.Payload.PoiseDamage);
             }
 
+            if (request.StunDuration > 0f && !target.IsDead)
+            {
+                IStunnable stunnable = collider.GetComponentInParent<IStunnable>();
+                stunnable?.ApplyStunServer(request.StunDuration);
+            }
+
             var result = new HitResult
             {
                 Target = target,
@@ -185,6 +191,8 @@ namespace Eldoria.PhysicsSystems
         public Vector2? KnockbackOrigin;
         /// <summary>Attacker root transform; its own colliders are never hit.</summary>
         public Transform IgnoreRoot;
+        /// <summary>Base stun in seconds (reduced by the target's Tenacity). 0 = none.</summary>
+        public float StunDuration;
         public Action<HitResult> OnHit;
     }
 }

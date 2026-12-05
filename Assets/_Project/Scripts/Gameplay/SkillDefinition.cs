@@ -80,6 +80,17 @@ namespace Eldoria.Gameplay
         public VfxClip ImpactVfx;
         public VfxClip DetonateVfx;
 
+        [Header("Crowd Control & Self Buffs")]
+        [Tooltip("Base stun on every unit hit, reduced by Tenacity (bosses are immune). 0 = none.")]
+        [Min(0f)] public float StunDuration;
+        [Tooltip("DashStrike only: hit everything around the START point (then dash away) instead of along the path.")]
+        public bool DashHitsAtStart;
+        [Tooltip("Shield duration for ShieldPercentMaxHp. 0 = Ash Barrier default (6s).")]
+        [Min(0f)] public float ShieldDuration;
+        [Tooltip("Bonus Armor = this × current Armor, granted on cast (1 = doubles Armor).")]
+        [Min(0f)] public float ArmorBuffPercent;
+        [Min(0f)] public float ArmorBuffDuration;
+
         [Header("Game Feel")]
         [Min(0f)] public float ScreenShake = 0.1f;
         [Min(0f)] public float HitStop;
