@@ -68,6 +68,7 @@ MonoBehaviour:
     AlignToDirection: 0
   StunDuration: 0
   DashHitsAtStart: 0
+  DashHitsAtEnd: 0
   ShieldDuration: 0
   ArmorBuffPercent: 0
   ArmorBuffDuration: 0
@@ -141,6 +142,7 @@ MonoBehaviour:
     AlignToDirection: 0
   StunDuration: 1
   DashHitsAtStart: 1
+  DashHitsAtEnd: 1
   ShieldDuration: 0
   ArmorBuffPercent: 1
   ArmorBuffDuration: 4
@@ -214,6 +216,7 @@ MonoBehaviour:
     AlignToDirection: 0
   StunDuration: 0
   DashHitsAtStart: 0
+  DashHitsAtEnd: 0
   ShieldDuration: 0
   ArmorBuffPercent: 0
   ArmorBuffDuration: 0
@@ -287,6 +290,7 @@ MonoBehaviour:
     AlignToDirection: 0
   StunDuration: 0.75
   DashHitsAtStart: 0
+  DashHitsAtEnd: 0
   ShieldDuration: 0
   ArmorBuffPercent: 0
   ArmorBuffDuration: 0

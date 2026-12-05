@@ -20,7 +20,7 @@ GameObject:
   - component: {fileID: 1566003944378395874}
   m_Layer: 3
   m_Name: Player
-  m_TagString: Untagged
+  m_TagString: Player
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -272,6 +272,17 @@ MonoBehaviour:
   interactRadius: 1.5
   bodySprite: {fileID: 4189318929106822225}
   animator: {fileID: 3586840642626165834}
+  classVisuals:
+  - ClassType: 0
+    Animator: {fileID: 9100000, guid: 566bdd6cc08fc194aac91ab24ddd38f2, type: 2}
+    IdleSprite: {fileID: -1222762170, guid: 140a095d34471294898680d29b386de6, type: 3}
+  - ClassType: 1
+    Animator: {fileID: 9100000, guid: 37a996646bd92a54ba34f2df3658c2a4, type: 2}
+    IdleSprite: {fileID: 5546671543968653177, guid: 1bc28405d9f89f340bd807d747fa88fc, type: 3}
+  - ClassType: 3
+    Animator: {fileID: 9100000, guid: f301a52153bf6cc4a81f5621d4b5938f, type: 2}
+    IdleSprite: {fileID: -41087016, guid: 7ee67febcef80414cab77167a36fbc3a, type: 3}
+  playerSfx: {fileID: 11400000, guid: 5d7f9b1c3e4a4b6c8f0a2d4e6b8c0d13, type: 2}
   cameraRig: {fileID: 0}
 --- !u!114 &1566003944378395874
 MonoBehaviour:
