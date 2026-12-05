@@ -1,0 +1,246 @@
+using System.Collections;
+using Eldoria.Combat.Loot;
+using Eldoria.Core;
+using Eldoria.Gameplay;
+using Eldoria.PhysicsSystems;
+using UnityEngine;
+
+namespace Eldoria.Combat.Inventory
+{
+    public enum WorldDropKind
+    {
+        GearItem,
+        AshShards,
+        UnstableEmber,
+        PotionOrb
+    }
+
+    /// <summary>
+    /// World pickup implementing IInteractable (G key via PlayerController) with GDD §6.1/6.2
+    /// vertical rarity beams (White, Blue, Gold #F4C430, Ember Orange #FF6B1A) and auto-pickup for currencies/orbs.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public class WorldLootDrop : MonoBehaviour, IInteractable
+    {
+        private static Sprite fallbackIconSprite;
+        private static Sprite beamSprite;
+
+        [SerializeField] private WorldDropKind dropKind = WorldDropKind.GearItem;
+        [SerializeField] private int currencyAmount;
+        [SerializeField] private float autoPickupRadius = 1.15f;
+        [SerializeField] private AudioClip pickupClip;
+
+        private ItemInstance item;
+        private SpriteRenderer iconRenderer;
+        private SpriteRenderer beamRenderer;
+        private float spawnTime;
+        private Vector2 startPos;
+        private Vector2 targetPos;
+        private bool consumed;
+
+        public ItemInstance Item => item;
+        public WorldDropKind DropKind => dropKind;
+
+        public string InteractPrompt
+        {
+            get
+            {
+                if (dropKind == WorldDropKind.GearItem && item != null)
+                    return $"[G] Pick up {item.DisplayName} ({item.Rarity})";
+                if (dropKind == WorldDropKind.AshShards)
+                    return $"[G] {currencyAmount} Ash Shards";
+                if (dropKind == WorldDropKind.UnstableEmber)
+                    return $"[G] {currencyAmount} Unstable Ember";
+                return "[G] Health Potion Orb";
+            }
+        }
+
+        public static WorldLootDrop SpawnGear(ItemInstance rolledItem, Vector2 position, Sprite icon = null, AudioClip sfx = null)
+        {
+            if (rolledItem == null) return null;
+            WorldLootDrop drop = CreateBase("Loot_" + rolledItem.DisplayName, position, sfx);
+            drop.dropKind = WorldDropKind.GearItem;
+            drop.item = rolledItem;
+            drop.SetupVisuals(icon != null ? icon : rolledItem.CachedIcon, ItemInstance.GetRarityColor(rolledItem.Rarity), showBeam: true);
+            return drop;
+        }
+
+        public static WorldLootDrop SpawnCurrency(CurrencyType currency, int amount, Vector2 position, Sprite icon = null, AudioClip sfx = null)
+        {
+            if (amount <= 0) return null;
+            WorldDropKind kind = currency == CurrencyType.UnstableEmber ? WorldDropKind.UnstableEmber : WorldDropKind.AshShards;
+            Color tint = currency == CurrencyType.UnstableEmber
+                ? new Color32(0xFF, 0x6B, 0x1A, 0xFF)
+                : new Color(0.82f, 0.85f, 0.90f, 1f);
+
+            WorldLootDrop drop = CreateBase($"Drop_{currency}_{amount}", position, sfx);
+            drop.dropKind = kind;
+            drop.currencyAmount = amount;
+            drop.SetupVisuals(icon, tint, showBeam: currency == CurrencyType.UnstableEmber);
+            return drop;
+        }
+
+        public static WorldLootDrop SpawnPotionOrb(Vector2 position, Sprite icon = null, AudioClip sfx = null)
+        {
+            WorldLootDrop drop = CreateBase("Drop_PotionOrb", position, sfx);
+            drop.dropKind = WorldDropKind.PotionOrb;
+            drop.SetupVisuals(icon, new Color32(0x3A, 0x5F, 0x43, 0xFF), showBeam: false);
+            return drop;
+        }
+
+        private static WorldLootDrop CreateBase(string name, Vector2 position, AudioClip sfx)
+        {
+            var go = new GameObject(name);
+            Vector2 scatter = Random.insideUnitCircle * 0.75f;
+            go.transform.position = position;
+
+            var col = go.AddComponent<CircleCollider2D>();
+            col.isTrigger = true;
+            col.radius = 0.65f;
+
+            var drop = go.AddComponent<WorldLootDrop>();
+            drop.startPos = position;
+            drop.targetPos = position + scatter;
+            drop.spawnTime = Time.time;
+            drop.pickupClip = sfx;
+            return drop;
+        }
+
+        private void SetupVisuals(Sprite icon, Color rarityColor, bool showBeam)
+        {
+            iconRenderer = gameObject.AddComponent<SpriteRenderer>();
+            iconRenderer.sprite = icon != null ? icon : GetFallbackIconSprite();
+            iconRenderer.color = icon != null ? Color.white : rarityColor;
+            iconRenderer.sortingOrder = 8;
+            if (icon == null) transform.localScale = Vector3.one * 0.45f;
+            else transform.localScale = Vector3.one * 0.85f;
+
+            if (showBeam)
+            {
+                var beamGo = new GameObject("RarityBeam");
+                beamGo.transform.SetParent(transform, false);
+                beamGo.transform.localPosition = new Vector3(0f, 0.85f, 0f);
+                beamGo.transform.localScale = new Vector3(0.22f, 1.8f, 1f);
+                beamRenderer = beamGo.AddComponent<SpriteRenderer>();
+                beamRenderer.sprite = GetBeamSprite();
+                beamRenderer.color = new Color(rarityColor.r, rarityColor.g, rarityColor.b, 0.68f);
+                beamRenderer.sortingOrder = 7;
+            }
+        }
+
+        private void Update()
+        {
+            if (consumed) return;
+
+            float age = Time.time - spawnTime;
+            if (age < 0.25f)
+            {
+                float t = age / 0.25f;
+                Vector2 pos = Vector2.Lerp(startPos, targetPos, t);
+                pos.y += Mathf.Sin(t * Mathf.PI) * 0.45f;
+                transform.position = pos;
+            }
+
+            if (dropKind != WorldDropKind.GearItem && age > 0.3f)
+            {
+                int playerLayer = PhysicsLayers.PlayerLayer;
+                if (playerLayer >= 0)
+                {
+                    Collider2D hit = Physics2D.OverlapCircle(transform.position, autoPickupRadius, 1 << playerLayer);
+                    if (hit != null && hit.TryGetComponent(out PlayerCombatant pc) && !pc.IsDead)
+                    {
+                        TryCollectBy(pc.gameObject);
+                    }
+                }
+            }
+        }
+
+        public bool CanInteract(ulong clientId) => !consumed;
+
+        public void InteractServer(ulong clientId)
+        {
+            if (consumed) return;
+            int playerLayer = PhysicsLayers.PlayerLayer;
+            Collider2D hit = playerLayer >= 0
+                ? Physics2D.OverlapCircle(transform.position, 2.2f, 1 << playerLayer)
+                : null;
+
+            GameObject playerGo = hit != null ? hit.gameObject : GameObject.FindWithTag("Player");
+            if (playerGo != null) TryCollectBy(playerGo);
+        }
+
+        private void TryCollectBy(GameObject playerGo)
+        {
+            if (consumed || playerGo == null) return;
+
+            switch (dropKind)
+            {
+                case WorldDropKind.GearItem:
+                    PlayerInventory inv = playerGo.GetComponentInParent<PlayerInventory>();
+                    if (inv == null || !inv.AddItem(item))
+                    {
+                        CombatEvents.RaiseStatusBanner("Inventory full! Salvage gear [I] first.");
+                        return;
+                    }
+                    CombatEvents.RaiseStatusBanner($"Looted: {item.DisplayName}");
+                    break;
+
+                case WorldDropKind.AshShards:
+                    PlayerWallet w1 = playerGo.GetComponentInParent<PlayerWallet>();
+                    w1?.Add(CurrencyType.AshShards, currencyAmount);
+                    break;
+
+                case WorldDropKind.UnstableEmber:
+                    PlayerWallet w2 = playerGo.GetComponentInParent<PlayerWallet>();
+                    w2?.Add(CurrencyType.UnstableEmber, currencyAmount);
+                    CombatEvents.RaiseStatusBanner($"+{currencyAmount} Unstable Ember");
+                    break;
+
+                case WorldDropKind.PotionOrb:
+                    PlayerCombatant pc = playerGo.GetComponentInParent<PlayerCombatant>();
+                    if (pc == null || pc.PotionCharges >= PlayerCombatant.MaxPotionCharges) return;
+                    pc.RefillPotion(1);
+                    CombatEvents.RaiseStatusBanner("Potion Refilled (+1)");
+                    break;
+            }
+
+            consumed = true;
+            if (pickupClip != null) AudioSource.PlayClipAtPoint(pickupClip, transform.position, 0.7f);
+            Destroy(gameObject);
+        }
+
+        private static Sprite GetFallbackIconSprite()
+        {
+            if (fallbackIconSprite != null) return fallbackIconSprite;
+            var tex = new Texture2D(16, 16, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+            {
+                bool border = x == 0 || y == 0 || x == 15 || y == 15;
+                tex.SetPixel(x, y, border ? new Color(0.15f, 0.15f, 0.18f, 1f) : Color.white);
+            }
+            tex.Apply();
+            fallbackIconSprite = Sprite.Create(tex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.5f), 16f);
+            return fallbackIconSprite;
+        }
+
+        private static Sprite GetBeamSprite()
+        {
+            if (beamSprite != null) return beamSprite;
+            var tex = new Texture2D(8, 32, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            for (int y = 0; y < 32; y++)
+            {
+                float alphaY = 1f - (y / 31f);
+                for (int x = 0; x < 8; x++)
+                {
+                    float dx = Mathf.Abs(x - 3.5f) / 3.5f;
+                    float alphaX = Mathf.Clamp01(1f - dx * dx);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, alphaY * alphaX));
+                }
+            }
+            tex.Apply();
+            beamSprite = Sprite.Create(tex, new Rect(0, 0, 8, 32), new Vector2(0.5f, 0.5f), 16f);
+            return beamSprite;
+        }
+    }
+}
