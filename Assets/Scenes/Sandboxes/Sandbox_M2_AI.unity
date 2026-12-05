@@ -4788,7 +4788,7 @@ GameObject:
   - component: {fileID: 256550181}
   - component: {fileID: 256550180}
   - component: {fileID: 256550184}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Ash Husk
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4814,8 +4814,11 @@ MonoBehaviour:
   pathTimerInterval: 0.25
   nextWaypointDistance: 0.4
   attackCooldown: 1.2
-  telegraphTime: 1
-  attackDamage: 10
+  telegraphTime: 0.5
+  attackDamage: 30
+  mass: 0.5
+  tenacity: 0.1
+  knockbackDuration: 0.2
   playerLayer:
     serializedVersion: 2
     m_Bits: 8
@@ -7055,7 +7058,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!61 &676646754
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -209344,13 +209347,14 @@ GameObject:
   - component: {fileID: 1779172915}
   - component: {fileID: 1779172914}
   - component: {fileID: 1779172913}
+  - component: {fileID: 1779172919}
   m_Layer: 3
   m_Name: Hell Blade
   m_TagString: Player
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!61 &1779172913
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -209607,6 +209611,40 @@ Transform:
   - {fileID: 638062502}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1779172919
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1779172912}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6bbfbe6c36be2334ab458d35e8faf5f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Eldoria.Gameplay::PlayerCombat
+  level: 1
+  maxHP: 100
+  armor: 8
+  faction: 1
+  invulnerableDuration: 0.35
+  weaponDamage: 20
+  primaryAttribute: 5
+  critChance: 0.15
+  critDamageBonus: 0.25
+  poiseDamage: 15
+  knockbackForce: 6
+  attackRange: 1.6
+  attackRadius: 0.9
+  attackCooldown: 0.45
+  mass: 1
+  tenacity: 0.15
+  knockbackDuration: 0.15
+  enemyLayer:
+    serializedVersion: 2
+    m_Bits: 64
+  hitFlashDuration: 0.2
+  hitFlashColor: {r: 1, g: 0.25, b: 0.25, a: 0.55}
 --- !u!1 &1895169163
 GameObject:
   m_ObjectHideFlags: 0
