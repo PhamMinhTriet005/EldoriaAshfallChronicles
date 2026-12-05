@@ -105,7 +105,7 @@ All third-party assets are stored under `Assets/ThirdParty/` and credited below.
 | Asset / Pack Name | Category | Author / Source | License | Usage in Project |
 | :--- | :--- | :--- | :--- | :--- |
 | *0x72 DungeonTileset II* *(planned)* | 2D Pixel Sprites & Tiles | 0x72 (itch.io) | CC0 1.0 | Base dungeon tileset & character sprite references (customized palette) |
-| *Free Effect and Bullet 16x16* | 2D Pixel VFX Sprites | BDragon1727 ([itch.io](https://bdragon1727.itch.io/free-effect-and-bullet-16x16)) | Free for non-commercial use; commercial use requires a contribution (any value); modification allowed; resale / redistribution prohibited | Flame-Weaver skill VFX: projectiles, impacts & Fireball explosion (`Assets/_Project/Art/VFX/Skills/FlameWeaver/Fire Effect and Bullet 16x16.png`) |
+| *Free Effect and Bullet 16x16* | 2D Pixel VFX Sprites | BDragon1727 ([itch.io](https://bdragon1727.itch.io/free-effect-and-bullet-16x16)) | Free for non-commercial use; commercial use requires a contribution (any value); modification allowed; resale / redistribution prohibited | Class skill VFX (projectiles, slashes, impacts, explosions): `Fire` sheet for Flame-Weaver & Hellblade, `Purple` palette variant for Ash-Warden (`Assets/_Project/Art/VFX/Skills/<Class>/`) |
 | *Freesound / Sonniss GDC Audio* *(planned)* | BGM & Combat SFX | Freesound.org / Sonniss | CC0 / Royalty-Free | Combat impacts, boss telegraphs, and dark-fantasy ambient loops |
 
 *(Update every row with exact URLs and asset filenames as packs are imported.)*

@@ -36,6 +36,7 @@ namespace Eldoria.Gameplay
             var status = component.GetComponent<IgniteStatus>();
             if (status == null) status = component.gameObject.AddComponent<IgniteStatus>();
             status.target = target;
+            StatusVfxDriver.Ensure(component.gameObject);
             status.AddStack(casterPayload);
         }
 

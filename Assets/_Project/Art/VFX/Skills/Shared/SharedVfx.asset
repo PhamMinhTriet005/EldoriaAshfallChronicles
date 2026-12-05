@@ -1,0 +1,90 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6b8d0f2a4c6e4a1b9d3f5a7c9e1b3d5f, type: 3}
+  m_Name: SharedVfx
+  m_EditorClassIdentifier: Eldoria.Gameplay::Eldoria.Gameplay.SharedVfxSet
+  DodgeTrail:
+    Frames:
+    - {fileID: -2729376416568281054, guid: c73c53a5fe4441f4bba5321a7f2ea2c7, type: 3}
+    - {fileID: -7549612294293129994, guid: c73c53a5fe4441f4bba5321a7f2ea2c7, type: 3}
+    - {fileID: 7752496389576380753, guid: c73c53a5fe4441f4bba5321a7f2ea2c7, type: 3}
+    - {fileID: -8460543590232985004, guid: c73c53a5fe4441f4bba5321a7f2ea2c7, type: 3}
+    FrameRate: 16
+    Scale: 0.9
+    AlignToDirection: 0
+  DodgeTrailInterval: 0.03
+  HealBurst:
+    Frames:
+    - {fileID: 1171653908732971201, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    - {fileID: 8913290220585012682, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    - {fileID: -781966067652274552, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    - {fileID: -4594536666683214296, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    - {fileID: 2417847364177646560, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    - {fileID: -4379831864924037901, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    FrameRate: 14
+    Scale: 1.2
+    AlignToDirection: 0
+  HealTick:
+    Frames:
+    - {fileID: 2313886774092503086, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    - {fileID: -4240150436400813898, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    - {fileID: 8498709442173487914, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    - {fileID: 4082204516777579840, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    - {fileID: -6709459981373722421, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    - {fileID: -1824060642838912497, guid: da9e46096c38e7d4cbe497b5b3d819f2, type: 3}
+    FrameRate: 14
+    Scale: 1.0
+    AlignToDirection: 0
+  HealTickInterval: 0.5
+  ShieldGain:
+    Frames:
+    - {fileID: -4612955355078631940, guid: c73c53a5fe4441f4bba5321a7f2ea2c7, type: 3}
+    - {fileID: -5728084196060326071, guid: c73c53a5fe4441f4bba5321a7f2ea2c7, type: 3}
+    - {fileID: -8553105161519541218, guid: c73c53a5fe4441f4bba5321a7f2ea2c7, type: 3}
+    - {fileID: 1412457978543846475, guid: c73c53a5fe4441f4bba5321a7f2ea2c7, type: 3}
+    FrameRate: 14
+    Scale: 1.8
+    AlignToDirection: 0
+  ShieldLoop:
+    Frames:
+    - {fileID: -1280907941373344863, guid: c73c53a5fe4441f4bba5321a7f2ea2c7, type: 3}
+    - {fileID: 8923219985277214255, guid: c73c53a5fe4441f4bba5321a7f2ea2c7, type: 3}
+    FrameRate: 4
+    Scale: 1.6
+    Alpha: 0.55
+    AboveHead: 0
+    Offset: {x: 0, y: 0}
+    BehindUnit: 0
+  StunLoop:
+    Frames:
+    - {fileID: 5066188535896077270, guid: 273254eeb483d2c40ae1f158fcf6e385, type: 3}
+    - {fileID: -5549939957650980853, guid: 273254eeb483d2c40ae1f158fcf6e385, type: 3}
+    FrameRate: 5
+    Scale: 0.9
+    Alpha: 1
+    AboveHead: 1
+    Offset: {x: 0, y: 0}
+    BehindUnit: 0
+  BurnLoop:
+    Frames:
+    - {fileID: 2498719724088749657, guid: 273254eeb483d2c40ae1f158fcf6e385, type: 3}
+    - {fileID: -4239218393458682906, guid: 273254eeb483d2c40ae1f158fcf6e385, type: 3}
+    - {fileID: -2816770745440303548, guid: 273254eeb483d2c40ae1f158fcf6e385, type: 3}
+    - {fileID: -7113178945507224757, guid: 273254eeb483d2c40ae1f158fcf6e385, type: 3}
+    FrameRate: 10
+    Scale: 0.8
+    Alpha: 1
+    AboveHead: 0
+    Offset: {x: 0, y: -0.1}
+    BehindUnit: 0
+  ArmorBuffVisualScale: 1.15
+  ArmorBuffScaleSpeed: 2

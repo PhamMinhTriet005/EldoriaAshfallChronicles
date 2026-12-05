@@ -21,6 +21,8 @@ namespace Eldoria.Gameplay
         [SerializeField] private CharacterClassType classType = CharacterClassType.AshWarden;
         [Tooltip("Optional tuned asset; falls back to the GDD baseline for the class type.")]
         [SerializeField] private ClassDefinition classDefinition;
+        [Tooltip("Class assets (Prefabs/Player/Classes). ApplyClass(type) uses the matching one, else the code baseline.")]
+        [SerializeField] private ClassDefinition[] classLibrary;
         [SerializeField, Range(1, 20)] private int level = 1;
         [SerializeField] private FactionType faction = FactionType.Neutral;
         [SerializeField] private float elementalResistance;
@@ -30,6 +32,8 @@ namespace Eldoria.Gameplay
         private float ember;
         private float shield;
         private float shieldTimer;
+        private float armorBuff;
+        private float armorBuffTimer;
         private float invulnerableTimer;
         private int potionCharges = MaxPotionCharges;
         private float potionHealRemaining;
@@ -50,7 +54,10 @@ namespace Eldoria.Gameplay
         public float Ember => ember;
         public float MaxEmber => classDefinition != null ? classDefinition.MaxEmber : 0f;
         public float Shield => shield;
-        public float Armor => classDefinition != null ? classDefinition.ArmorAt(level) : 0f;
+        public float BaseArmor => classDefinition != null ? classDefinition.ArmorAt(level) : 0f;
+        public float Armor => BaseArmor + armorBuff;
+        public float ArmorBuff => armorBuff;
+        public float ArmorBuffRemaining => Mathf.Max(0f, armorBuffTimer);
         public float Attack => classDefinition != null ? classDefinition.ATKAt(level) : 0f;
         public int PotionCharges => potionCharges;
         public bool IsInvulnerable => invulnerableTimer > 0f;
@@ -64,7 +71,18 @@ namespace Eldoria.Gameplay
         private void Awake()
         {
             motor = GetComponent<KinematicMotor2D>();
-            ApplyClass(classDefinition != null ? classDefinition : ClassDefinition.CreateDefault(classType), level);
+            ApplyClass(classDefinition != null ? classDefinition.CloneForRuntime() : ResolveClass(classType), level);
+        }
+
+        /// <summary>Runtime copy of the class asset from the library, or the code baseline when none is assigned.</summary>
+        public ClassDefinition ResolveClass(CharacterClassType type)
+        {
+            if (classLibrary != null)
+            {
+                foreach (ClassDefinition def in classLibrary)
+                    if (def != null && def.ClassType == type) return def.CloneForRuntime();
+            }
+            return ClassDefinition.CreateDefault(type);
         }
 
         /// <summary>Swaps class kit (character select / Level 15 Soul-Binding) and refills vitals.</summary>
@@ -86,7 +104,7 @@ namespace Eldoria.Gameplay
             ClassChanged?.Invoke();
         }
 
-        public void ApplyClass(CharacterClassType type, int newLevel) => ApplyClass(ClassDefinition.CreateDefault(type), newLevel);
+        public void ApplyClass(CharacterClassType type, int newLevel) => ApplyClass(ResolveClass(type), newLevel);
 
         private void Update()
         {
@@ -97,6 +115,12 @@ namespace Eldoria.Gameplay
             {
                 shieldTimer -= dt;
                 if (shieldTimer <= 0f) shield = 0f;
+            }
+
+            if (armorBuffTimer > 0f)
+            {
+                armorBuffTimer -= dt;
+                if (armorBuffTimer <= 0f) armorBuff = 0f;
             }
 
             if (potionTimer > 0f && !IsDead)
@@ -175,6 +199,14 @@ namespace Eldoria.Gameplay
             if (IsDead || amount <= 0f) return;
             shield = Mathf.Max(shield, amount);
             shieldTimer = duration;
+        }
+
+        /// <summary>Temporary flat Armor; a new buff refreshes the timer and keeps the larger value.</summary>
+        public void AddArmorBuff(float amount, float duration)
+        {
+            if (IsDead || amount <= 0f || duration <= 0f) return;
+            armorBuff = Mathf.Max(armorBuff, amount);
+            armorBuffTimer = duration;
         }
 
         public void Heal(float amount)
