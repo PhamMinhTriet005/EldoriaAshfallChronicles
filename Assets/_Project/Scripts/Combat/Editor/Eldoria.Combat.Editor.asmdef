@@ -1,0 +1,21 @@
+{
+    "name": "Eldoria.Combat.Editor",
+    "rootNamespace": "Eldoria.Combat.Editor",
+    "references": [
+        "Eldoria.Core",
+        "Eldoria.PhysicsSystems",
+        "Eldoria.Gameplay",
+        "Eldoria.Combat"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

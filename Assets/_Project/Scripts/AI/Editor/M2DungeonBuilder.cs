@@ -1,0 +1,647 @@
+using System.Collections.Generic;
+using System.IO;
+using IoPath = System.IO.Path;
+using Eldoria.AI.Dungeon;
+using Eldoria.Combat.Editor;
+using Eldoria.Gameplay;
+using Eldoria.PhysicsSystems;
+using Pathfinding;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Eldoria.AI.Editor
+{
+    /// <summary>
+    /// Copies Ninja Adventure enemy/boss sprites, VFX, and SFX into Member 2's folders,
+    /// extracts clean Idle sprites, generates EnemyDefinition assets and prefabs,
+    /// and wires Sandbox_M2_AI.unity cleanly without modifying any Tilemap tiles or M1/M3/Production assets.
+    /// </summary>
+    public static class M2DungeonBuilder
+    {
+        public const string NinjaPackRoot = M2DataBuilder.NinjaPackRoot;
+        public const string DungeonPackRoot = @"C:\Users\ADMIN\Downloads\free-2d-top-down-pixel-dungeon-asset-pack\PNG";
+        public const string EnemyArtRoot = "Assets/_Project/Art/Enemies";
+        public const string DungeonArtRoot = "Assets/_Project/Art/DungeonM2";
+        public const string VfxArtRoot = "Assets/_Project/Art/VFX/M2";
+        public const string VisualAssetsPath = M2DataBuilder.DataRoot + "/M2VisualAssets.asset";
+        public const string EnemyPrefabRoot = "Assets/_Project/Prefabs/Enemies";
+        public const string SandboxScenePath = "Assets/Scenes/Sandboxes/Sandbox_M2_AI.unity";
+        public const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player/Player.prefab";
+
+        private static readonly (ZoneEnemyArchetype archetype, string id, string srcRel, string folder, int cellW, int cellH, float ppu)[] EnemySprites =
+        {
+            (ZoneEnemyArchetype.CryptSkitterer, "crypt_skitterer", @"Actor\Monster\SpiderRed\SpriteSheet.png", "CryptSkitterer", 16, 16, 16f),
+            (ZoneEnemyArchetype.EmberSlime, "ember_slime", @"Actor\Monster\Flam\SpriteSheet.png", "EmberSlime", 16, 16, 16f),
+            (ZoneEnemyArchetype.IronBoundSentinel, "iron_bound_sentinel", @"Actor\Character\Knight\SpriteSheet.png", "IronBoundSentinel", 16, 16, 16f),
+            (ZoneEnemyArchetype.CinderArcher, "cinder_archer", @"Actor\Character\Hunter\SpriteSheet.png", "CinderArcher", 16, 16, 16f),
+            (ZoneEnemyArchetype.AshPriest, "ash_priest", @"Actor\Character\SorcererBlack\SpriteSheet.png", "AshPriest", 16, 16, 16f),
+            (ZoneEnemyArchetype.WardenMalakor, "warden_malakor", @"Actor\Boss\GiantRedSamurai\Idle.png", "WardenMalakor", 96, 48, 28f),
+            (ZoneEnemyArchetype.IgnisVahl, "ignis_vahl", @"Actor\Boss\GiantFlam\Idle.png", "IgnisVahl", 50, 50, 24f)
+        };
+
+        private static readonly (string srcRel, string dstRel)[] VfxAssets =
+        {
+            (@"FX\Magic\Shield\SpriteSheetBlue.png", "ShieldBlue.png"),
+            (@"FX\Magic\Aura\SpriteSheet.png", "PriestAura.png"),
+            (@"FX\Projectile\Fireball.png", "Fireball.png"),
+            (@"FX\Projectile\Arrow.png", "Arrow.png"),
+            (@"FX\Smoke\SmokeCircular\SpriteSheet.png", "AshCloud.png"),
+            (@"FX\Elemental\Explosion\SpriteSheet.png", "Explosion.png"),
+            (@"FX\Elemental\Flam\SpriteSheet.png", "Flame.png")
+        };
+
+        private static readonly (string srcRel, string dstFile)[] EnemySfx =
+        {
+            (@"Audio\Sounds\Elemental\Explosion.wav", "sfx_husk_burst.wav"),
+            (@"Audio\Sounds\Magic & Skill\Heal.wav", "sfx_priest_chant.wav"),
+            (@"Audio\Sounds\Alert\Alert3.wav", "sfx_boss_telegraph.wav"),
+            (@"Audio\Sounds\Hit & Impact\Impact3.wav", "sfx_poise_break.wav")
+        };
+
+        public static void BuildAllFromCli()
+        {
+            BuildAllAndWireScene();
+        }
+
+        [MenuItem("Eldoria/M2/Build All & Wire Sandbox_M2_AI")]
+        public static void BuildAllAndWireScene()
+        {
+            M2DataBuilder.BuildAllData();
+            Dictionary<ZoneEnemyArchetype, Sprite> sprites = ImportEnemyVisualsAndAudio();
+            M2VisualAssets visualHub = BuildVisualAssetsHub();
+            BuildEnemyDefinitions(sprites);
+            BuildEnemyPrefabs(sprites);
+            WireSandboxM2Scene(sprites, visualHub);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log("[M2DungeonBuilder] Completed M2 data, Ninja Adventure & Craftpix imports, visual hub, enemy prefabs, and Sandbox_M2_AI wiring.");
+        }
+
+        private static Dictionary<ZoneEnemyArchetype, Sprite> ImportEnemyVisualsAndAudio()
+        {
+            var sprites = new Dictionary<ZoneEnemyArchetype, Sprite>();
+            EnsureFolder("Assets/_Project/Art");
+            EnsureFolder(EnemyArtRoot);
+            EnsureFolder("Assets/_Project/Art/VFX");
+            EnsureFolder(VfxArtRoot);
+            EnsureFolder(M2DataBuilder.EnemySfxRoot);
+
+            // Reuse Triet's existing Ash Husk sprite if present
+            Sprite existingAshHusk = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Prefabs/Enemies/Ash Husk.png");
+            if (existingAshHusk != null) sprites[ZoneEnemyArchetype.AshHusk] = existingAshHusk;
+
+            if (!Directory.Exists(NinjaPackRoot))
+            {
+                Debug.LogWarning($"[M2DungeonBuilder] Ninja Adventure pack not found at {NinjaPackRoot}");
+                return sprites;
+            }
+
+            string projectRoot = IoPath.GetFullPath(IoPath.Combine(Application.dataPath, ".."));
+            foreach (var e in EnemySprites)
+            {
+                string sheetAsset = $"{EnemyArtRoot}/{e.folder}/SpriteSheet.png";
+                CopyIfMissing(IoPath.Combine(NinjaPackRoot, e.srcRel), IoPath.Combine(projectRoot, sheetAsset));
+            }
+            foreach (var v in VfxAssets)
+            {
+                CopyIfMissing(IoPath.Combine(NinjaPackRoot, v.srcRel), IoPath.Combine(projectRoot, VfxArtRoot, v.dstRel));
+            }
+            foreach (var s in EnemySfx)
+            {
+                CopyIfMissing(IoPath.Combine(NinjaPackRoot, s.srcRel), IoPath.Combine(projectRoot, M2DataBuilder.EnemySfxRoot, s.dstFile));
+            }
+
+            AssetDatabase.Refresh();
+
+            // Extract frame 0 as a clean Single Sprite Idle.png for reliable sprite rendering
+            foreach (var e in EnemySprites)
+            {
+                string sheetAsset = $"{EnemyArtRoot}/{e.folder}/SpriteSheet.png";
+                string idleAsset = $"{EnemyArtRoot}/{e.folder}/Idle.png";
+                ExtractTopLeftFrame(sheetAsset, idleAsset, e.cellW, e.cellH, e.ppu);
+            }
+
+            AssetDatabase.Refresh();
+
+            foreach (var e in EnemySprites)
+            {
+                string idleAsset = $"{EnemyArtRoot}/{e.folder}/Idle.png";
+                var importer = AssetImporter.GetAtPath(idleAsset) as TextureImporter;
+                if (importer != null)
+                {
+                    importer.textureType = TextureImporterType.Sprite;
+                    importer.spriteImportMode = SpriteImportMode.Single;
+                    importer.spritePixelsPerUnit = e.ppu;
+                    importer.filterMode = FilterMode.Point;
+                    importer.textureCompression = TextureImporterCompression.Uncompressed;
+                    importer.SaveAndReimport();
+                }
+
+                Sprite s = AssetDatabase.LoadAssetAtPath<Sprite>(idleAsset);
+                if (s != null) sprites[e.archetype] = s;
+            }
+
+            return sprites;
+        }
+
+        private static void ExtractTopLeftFrame(string srcSheetAsset, string dstIdleAsset, int cellW, int cellH, float ppu)
+        {
+            string projectRoot = IoPath.GetFullPath(IoPath.Combine(Application.dataPath, ".."));
+            string dstFull = IoPath.Combine(projectRoot, dstIdleAsset);
+            if (File.Exists(dstFull))
+            {
+                Texture2D existing = LoadDiskTexture(dstFull);
+                bool matches = existing != null && existing.width == cellW && existing.height == cellH;
+                if (existing != null) Object.DestroyImmediate(existing);
+                if (matches) return;
+            }
+
+            var imp = AssetImporter.GetAtPath(srcSheetAsset) as TextureImporter;
+            if (imp != null && !imp.isReadable)
+            {
+                imp.isReadable = true;
+                imp.textureCompression = TextureImporterCompression.Uncompressed;
+                imp.SaveAndReimport();
+            }
+
+            Texture2D srcTex = AssetDatabase.LoadAssetAtPath<Texture2D>(srcSheetAsset);
+            if (srcTex == null || srcTex.width < cellW || srcTex.height < cellH) return;
+
+            int y = srcTex.height - cellH;
+            Color[] pixels = srcTex.GetPixels(0, y, cellW, cellH);
+            var outTex = new Texture2D(cellW, cellH, TextureFormat.RGBA32, false);
+            outTex.SetPixels(pixels);
+            outTex.Apply();
+
+            byte[] png = outTex.EncodeToPNG();
+            Object.DestroyImmediate(outTex);
+            Directory.CreateDirectory(IoPath.GetDirectoryName(dstFull));
+            File.WriteAllBytes(dstFull, png);
+        }
+
+        private static void CopyIfMissing(string src, string dst)
+        {
+            if (!File.Exists(src) || File.Exists(dst)) return;
+            Directory.CreateDirectory(IoPath.GetDirectoryName(dst));
+            File.Copy(src, dst, false);
+        }
+
+        private static void BuildEnemyDefinitions(Dictionary<ZoneEnemyArchetype, Sprite> sprites)
+        {
+            EnsureFolder(M2DataBuilder.DataRoot + "/Enemies");
+            (ZoneEnemyArchetype type, EnemyData data)[] defs =
+            {
+                (ZoneEnemyArchetype.AshHusk, EnemyCatalogFactory.AshHusk()),
+                (ZoneEnemyArchetype.CryptSkitterer, EnemyCatalogFactory.CryptSkitterer()),
+                (ZoneEnemyArchetype.EmberSlime, EnemyCatalogFactory.EmberSlime()),
+                (ZoneEnemyArchetype.IronBoundSentinel, EnemyCatalogFactory.IronBoundSentinel()),
+                (ZoneEnemyArchetype.CinderArcher, EnemyCatalogFactory.CinderArcher()),
+                (ZoneEnemyArchetype.AshPriest, EnemyCatalogFactory.AshPriest()),
+                (ZoneEnemyArchetype.WardenMalakor, EnemyCatalogFactory.WardenMalakor()),
+                (ZoneEnemyArchetype.IgnisVahl, EnemyCatalogFactory.IgnisVahl())
+            };
+
+            foreach (var entry in defs)
+            {
+                string path = $"{M2DataBuilder.DataRoot}/Enemies/Enemy_{entry.data.Id}.asset";
+                var asset = AssetDatabase.LoadAssetAtPath<EnemyDefinition>(path);
+                sprites.TryGetValue(entry.type, out Sprite sp);
+                if (asset == null)
+                {
+                    asset = ScriptableObject.CreateInstance<EnemyDefinition>();
+                    asset.Data = entry.data;
+                    asset.Sprite = sp;
+                    AssetDatabase.CreateAsset(asset, path);
+                }
+                else
+                {
+                    asset.Data = entry.data;
+                    if (sp != null) asset.Sprite = sp;
+                    EditorUtility.SetDirty(asset);
+                }
+            }
+        }
+
+        private static void BuildEnemyPrefabs(Dictionary<ZoneEnemyArchetype, Sprite> sprites)
+        {
+            EnsureFolder(EnemyPrefabRoot);
+            CreateEnemyPrefab<AshHuskAI>("AshHusk_M2", ZoneEnemyArchetype.AshHusk, sprites);
+            CreateEnemyPrefab<CryptSkittererAI>("CryptSkitterer_M2", ZoneEnemyArchetype.CryptSkitterer, sprites);
+            CreateEnemyPrefab<EmberSlimeAI>("EmberSlime_M2", ZoneEnemyArchetype.EmberSlime, sprites);
+            CreateEnemyPrefab<IronBoundSentinelAI>("IronBoundSentinel_M2", ZoneEnemyArchetype.IronBoundSentinel, sprites);
+            CreateEnemyPrefab<CinderArcherAI>("CinderArcher_M2", ZoneEnemyArchetype.CinderArcher, sprites);
+            CreateEnemyPrefab<AshPriestAI>("AshPriest_M2", ZoneEnemyArchetype.AshPriest, sprites);
+            CreateEnemyPrefab<WardenMalakorAI>("WardenMalakor_M2", ZoneEnemyArchetype.WardenMalakor, sprites);
+            CreateEnemyPrefab<IgnisVahlAI>("IgnisVahl_M2", ZoneEnemyArchetype.IgnisVahl, sprites);
+        }
+
+        private static void CreateEnemyPrefab<T>(string prefabName, ZoneEnemyArchetype type, Dictionary<ZoneEnemyArchetype, Sprite> sprites) where T : EnemyBase
+        {
+            string path = $"{EnemyPrefabRoot}/{prefabName}.prefab";
+            var go = new GameObject(prefabName);
+            bool isIgnis = typeof(T) == typeof(IgnisVahlAI);
+            bool isMalakor = typeof(T) == typeof(WardenMalakorAI);
+            go.AddComponent<CircleCollider2D>().radius = isIgnis ? 0.85f : (isMalakor ? 0.7f : 0.38f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            M2VisualHelper.ApplySpriteSorting(sr, isIgnis ? 10 : (isMalakor ? 9 : 6));
+            if (sprites.TryGetValue(type, out Sprite sp) && sp != null) sr.sprite = sp;
+            go.AddComponent<KinematicMotor2D>();
+            go.AddComponent<Seeker>();
+            go.AddComponent<T>();
+
+            PrefabUtility.SaveAsPrefabAsset(go, path);
+            Object.DestroyImmediate(go);
+        }
+
+        public static void WireSandboxM2Scene(Dictionary<ZoneEnemyArchetype, Sprite> sprites, M2VisualAssets visualHub = null)
+        {
+            Scene scene = EditorSceneManager.OpenScene(SandboxScenePath, OpenSceneMode.Single);
+            if (!scene.IsValid()) return;
+
+            int obstacleLayer = PhysicsLayers.ObstacleLayer;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                if (root.GetComponent<Grid>() != null && obstacleLayer >= 0)
+                {
+                    Transform col = root.transform.Find("Collision");
+                    if (col != null) col.gameObject.layer = obstacleLayer;
+                }
+            }
+
+            AstarPath astar = Object.FindAnyObjectByType<AstarPath>();
+            if (astar != null && astar.data.gridGraph != null)
+            {
+                GridGraph gg = astar.data.gridGraph;
+                gg.center = new Vector3(0f, 52f, 0f);
+                gg.SetDimensions(50, 126, 1f);
+                if (obstacleLayer >= 0) gg.collision.mask = PhysicsLayers.ObstacleMask;
+                gg.collision.use2D = true;
+            }
+
+            M2DungeonBootstrap bootstrap = Object.FindAnyObjectByType<M2DungeonBootstrap>();
+            if (bootstrap == null)
+            {
+                var bootGo = new GameObject("M2_Bootstrap");
+                bootstrap = bootGo.AddComponent<M2DungeonBootstrap>();
+            }
+
+            var so = new SerializedObject(bootstrap);
+            GameObject playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            if (playerPrefab != null)
+            {
+                so.FindProperty("playerPrefab").objectReferenceValue = playerPrefab;
+            }
+
+            SerializedProperty spriteArr = so.FindProperty("archetypeSprites");
+            spriteArr.arraySize = 8;
+            for (int i = 0; i < 8; i++)
+            {
+                sprites.TryGetValue((ZoneEnemyArchetype)i, out Sprite sp);
+                spriteArr.GetArrayElementAtIndex(i).objectReferenceValue = sp;
+            }
+
+            Sprite chestSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{M2DataBuilder.ItemArtRoot}/World/EmberChest.png");
+            if (chestSp != null)
+            {
+                so.FindProperty("chestSprite").objectReferenceValue = chestSp;
+            }
+
+            if (visualHub == null) visualHub = AssetDatabase.LoadAssetAtPath<M2VisualAssets>(VisualAssetsPath);
+            if (visualHub != null)
+            {
+                so.FindProperty("visualAssets").objectReferenceValue = visualHub;
+            }
+
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+        }
+
+        private static M2VisualAssets BuildVisualAssetsHub()
+        {
+            string projectRoot = IoPath.GetFullPath(IoPath.Combine(Application.dataPath, ".."));
+            EnsureFolder(DungeonArtRoot);
+            EnsureFolder(DungeonArtRoot + "/SpikeTrap");
+            EnsureFolder(DungeonArtRoot + "/ChestOpen");
+            EnsureFolder(DungeonArtRoot + "/GateBars");
+            EnsureFolder(DungeonArtRoot + "/FireBrazier");
+            EnsureFolder(DungeonArtRoot + "/Hub");
+            EnsureFolder(VfxArtRoot + "/Clips");
+            EnsureFolder(EnemyArtRoot + "/WardenMalakor/Frames");
+            EnsureFolder(EnemyArtRoot + "/IgnisVahl/Frames");
+
+            // Remove stale half-sliced Malakor files (legacy 12/8 frame splits)
+            DeleteExtraIndexedSprites($"{EnemyArtRoot}/WardenMalakor/Frames/Idle", 6, 12);
+            DeleteExtraIndexedSprites($"{EnemyArtRoot}/WardenMalakor/Frames/Walk", 6, 12);
+            DeleteExtraIndexedSprites($"{EnemyArtRoot}/WardenMalakor/Frames/Hit", 4, 8);
+
+            // 1. Copy Craftpix fire_animation.png (trap_animation & doors_lever_chest already in Assets/_Project/Art/Tileset/)
+            string firePngAsset = $"{DungeonArtRoot}/fire_animation.png";
+            CopyIfMissing(IoPath.Combine(DungeonPackRoot, "fire_animation.png"), IoPath.Combine(projectRoot, firePngAsset));
+
+            var trapTex = LoadDiskTexture(IoPath.Combine(projectRoot, "Assets/_Project/Art/Tileset/trap_animation.png"));
+            var doorChestTex = LoadDiskTexture(IoPath.Combine(projectRoot, "Assets/_Project/Art/Tileset/doors_lever_chest_animation.png"));
+            var fireTex = LoadDiskTexture(IoPath.Combine(projectRoot, firePngAsset));
+
+            // Extract Craftpix frames (using top-down pixel coordinates)
+            var pendingImports = new List<(string assetPath, float ppu, Vector2 pivot)>();
+
+            var spikePaths = SliceTopDownSequence(trapTex, 5, f => (128, 64 + f * 96, 16, 32), $"{DungeonArtRoot}/SpikeTrap/Spike", 16f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports);
+            var chestPaths = SliceTopDownSequence(doorChestTex, 5, f => (128, f * 48, 32, 48), $"{DungeonArtRoot}/ChestOpen/Chest", 16f, new Vector2(0.5f, 0.0f), projectRoot, pendingImports, overwrite: true);
+            var gatePaths = SliceTopDownSequence(doorChestTex, 5, f => (64, f * 48, 32, 48), $"{DungeonArtRoot}/GateBars/Gate", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var brazierLargePaths = SliceTopDownSequence(fireTex, 6, f => (80, f * 48, 48, 48), $"{DungeonArtRoot}/FireBrazier/Large", 16f, new Vector2(0.5f, 0.42f), projectRoot, pendingImports);
+            var brazierMedPaths = SliceTopDownSequence(fireTex, 6, f => (128, f * 48, 48, 48), $"{DungeonArtRoot}/FireBrazier/Med", 16f, new Vector2(0.5f, 0.42f), projectRoot, pendingImports);
+            var torchPaths = SliceTopDownSequence(fireTex, 6, f => (32, f * 48, 32, 48), $"{DungeonArtRoot}/FireBrazier/Torch", 16f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+
+            // Entrance Hub sprites from Ninja Adventure Backgrounds
+            var hubFloorTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetFloor.png"));
+            var hubDungeonTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetDungeon.png"));
+            var hubRedFlagTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Animated\Flag\FlagRed16x16.png"));
+            var hubBlueFlagTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Animated\Flag\FlagBlue16x16.png"));
+
+            string hubFloorPath = $"{DungeonArtRoot}/Hub/HubFloor.png";
+            SaveSubTextureTopDown(hubFloorTex, 192, 240, 16, 16, IoPath.Combine(projectRoot, hubFloorPath), overwrite: true);
+            pendingImports.Add((hubFloorPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            string hubRedPedestalPath = $"{DungeonArtRoot}/Hub/RedPedestal.png";
+            SaveSubTextureTopDown(hubDungeonTex, 96, 32, 16, 16, IoPath.Combine(projectRoot, hubRedPedestalPath), overwrite: true);
+            pendingImports.Add((hubRedPedestalPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            string hubBluePedestalPath = $"{DungeonArtRoot}/Hub/BluePedestal.png";
+            SaveSubTextureTopDown(hubDungeonTex, 64, 32, 16, 16, IoPath.Combine(projectRoot, hubBluePedestalPath), overwrite: true);
+            pendingImports.Add((hubBluePedestalPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            var hubRedFlagPaths = SliceHorizontalStrip(hubRedFlagTex, 4, 16, 16, $"{DungeonArtRoot}/Hub/RedFlag", 16f, new Vector2(0.5f, 0.15f), projectRoot, pendingImports);
+            var hubBlueFlagPaths = SliceHorizontalStrip(hubBlueFlagTex, 4, 16, 16, $"{DungeonArtRoot}/Hub/BlueFlag", 16f, new Vector2(0.5f, 0.15f), projectRoot, pendingImports);
+
+            Object.DestroyImmediate(trapTex);
+            Object.DestroyImmediate(doorChestTex);
+            Object.DestroyImmediate(fireTex);
+            if (hubFloorTex != null) Object.DestroyImmediate(hubFloorTex);
+            if (hubDungeonTex != null) Object.DestroyImmediate(hubDungeonTex);
+
+            // 2. Boss action sheets from Ninja Adventure (GiantRedSamurai Idle/Walk/Hit are 96x48 per frame!)
+            string malWalkSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantRedSamurai\Walk.png");
+            string malChargeSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantRedSamurai\ChargeRight.png");
+            string malAtkSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantRedSamurai\AttackRight.png");
+            string malHitSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantRedSamurai\Hit.png");
+            string ignHitSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantFlam\Hit.png");
+
+            var malIdlePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{EnemyArtRoot}/WardenMalakor/SpriteSheet.png")), 6, 96, 48, $"{EnemyArtRoot}/WardenMalakor/Frames/Idle", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+            var malWalkPaths = SliceHorizontalStrip(LoadDiskTexture(malWalkSrc), 6, 96, 48, $"{EnemyArtRoot}/WardenMalakor/Frames/Walk", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+            var malChargePaths = SliceHorizontalStrip(LoadDiskTexture(malChargeSrc), 3, 96, 96, $"{EnemyArtRoot}/WardenMalakor/Frames/Charge", 28f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+            var malAtkPaths = SliceHorizontalStrip(LoadDiskTexture(malAtkSrc), 4, 96, 96, $"{EnemyArtRoot}/WardenMalakor/Frames/Attack", 28f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+            var malHitPaths = SliceHorizontalStrip(LoadDiskTexture(malHitSrc), 4, 96, 48, $"{EnemyArtRoot}/WardenMalakor/Frames/Hit", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+
+            var ignIdlePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{EnemyArtRoot}/IgnisVahl/SpriteSheet.png")), 5, 50, 50, $"{EnemyArtRoot}/IgnisVahl/Frames/Idle", 24f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var ignHitPaths = SliceHorizontalStrip(LoadDiskTexture(ignHitSrc), 3, 50, 50, $"{EnemyArtRoot}/IgnisVahl/Frames/Hit", 24f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+
+            // 3. VFX strips
+            var expPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Explosion.png")), 9, 40, 40, $"{VfxArtRoot}/Clips/Explosion", 20f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var flamePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Flame.png")), 8, 25, 30, $"{VfxArtRoot}/Clips/Flame", 16f, new Vector2(0.5f, 0.35f), projectRoot, pendingImports);
+            var ashPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/AshCloud.png")), 8, 30, 14, $"{VfxArtRoot}/Clips/AshCloud", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var shieldPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/ShieldBlue.png")), 6, 24, 26, $"{VfxArtRoot}/Clips/Shield", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var priestPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/PriestAura.png")), 5, 25, 24, $"{VfxArtRoot}/Clips/Priest", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var fireballPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Fireball.png")), 4, 16, 16, $"{VfxArtRoot}/Clips/Fireball", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+
+            // Existing Skill Effect sheets (read raw PNG from disk without modifying M1 metas!)
+            var fireSkillTex = LoadDiskTexture(IoPath.Combine(projectRoot, "Assets/_Project/Art/VFX/Skills/Shared/Fire Effect and Bullet 16x16.png"));
+            var purpleSkillTex = LoadDiskTexture(IoPath.Combine(projectRoot, "Assets/_Project/Art/VFX/Skills/AshWarden/Purple Effect and Bullet 16x16.png"));
+            var greenSkillTex = LoadDiskTexture(IoPath.Combine(projectRoot, "Assets/_Project/Art/VFX/Skills/Shared/Green Effect and Bullet 16x16.png"));
+
+            var fireSlashPaths = SliceTopDownSequence(fireSkillTex, 4, f => ((14 + f) * 16, 16, 16, 16), $"{VfxArtRoot}/Clips/FireSlash", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var purpleSlamPaths = SliceTopDownSequence(purpleSkillTex, 4, f => ((14 + f) * 16, 16, 16, 16), $"{VfxArtRoot}/Clips/PurpleSlam", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var greenHealPaths = SliceTopDownSequence(greenSkillTex, 4, f => ((14 + f) * 16, 16, 16, 16), $"{VfxArtRoot}/Clips/GreenHeal", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+
+            Object.DestroyImmediate(fireSkillTex);
+            Object.DestroyImmediate(purpleSkillTex);
+            Object.DestroyImmediate(greenSkillTex);
+
+            // Configure Arrow sprite as clean Single Sprite
+            string arrowAssetPath = $"{VfxArtRoot}/Arrow.png";
+            pendingImports.Add((arrowAssetPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            // 4. Tier 1 & Tier 2 4-directional walk animations (Ninja Character/Monster 4x4 grid: cols Down,Up,Left,Right)
+            var walkPathTable = new Dictionary<int, (List<string> down, List<string> up, List<string> left, List<string> right)>();
+            foreach (var e in EnemySprites)
+            {
+                if (e.cellW != 16 || e.cellH != 16) continue;
+                EnsureFolder($"{EnemyArtRoot}/{e.folder}/WalkFrames");
+                Texture2D sheetTex = LoadDiskTexture(IoPath.Combine(projectRoot, $"{EnemyArtRoot}/{e.folder}/SpriteSheet.png"));
+                if (sheetTex == null) continue;
+
+                var dList = SliceTopDownSequence(sheetTex, 4, f => (0, f * 16, 16, 16), $"{EnemyArtRoot}/{e.folder}/WalkFrames/Down", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+                var uList = SliceTopDownSequence(sheetTex, 4, f => (16, f * 16, 16, 16), $"{EnemyArtRoot}/{e.folder}/WalkFrames/Up", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+                var lList = SliceTopDownSequence(sheetTex, 4, f => (32, f * 16, 16, 16), $"{EnemyArtRoot}/{e.folder}/WalkFrames/Left", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+                var rList = SliceTopDownSequence(sheetTex, 4, f => (48, f * 16, 16, 16), $"{EnemyArtRoot}/{e.folder}/WalkFrames/Right", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+                Object.DestroyImmediate(sheetTex);
+                walkPathTable[(int)e.archetype] = (dList, uList, lList, rList);
+            }
+
+            AssetDatabase.Refresh();
+            for (int i = 0; i < pendingImports.Count; i++)
+            {
+                ConfigureSingleSpriteImporter(pendingImports[i].assetPath, pendingImports[i].ppu, pendingImports[i].pivot);
+            }
+
+            // Build or update M2VisualAssets ScriptableObject
+            var hub = AssetDatabase.LoadAssetAtPath<M2VisualAssets>(VisualAssetsPath);
+            bool createNew = hub == null;
+            if (createNew) hub = ScriptableObject.CreateInstance<M2VisualAssets>();
+
+            hub.SpikeTrapFrames = LoadSprites(spikePaths);
+            hub.ChestOpenFrames = LoadSprites(chestPaths);
+            hub.GateBarFrames = LoadSprites(gatePaths);
+            hub.FireBrazierLargeFrames = LoadSprites(brazierLargePaths);
+            hub.FireBrazierMedFrames = LoadSprites(brazierMedPaths);
+            hub.FireTorchFrames = LoadSprites(torchPaths);
+
+            hub.HubFloorSprite = AssetDatabase.LoadAssetAtPath<Sprite>(hubFloorPath);
+            hub.HubRedPedestalSprite = AssetDatabase.LoadAssetAtPath<Sprite>(hubRedPedestalPath);
+            hub.HubBluePedestalSprite = AssetDatabase.LoadAssetAtPath<Sprite>(hubBluePedestalPath);
+            hub.HubRedFlagFrames = LoadSprites(hubRedFlagPaths);
+            hub.HubBlueFlagFrames = LoadSprites(hubBlueFlagPaths);
+
+            hub.ExplosionClip = new VfxClip { Frames = LoadSprites(expPaths), FrameRate = 16f, Scale = 1.4f };
+            hub.FlameBurstClip = new VfxClip { Frames = LoadSprites(flamePaths), FrameRate = 14f, Scale = 1.3f };
+            hub.AshCloudClip = new VfxClip { Frames = LoadSprites(ashPaths), FrameRate = 16f, Scale = 1.6f };
+            hub.ShieldAuraClip = new VfxClip { Frames = LoadSprites(shieldPaths), FrameRate = 10f, Scale = 1.1f };
+            hub.PriestAuraClip = new VfxClip { Frames = LoadSprites(priestPaths), FrameRate = 10f, Scale = 1.3f };
+            hub.FireSlashClip = new VfxClip { Frames = LoadSprites(fireSlashPaths), FrameRate = 16f, Scale = 1.6f, AlignToDirection = true };
+            hub.PurpleSlamClip = new VfxClip { Frames = LoadSprites(purpleSlamPaths), FrameRate = 16f, Scale = 1.7f };
+            hub.GreenHealClip = new VfxClip { Frames = LoadSprites(greenHealPaths), FrameRate = 14f, Scale = 1.4f };
+            hub.ArrowSprite = AssetDatabase.LoadAssetAtPath<Sprite>(arrowAssetPath);
+            hub.FireballFrames = LoadSprites(fireballPaths);
+
+            hub.MalakorIdleFrames = LoadSprites(malIdlePaths);
+            hub.MalakorWalkFrames = LoadSprites(malWalkPaths);
+            hub.MalakorChargeFrames = LoadSprites(malChargePaths);
+            hub.MalakorAttackFrames = LoadSprites(malAtkPaths);
+            hub.MalakorHitFrames = LoadSprites(malHitPaths);
+            hub.IgnisIdleFrames = LoadSprites(ignIdlePaths);
+            hub.IgnisHitFrames = LoadSprites(ignHitPaths);
+
+            var walkSets = new List<M2VisualAssets.ArchetypeAnimSet>();
+            foreach (var kvp in walkPathTable)
+            {
+                walkSets.Add(new M2VisualAssets.ArchetypeAnimSet
+                {
+                    ArchetypeIndex = kvp.Key,
+                    Walk = new M2VisualAssets.DirectionalFrames
+                    {
+                        Down = LoadSprites(kvp.Value.down),
+                        Up = LoadSprites(kvp.Value.up),
+                        Left = LoadSprites(kvp.Value.left),
+                        Right = LoadSprites(kvp.Value.right)
+                    }
+                });
+            }
+            hub.EnemyWalkAnims = walkSets.ToArray();
+
+            var exportedIcons = M2DataBuilder.GetExportedIconAssetPaths();
+            var iconEntries = new List<M2VisualAssets.NamedSpriteEntry>(exportedIcons.Count);
+            for (int i = 0; i < exportedIcons.Count; i++)
+            {
+                Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(exportedIcons[i].assetPath);
+                if (sp != null)
+                {
+                    iconEntries.Add(new M2VisualAssets.NamedSpriteEntry { Key = exportedIcons[i].key, Sprite = sp });
+                }
+            }
+            hub.ItemIcons = iconEntries.ToArray();
+
+            if (createNew) AssetDatabase.CreateAsset(hub, VisualAssetsPath);
+            else EditorUtility.SetDirty(hub);
+
+            return hub;
+        }
+
+        private static Texture2D LoadDiskTexture(string fullPath)
+        {
+            if (string.IsNullOrEmpty(fullPath) || !File.Exists(fullPath)) return null;
+            byte[] bytes = File.ReadAllBytes(fullPath);
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            return tex.LoadImage(bytes) ? tex : null;
+        }
+
+        private static void DeleteExtraIndexedSprites(string dstPrefix, int fromIdx, int toExclusive)
+        {
+            for (int i = fromIdx; i < toExclusive; i++)
+            {
+                string p = $"{dstPrefix}_{i}.png";
+                if (AssetDatabase.LoadAssetAtPath<Object>(p) != null)
+                {
+                    AssetDatabase.DeleteAsset(p);
+                }
+            }
+        }
+
+        private static List<string> SliceTopDownSequence(
+            Texture2D src,
+            int count,
+            System.Func<int, (int x, int yTop, int w, int h)> rectSelector,
+            string dstPrefix,
+            float ppu,
+            Vector2 pivot,
+            string projectRoot,
+            List<(string assetPath, float ppu, Vector2 pivot)> pendingImports,
+            bool overwrite = false)
+        {
+            var paths = new List<string>(count);
+            if (src == null) return paths;
+
+            for (int i = 0; i < count; i++)
+            {
+                var r = rectSelector(i);
+                string assetPath = $"{dstPrefix}_{i}.png";
+                string fullOut = IoPath.Combine(projectRoot, assetPath);
+                SaveSubTextureTopDown(src, r.x, r.yTop, r.w, r.h, fullOut, overwrite);
+                pendingImports.Add((assetPath, ppu, pivot));
+                paths.Add(assetPath);
+            }
+            return paths;
+        }
+
+        private static List<string> SliceHorizontalStrip(
+            Texture2D src,
+            int count,
+            int frameW,
+            int frameH,
+            string dstPrefix,
+            float ppu,
+            Vector2 pivot,
+            string projectRoot,
+            List<(string assetPath, float ppu, Vector2 pivot)> pendingImports,
+            bool overwrite = false)
+        {
+            var list = SliceTopDownSequence(src, count, f => (f * frameW, 0, frameW, frameH), dstPrefix, ppu, pivot, projectRoot, pendingImports, overwrite);
+            if (src != null) Object.DestroyImmediate(src);
+            return list;
+        }
+
+        private static void SaveSubTextureTopDown(Texture2D src, int x, int yTop, int w, int h, string fullOutPath, bool overwrite = false)
+        {
+            if (src == null || (!overwrite && File.Exists(fullOutPath))) return;
+            int unityY = src.height - yTop - h;
+            if (x < 0 || unityY < 0 || x + w > src.width || unityY + h > src.height) return;
+
+            Color[] px = src.GetPixels(x, unityY, w, h);
+            var outTex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            outTex.SetPixels(px);
+            outTex.Apply();
+            byte[] png = outTex.EncodeToPNG();
+            Object.DestroyImmediate(outTex);
+
+            Directory.CreateDirectory(IoPath.GetDirectoryName(fullOutPath));
+            File.WriteAllBytes(fullOutPath, png);
+        }
+
+        private static void ConfigureSingleSpriteImporter(string assetPath, float ppu, Vector2 pivot)
+        {
+            var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer == null) return;
+            bool changed = importer.textureType != TextureImporterType.Sprite
+                || importer.spriteImportMode != SpriteImportMode.Single
+                || Mathf.Abs(importer.spritePixelsPerUnit - ppu) > 0.01f
+                || (importer.spritePivot - pivot).sqrMagnitude > 0.001f
+                || importer.filterMode != FilterMode.Point
+                || importer.textureCompression != TextureImporterCompression.Uncompressed;
+
+            if (!changed) return;
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.spritePixelsPerUnit = ppu;
+            importer.filterMode = FilterMode.Point;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            settings.spriteAlignment = (int)SpriteAlignment.Custom;
+            settings.spritePivot = pivot;
+            importer.SetTextureSettings(settings);
+            importer.SaveAndReimport();
+        }
+
+        private static Sprite[] LoadSprites(List<string> assetPaths)
+        {
+            if (assetPaths == null) return System.Array.Empty<Sprite>();
+            var list = new List<Sprite>(assetPaths.Count);
+            for (int i = 0; i < assetPaths.Count; i++)
+            {
+                Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(assetPaths[i]);
+                if (sp != null) list.Add(sp);
+            }
+            return list.ToArray();
+        }
+
+        private static void EnsureFolder(string folder)
+        {
+            if (AssetDatabase.IsValidFolder(folder)) return;
+            string parent = IoPath.GetDirectoryName(folder).Replace('\\', '/');
+            string leaf = IoPath.GetFileName(folder);
+            if (!AssetDatabase.IsValidFolder(parent)) EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, leaf);
+        }
+    }
+}

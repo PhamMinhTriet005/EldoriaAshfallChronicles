@@ -1,0 +1,28 @@
+{
+    "name": "Eldoria.AI",
+    "rootNamespace": "Eldoria.AI",
+    "references": [
+        "Eldoria.Core",
+        "Eldoria.PhysicsSystems",
+        "Eldoria.Gameplay",
+        "Eldoria.Combat",
+        "AstarPathfindingProject",
+        "Unity.InputSystem",
+        "Unity.Cinemachine"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.cinemachine",
+            "expression": "3.0.0",
+            "define": "ELDORIA_CINEMACHINE"
+        }
+    ],
+    "noEngineReferences": false
+}

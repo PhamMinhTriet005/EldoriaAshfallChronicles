@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 18bf58aba1315f6c82de6e07c1c319b7, type: 3}
+  m_Name: ItemBase_ember_katana
+  m_EditorClassIdentifier: Eldoria.Combat::Eldoria.Combat.Loot.ItemBaseDefinition
+  Data:
+    Id: ember_katana
+    BaseName: Ember-Tempered Katana
+    Slot: 0
+    Category: 1
+    MinBaseDamage: 18
+    MaxBaseDamage: 24
+    AttackSpeed: 1.4
+    BaseArmor: 0
+    BaseHP: 0
+    BaseFireDamagePercent: 0
+    BaseCritChancePercent: 6
+    BasePoiseBonusPercent: 0
+    ForceRarity: 0
+    ForcedRarity: 0
+    UniqueModifier: 0
+    UniqueDescription: 
+    IconResourceKey: Katana
+  Icon: {fileID: 4089796923838250065, guid: e1a3494fb1af6f846961ae9643c4ea2c, type: 3}

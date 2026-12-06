@@ -1,0 +1,143 @@
+using Eldoria.Combat;
+using Eldoria.Gameplay;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Eldoria.AI.Dungeon
+{
+    public enum SandboxMapMode
+    {
+        EntranceHub,
+        ForgottenCryptDungeon,
+        ContestedFrontierOpenMap
+    }
+
+    /// <summary>
+    /// Switches Sandbox_M2_AI.unity cleanly between:
+    /// - Ashen Sanctuary (Entrance Hub with portals to both realms)
+    /// - Forgotten Crypt (5-Zone Dungeon, active Grid)
+    /// - Contested Frontier (Open Map &amp; World Boss Ignis-Vahl, Grid [OFF])
+    /// via [F9] or Portal interaction, updating A* Graph, DifficultyScaler, and player position.
+    /// </summary>
+    public class M2MapModeController : MonoBehaviour
+    {
+        private M2DungeonBootstrap bootstrap;
+        private OpenWorldZonePopulator openWorldPopulator;
+        private M2EntranceHubBuilder hubBuilder;
+
+        public SandboxMapMode CurrentMode { get; private set; } = SandboxMapMode.EntranceHub;
+
+        private void Awake()
+        {
+            bootstrap = GetComponent<M2DungeonBootstrap>();
+            openWorldPopulator = GetComponent<OpenWorldZonePopulator>();
+            if (openWorldPopulator == null) openWorldPopulator = gameObject.AddComponent<OpenWorldZonePopulator>();
+            hubBuilder = GetComponent<M2EntranceHubBuilder>();
+            if (hubBuilder == null) hubBuilder = gameObject.AddComponent<M2EntranceHubBuilder>();
+        }
+
+        private void Update()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null && kb.f9Key.wasPressedThisFrame)
+            {
+                ToggleMapMode();
+            }
+        }
+
+        public void ToggleMapMode()
+        {
+            switch (CurrentMode)
+            {
+                case SandboxMapMode.EntranceHub: SwitchToDungeon(); break;
+                case SandboxMapMode.ForgottenCryptDungeon: SwitchToOpenMap(); break;
+                default: SwitchToHub(); break;
+            }
+        }
+
+        public void SwitchToHub()
+        {
+            if (bootstrap == null) bootstrap = FindAnyObjectByType<M2DungeonBootstrap>();
+            if (bootstrap == null) return;
+
+            CurrentMode = SandboxMapMode.EntranceHub;
+            M2DungeonBootstrap.ClearTransientWorldObjects();
+            openWorldPopulator?.SetOpenWorldActive(false);
+            if (bootstrap.OpenMapGrid != null) bootstrap.OpenMapGrid.gameObject.SetActive(false);
+            bootstrap.SetDungeonContentActive(false);
+
+            if (hubBuilder == null) hubBuilder = gameObject.AddComponent<M2EntranceHubBuilder>();
+            hubBuilder.SetHubActive(true);
+            M2DungeonBootstrap.ConfigureAStarGrid(Vector3.zero, 20, 16);
+
+            if (DifficultyScaler.Active != null)
+            {
+                DifficultyScaler.Active.Mode = ScalingMode.InstancedDungeon;
+            }
+
+            TeleportPlayerTo(new Vector2(0f, -0.5f));
+            DungeonRunManager.Active?.NotifyZoneEntered(0, "Ashen Sanctuary (Entrance Hub)");
+            CombatEvents.RaiseStatusBanner("Welcome to Ashen Sanctuary! Walk to Left Portal (Forgotten Crypt) or Right Portal (Contested Frontier) [G]!");
+        }
+
+        public void SwitchToOpenMap()
+        {
+            if (bootstrap == null) bootstrap = FindAnyObjectByType<M2DungeonBootstrap>();
+            if (bootstrap == null || bootstrap.OpenMapGrid == null) return;
+
+            CurrentMode = SandboxMapMode.ContestedFrontierOpenMap;
+            M2DungeonBootstrap.ClearTransientWorldObjects();
+            hubBuilder?.SetHubActive(false);
+            bootstrap.SetDungeonContentActive(false);
+
+            bootstrap.OpenMapGrid.gameObject.SetActive(true);
+            M2DungeonBootstrap.SetCollisionLayerToObstacle(bootstrap.OpenMapGrid.transform);
+            M2DungeonBootstrap.ConfigureAStarGrid(new Vector3(20f, -4f, 0f), 116, 104);
+
+            if (DifficultyScaler.Active != null)
+            {
+                DifficultyScaler.Active.Mode = ScalingMode.OpenWorldProximity;
+            }
+
+            if (openWorldPopulator == null) openWorldPopulator = gameObject.AddComponent<OpenWorldZonePopulator>();
+            openWorldPopulator.SetOpenWorldActive(true);
+            openWorldPopulator.MaskAStarGraphToDryGround();
+
+            TeleportPlayerTo(Vector2.zero);
+            DungeonRunManager.Active?.NotifyZoneEntered(0, "Contested Frontier (Open Map · 25m Scaling)");
+            CombatEvents.RaiseStatusBanner("Entered Contested Frontier Open Map! Harvest Unstable Ember, battle Squads & challenge World Boss IGNIS-VAHL (East Arena)!");
+        }
+
+        public void SwitchToDungeon()
+        {
+            if (bootstrap == null) bootstrap = FindAnyObjectByType<M2DungeonBootstrap>();
+            if (bootstrap == null) return;
+
+            CurrentMode = SandboxMapMode.ForgottenCryptDungeon;
+            M2DungeonBootstrap.ClearTransientWorldObjects();
+            hubBuilder?.SetHubActive(false);
+            openWorldPopulator?.SetOpenWorldActive(false);
+
+            if (bootstrap.OpenMapGrid != null) bootstrap.OpenMapGrid.gameObject.SetActive(false);
+            bootstrap.SetDungeonContentActive(true);
+
+            if (DifficultyScaler.Active != null)
+            {
+                DifficultyScaler.Active.Mode = ScalingMode.InstancedDungeon;
+            }
+
+            TeleportPlayerTo(Vector2.zero);
+            DungeonRunManager.Active?.NotifyZoneEntered(1, "Forgotten Crypt · Zone 1: Exploration & Approach");
+            CombatEvents.RaiseStatusBanner("Entered Forgotten Crypt (5-Zone Dungeon)! Clear Zone 1 to unlock the progression gate.");
+        }
+
+        private void TeleportPlayerTo(Vector2 pos)
+        {
+            if (bootstrap != null && bootstrap.PlayerObject != null)
+            {
+                bootstrap.PlayerObject.transform.position = pos;
+                bootstrap.PlayerCombatant?.Revive(1f);
+            }
+        }
+    }
+}

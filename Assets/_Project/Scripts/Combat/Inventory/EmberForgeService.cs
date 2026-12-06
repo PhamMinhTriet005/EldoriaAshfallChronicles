@@ -1,0 +1,75 @@
+using Eldoria.Combat.Loot;
+using Eldoria.Core;
+
+namespace Eldoria.Combat.Inventory
+{
+    /// <summary>
+    /// Ember Forge crafting rules (GDD Table 3.3 &amp; §6.4.2):
+    /// - Reroll affixes on Magic/Rare/Ember-Forged gear using Ash Shards.
+    /// - Upgrade Rare gear to Ember-Forged (Orange) + Unique modifier using Unstable Ember.
+    /// </summary>
+    public static class EmberForgeService
+    {
+        public const int MagicRerollAshShards = 15;
+        public const int RareRerollAshShards = 40;
+        public const int EmberForgedRerollAshShards = 80;
+        public const int UpgradeRareToEmberForgedCost = 25;
+
+        public static int GetRerollCostAshShards(ItemRarity rarity)
+        {
+            switch (rarity)
+            {
+                case ItemRarity.Magic: return MagicRerollAshShards;
+                case ItemRarity.Rare: return RareRerollAshShards;
+                case ItemRarity.EmberForged: return EmberForgedRerollAshShards;
+                default: return 0;
+            }
+        }
+
+        public static bool CanReroll(ItemInstance item)
+        {
+            return item != null && item.IsIdentified && item.Rarity != ItemRarity.Common;
+        }
+
+        public static bool CanUpgradeToEmberForged(ItemInstance item)
+        {
+            return item != null && item.IsIdentified && item.Rarity == ItemRarity.Rare;
+        }
+
+        public static bool TryRerollAffixes(ItemInstance item, PlayerWallet wallet, LootGenerator generator)
+        {
+            if (!CanReroll(item) || wallet == null || generator == null) return false;
+            int cost = GetRerollCostAshShards(item.Rarity);
+            if (!wallet.TrySpend(CurrencyType.AshShards, cost)) return false;
+            generator.RollAffixesForItem(item);
+            return true;
+        }
+
+        public static bool TryRerollAffixes(ItemInstance item, WalletData wallet, LootGenerator generator)
+        {
+            if (!CanReroll(item) || wallet == null || generator == null) return false;
+            int cost = GetRerollCostAshShards(item.Rarity);
+            if (!wallet.TrySpend(CurrencyType.AshShards, cost)) return false;
+            generator.RollAffixesForItem(item);
+            return true;
+        }
+
+        public static bool TryUpgradeRareToEmberForged(ItemInstance item, PlayerWallet wallet, LootGenerator generator)
+        {
+            if (!CanUpgradeToEmberForged(item) || wallet == null || generator == null) return false;
+            if (!wallet.TrySpend(CurrencyType.UnstableEmber, UpgradeRareToEmberForgedCost)) return false;
+            item.Rarity = ItemRarity.EmberForged;
+            generator.RollAffixesForItem(item);
+            return true;
+        }
+
+        public static bool TryUpgradeRareToEmberForged(ItemInstance item, WalletData wallet, LootGenerator generator)
+        {
+            if (!CanUpgradeToEmberForged(item) || wallet == null || generator == null) return false;
+            if (!wallet.TrySpend(CurrencyType.UnstableEmber, UpgradeRareToEmberForgedCost)) return false;
+            item.Rarity = ItemRarity.EmberForged;
+            generator.RollAffixesForItem(item);
+            return true;
+        }
+    }
+}
