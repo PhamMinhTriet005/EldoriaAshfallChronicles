@@ -326,7 +326,7 @@ namespace Eldoria.AI.Dungeon
 
             var shrineGo = new GameObject("Zone3_EmberShrine");
             shrineGo.transform.SetParent(dungeonContentRoot.transform, false);
-            shrineGo.transform.position = new Vector2(1.0f, 72.0f);
+            shrineGo.transform.position = new Vector2(1.0f, 72.5f);
             var shrine = shrineGo.AddComponent<EmberShrineCheckpoint>();
             shrine.Configure(useStatue: true);
 

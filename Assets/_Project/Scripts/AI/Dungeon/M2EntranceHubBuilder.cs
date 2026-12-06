@@ -70,6 +70,11 @@ namespace Eldoria.AI.Dungeon
             var shrine = shrineGo.AddComponent<EmberShrineCheckpoint>();
             shrine.Configure(useStatue: false);
 
+            var solidColGo = new GameObject("Hub_EmberShrine_SolidCollider");
+            solidColGo.transform.SetParent(shrineGo.transform, false);
+            solidColGo.transform.localPosition = Vector3.zero;
+            AddSolidBoxCollider(solidColGo, new Vector2(0.9f, 0.75f), new Vector2(0f, -0.1f));
+
             Sprite anvilSp = ItemCatalogSpriteLookup("EmberAnvil");
             if (anvilSp != null)
             {
@@ -79,6 +84,7 @@ namespace Eldoria.AI.Dungeon
                 var sr = anvilGo.AddComponent<SpriteRenderer>();
                 sr.sprite = anvilSp;
                 M2VisualHelper.ApplySpriteSorting(sr, 4);
+                AddSolidBoxCollider(anvilGo, new Vector2(0.85f, 0.65f), new Vector2(0f, -0.05f));
             }
         }
 
@@ -110,6 +116,7 @@ namespace Eldoria.AI.Dungeon
                     var pedSr = pedGo.AddComponent<SpriteRenderer>();
                     pedSr.sprite = pedestalSprite;
                     M2VisualHelper.ApplySpriteSorting(pedSr, 4);
+                    AddSolidBoxCollider(pedGo, new Vector2(0.85f, 0.75f), new Vector2(0f, -0.05f));
                 }
 
                 if (flagFrames != null && flagFrames.Length > 0)
@@ -138,6 +145,12 @@ namespace Eldoria.AI.Dungeon
                 var anim = fireGo.AddComponent<M2SpriteAnimator2D>();
                 anim.Bind(fireSr);
                 anim.PlayLoop(M2VisualAssets.Active.FireBrazierMedFrames, 8f);
+
+                int obsLayer = PhysicsLayers.ObstacleLayer;
+                if (obsLayer >= 0) fireGo.layer = obsLayer;
+                var fireCol = fireGo.AddComponent<CircleCollider2D>();
+                fireCol.isTrigger = false;
+                fireCol.radius = 0.55f;
             }
         }
 
@@ -192,6 +205,16 @@ namespace Eldoria.AI.Dungeon
             sr.size = size;
             sr.color = new Color(0.08f, 0.08f, 0.12f, 1f);
             M2VisualHelper.ApplySpriteSorting(sr, 2);
+        }
+
+        private static void AddSolidBoxCollider(GameObject go, Vector2 size, Vector2 offset)
+        {
+            int obsLayer = PhysicsLayers.ObstacleLayer;
+            if (obsLayer >= 0) go.layer = obsLayer;
+            var col = go.AddComponent<BoxCollider2D>();
+            col.isTrigger = false;
+            col.size = size;
+            col.offset = offset;
         }
 
         private static Sprite ItemCatalogSpriteLookup(string key) => Eldoria.Combat.Loot.ItemIconRegistry.GetIcon(key);

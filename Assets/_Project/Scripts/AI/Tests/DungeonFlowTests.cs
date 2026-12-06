@@ -58,10 +58,49 @@ namespace Eldoria.AI.Tests
             Assert.IsTrue(cryptPortal.activeInHierarchy);
             Assert.IsTrue(frontierPortal.activeInHierarchy);
 
+            // Verify Entrance Hub props have solid non-trigger Obstacle colliders
+            string[] solidHubProps =
+            {
+                "HubPortal_ForgottenCrypt_Pedestal_0",
+                "HubPortal_ContestedFrontier_Pedestal_0",
+                "HubPortal_ForgottenCrypt_Brazier",
+                "Hub_EmberAnvilDecor",
+                "Hub_EmberShrine_SolidCollider"
+            };
+            foreach (string propName in solidHubProps)
+            {
+                GameObject prop = GameObject.Find(propName);
+                Assert.IsNotNull(prop, $"{propName} missing in Entrance Hub");
+                Collider2D col = prop.GetComponent<Collider2D>();
+                Assert.IsNotNull(col, $"{propName} missing Collider2D");
+                Assert.IsFalse(col.isTrigger, $"{propName} Collider2D must be solid (isTrigger=false)");
+                Assert.AreEqual(PhysicsLayers.ObstacleLayer, prop.layer, $"{propName} must be on ObstacleLayer");
+            }
+
             // Enter Forgotten Crypt (5-Zone Dungeon)
             mapCtrl.SwitchToDungeon();
             yield return null;
             Assert.AreEqual(SandboxMapMode.ForgottenCryptDungeon, mapCtrl.CurrentMode);
+
+            // Verify Zone 3 Ember Shrine is centered on painted statue with symmetric mirrored flames
+            GameObject z3Shrine = GameObject.Find("Zone3_EmberShrine");
+            Assert.IsNotNull(z3Shrine, "Zone3_EmberShrine missing");
+            Assert.AreEqual(1.0f, z3Shrine.transform.position.x, 0.01f);
+            Assert.AreEqual(72.5f, z3Shrine.transform.position.y, 0.01f);
+            Transform f1 = z3Shrine.transform.Find("StatueFlame_1");
+            Transform f2 = z3Shrine.transform.Find("StatueFlame_2");
+            Transform f3 = z3Shrine.transform.Find("StatueFlame_3");
+            Transform f4 = z3Shrine.transform.Find("StatueFlame_4");
+            Assert.IsNotNull(f1); Assert.IsNotNull(f2); Assert.IsNotNull(f3); Assert.IsNotNull(f4);
+            Assert.IsTrue(Mathf.Approximately(f1.localPosition.x, -f2.localPosition.x), "Bottom flames X must be symmetric");
+            Assert.IsTrue(Mathf.Approximately(f3.localPosition.x, -f4.localPosition.x), "Top flames X must be symmetric");
+            Assert.IsTrue(Mathf.Approximately(f1.localPosition.y, f2.localPosition.y), "Bottom flames Y must match");
+            Assert.IsTrue(Mathf.Approximately(f3.localPosition.y, f4.localPosition.y), "Top flames Y must match");
+            SpriteRenderer f1Sr = f1.GetComponent<SpriteRenderer>();
+            SpriteRenderer f2Sr = f2.GetComponent<SpriteRenderer>();
+            SpriteRenderer f3Sr = f3.GetComponent<SpriteRenderer>();
+            SpriteRenderer f4Sr = f4.GetComponent<SpriteRenderer>();
+            Assert.IsTrue(f1Sr.flipX && !f2Sr.flipX && f3Sr.flipX && !f4Sr.flipX, "Left flames must flipX to mirror right flames");
 
             // Verify A* Pathfinding has walkable nodes across all 5 zones
             Assert.IsNotNull(AstarPath.active, "AstarPath.active missing");

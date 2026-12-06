@@ -80,10 +80,10 @@ namespace Eldoria.AI.Dungeon
             Sprite first = (frames != null && frames.Length > 0) ? frames[0] : CreateShrineSprite();
             Vector2[] offsets =
             {
-                new Vector2(-1.15f, -0.85f),
-                new Vector2(1.15f, -0.85f),
-                new Vector2(-1.15f, 1.05f),
-                new Vector2(1.15f, 1.05f)
+                new Vector2(-1.42f, -1.25f), // Bottom-Left
+                new Vector2( 1.42f, -1.25f), // Bottom-Right
+                new Vector2(-1.42f,  0.77f), // Top-Left
+                new Vector2( 1.42f,  0.77f)  // Top-Right
             };
 
             Color flameColor = IsActivated ? (Color)new Color32(0x40, 0xD8, 0xFF, 0xFF) : Color.white;
@@ -92,9 +92,10 @@ namespace Eldoria.AI.Dungeon
                 var go = new GameObject($"StatueFlame_{i + 1}");
                 go.transform.SetParent(transform, false);
                 go.transform.localPosition = offsets[i];
-                go.transform.localScale = Vector3.one * 0.6f;
+                go.transform.localScale = Vector3.one * 0.55f;
                 var flameSr = go.AddComponent<SpriteRenderer>();
                 flameSr.sprite = first;
+                flameSr.flipX = offsets[i].x < 0f;
                 flameSr.color = flameColor;
                 M2VisualHelper.ApplySpriteSorting(flameSr, 5);
                 ringFlameRenderers.Add(flameSr);
@@ -104,9 +105,9 @@ namespace Eldoria.AI.Dungeon
         private static Sprite[] GetStatueFlameFrames()
         {
             if (M2VisualAssets.Active == null) return null;
-            if (M2VisualAssets.Active.FireTorchFrames != null && M2VisualAssets.Active.FireTorchFrames.Length > 0)
-                return M2VisualAssets.Active.FireTorchFrames;
-            return M2VisualAssets.Active.FireBrazierMedFrames;
+            if (M2VisualAssets.Active.FireBrazierMedFrames != null && M2VisualAssets.Active.FireBrazierMedFrames.Length > 0)
+                return M2VisualAssets.Active.FireBrazierMedFrames;
+            return M2VisualAssets.Active.FireTorchFrames;
         }
 
         private void Update()
@@ -120,7 +121,8 @@ namespace Eldoria.AI.Dungeon
                 for (int i = 0; i < ringFlameRenderers.Count; i++)
                 {
                     if (ringFlameRenderers[i] == null) continue;
-                    int idx = (int)(Time.time * 9f + i * 1.5f) % frames.Length;
+                    int pairOffset = (i >= 2) ? 3 : 0;
+                    int idx = ((int)(Time.time * 8f) + pairOffset) % frames.Length;
                     if (frames[idx] != null) ringFlameRenderers[i].sprite = frames[idx];
                 }
                 return;
