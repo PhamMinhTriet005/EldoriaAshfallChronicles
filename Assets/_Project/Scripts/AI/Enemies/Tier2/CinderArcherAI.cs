@@ -92,16 +92,18 @@ namespace Eldoria.AI
             UpdateFacing(dir);
 
             fireCooldown = Data.AttackCooldown / AttackRateMultiplier;
+            Sprite arrowSp = M2VisualAssets.Active != null ? M2VisualAssets.Active.ArrowSprite : null;
             EnemyProjectile2D.Spawn(
                 pos + dir * 0.45f,
                 dir,
                 ArrowSpeed,
                 0.16f,
                 14f,
-                new Color32(0xFF, 0x6B, 0x1A, 0xFF),
+                arrowSp != null ? Color.white : (Color)new Color32(0xFF, 0x6B, 0x1A, 0xFF),
                 BuildEnemyPayload(1f, DamageType.Fire, 3f),
                 2f,
-                (dmg, victim) => NotifyDamageDealt(dmg, Target));
+                (dmg, victim) => NotifyDamageDealt(dmg, Target),
+                overrideSprite: arrowSp);
         }
 
         private sealed class ArcherKiteState : AIStateBase

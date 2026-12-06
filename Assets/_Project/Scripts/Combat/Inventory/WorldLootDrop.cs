@@ -61,7 +61,11 @@ namespace Eldoria.Combat.Inventory
             WorldLootDrop drop = CreateBase("Loot_" + rolledItem.DisplayName, position, sfx);
             drop.dropKind = WorldDropKind.GearItem;
             drop.item = rolledItem;
-            drop.SetupVisuals(icon != null ? icon : rolledItem.CachedIcon, ItemInstance.GetRarityColor(rolledItem.Rarity), showBeam: true);
+            Sprite resolvedIcon = icon != null
+                ? icon
+                : (rolledItem.CachedIcon != null ? rolledItem.CachedIcon : ItemIconRegistry.GetIcon(rolledItem.BaseData?.IconResourceKey));
+            if (rolledItem.CachedIcon == null && resolvedIcon != null) rolledItem.CachedIcon = resolvedIcon;
+            drop.SetupVisuals(resolvedIcon, ItemInstance.GetRarityColor(rolledItem.Rarity), showBeam: true);
             return drop;
         }
 
@@ -76,7 +80,8 @@ namespace Eldoria.Combat.Inventory
             WorldLootDrop drop = CreateBase($"Drop_{currency}_{amount}", position, sfx);
             drop.dropKind = kind;
             drop.currencyAmount = amount;
-            drop.SetupVisuals(icon, tint, showBeam: currency == CurrencyType.UnstableEmber);
+            Sprite resolvedIcon = icon != null ? icon : ItemIconRegistry.GetCurrencyIcon(currency);
+            drop.SetupVisuals(resolvedIcon, tint, showBeam: currency == CurrencyType.UnstableEmber);
             return drop;
         }
 
@@ -84,7 +89,8 @@ namespace Eldoria.Combat.Inventory
         {
             WorldLootDrop drop = CreateBase("Drop_PotionOrb", position, sfx);
             drop.dropKind = WorldDropKind.PotionOrb;
-            drop.SetupVisuals(icon, new Color32(0x3A, 0x5F, 0x43, 0xFF), showBeam: false);
+            Sprite resolvedIcon = icon != null ? icon : ItemIconRegistry.GetPotionOrbIcon();
+            drop.SetupVisuals(resolvedIcon, new Color32(0x3A, 0x5F, 0x43, 0xFF), showBeam: false);
             return drop;
         }
 
@@ -112,7 +118,7 @@ namespace Eldoria.Combat.Inventory
 
             iconRenderer = gameObject.AddComponent<SpriteRenderer>();
             iconRenderer.sprite = icon != null ? icon : GetFallbackIconSprite();
-            iconRenderer.color = icon != null ? Color.white : rarityColor;
+            iconRenderer.color = icon != null ? Color.Lerp(Color.white, rarityColor, 0.2f) : rarityColor;
             if (playerSortingId != 0) iconRenderer.sortingLayerID = playerSortingId;
             iconRenderer.sortingOrder = 8;
             if (icon == null) transform.localScale = Vector3.one * 0.45f;

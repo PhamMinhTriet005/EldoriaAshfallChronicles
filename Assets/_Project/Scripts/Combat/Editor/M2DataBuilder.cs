@@ -23,11 +23,17 @@ namespace Eldoria.Combat.Editor
             ("BigSword", @"Items\WeaponCharacter\BigSword\Sprite.png", "Equipment/BigSword.png"),
             ("MagicWand", @"Items\WeaponCharacter\MagicWand\Sprite.png", "Equipment/MagicWand.png"),
             ("Sai", @"Items\WeaponCharacter\Sai\Sprite.png", "Equipment/Sai.png"),
+            ("Axe", @"Items\WeaponCharacter\Axe\Sprite.png", "Equipment/Axe.png"),
+            ("Katana", @"Items\WeaponCharacter\Katana\Sprite.png", "Equipment/Katana.png"),
+            ("Hammer", @"Items\WeaponCharacter\Hammer\Sprite.png", "Equipment/Hammer.png"),
+            ("BookFire", @"Items\Equipment\Book\BookFire.png", "Equipment/BookFire.png"),
             ("ArmorSamuraiRed", @"Items\Equipment\Armor\ArmorSamuraiRed.png", "Equipment/ArmorSamuraiRed.png"),
             ("ArmorIron", @"Items\Equipment\Armor\ArmorIron.png", "Equipment/ArmorIron.png"),
             ("HoodDark", @"Items\Equipment\Hat\HoodDark.png", "Equipment/HoodDark.png"),
             ("ShoesNinjaDark", @"Items\Equipment\Shoes\ShoesNinjaDark.png", "Equipment/ShoesNinjaDark.png"),
+            ("BootsWinged", @"Items\Equipment\Shoes\BootsWinged.png", "Equipment/BootsWinged.png"),
             ("BraceletGold", @"Items\Equipment\Hand\BraceletGold.png", "Equipment/BraceletGold.png"),
+            ("RingJewelGold", @"Items\Equipment\Ring\RingJewelGold.png", "Equipment/RingJewelGold.png"),
             ("AshShards", @"Items\Resource\Rock.png", "World/AshShards.png"),
             ("UnstableEmber", @"Items\Resource\GemRed.png", "World/UnstableEmber.png"),
             ("EmberSparks", @"Items\Resource\GemYellow.png", "World/EmberSparks.png"),
@@ -35,6 +41,16 @@ namespace Eldoria.Combat.Editor
             ("EmberChest", @"Items\Treasure\BigTreasureChest.png", "World/EmberChest.png"),
             ("EmberAnvil", @"Items\Equipment\Tool\Anvil.png", "World/EmberAnvil.png")
         };
+
+        public static IReadOnlyList<(string key, string assetPath)> GetExportedIconAssetPaths()
+        {
+            var list = new List<(string key, string assetPath)>(ItemIcons.Length);
+            for (int i = 0; i < ItemIcons.Length; i++)
+            {
+                list.Add((ItemIcons[i].key, $"{ItemArtRoot}/{ItemIcons[i].dstRel}"));
+            }
+            return list;
+        }
 
         private static readonly (string srcRel, string dstFile)[] LootSfx =
         {

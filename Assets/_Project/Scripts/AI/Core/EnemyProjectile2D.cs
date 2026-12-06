@@ -27,6 +27,9 @@ namespace Eldoria.AI
         private float knockbackImpulse;
         private Action<int, Transform> onHit;
         private bool alive;
+        private SpriteRenderer projRenderer;
+        private Sprite[] animFrames;
+        private float animTimer;
 
         public static EnemyProjectile2D Spawn(
             Vector2 origin,
@@ -37,7 +40,9 @@ namespace Eldoria.AI
             Color tint,
             DamagePayload payload,
             float knockbackImpulse,
-            Action<int, Transform> onHit = null)
+            Action<int, Transform> onHit = null,
+            Sprite overrideSprite = null,
+            Sprite[] overrideFrames = null)
         {
             var go = new GameObject("EnemyProjectile");
             go.transform.position = origin;
@@ -46,16 +51,21 @@ namespace Eldoria.AI
             if (projLayer >= 0) go.layer = projLayer;
 
             var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = GetCircleSprite();
+            bool hasCustomArt = overrideSprite != null || (overrideFrames != null && overrideFrames.Length > 0);
+            sr.sprite = (overrideFrames != null && overrideFrames.Length > 0)
+                ? overrideFrames[0]
+                : (overrideSprite != null ? overrideSprite : GetCircleSprite());
             sr.color = tint;
             M2VisualHelper.ApplySpriteSorting(sr, 11);
-            go.transform.localScale = Vector3.one * (radius * 2f);
+            go.transform.localScale = hasCustomArt ? Vector3.one * 0.9f : Vector3.one * (radius * 2f);
 
             var col = go.AddComponent<CircleCollider2D>();
             col.isTrigger = true;
             col.radius = 0.5f;
 
             var proj = go.AddComponent<EnemyProjectile2D>();
+            proj.projRenderer = sr;
+            proj.animFrames = overrideFrames;
             proj.Launch(origin, direction, speed, radius, maxRange, payload, knockbackImpulse, onHit);
             return proj;
         }
@@ -97,6 +107,13 @@ namespace Eldoria.AI
         {
             if (!alive) return;
 
+            if (projRenderer != null && animFrames != null && animFrames.Length > 1)
+            {
+                animTimer += Time.fixedDeltaTime;
+                int idx = (int)(animTimer * 12f) % animFrames.Length;
+                if (animFrames[idx] != null) projRenderer.sprite = animFrames[idx];
+            }
+
             float stepDist = velocity.magnitude * Time.fixedDeltaTime;
             Vector2 dir = velocity.normalized;
 
@@ -120,6 +137,7 @@ namespace Eldoria.AI
 
                 if (EnemyHitQuery2D.TryHitCollider(col, position, payload, knockbackImpulse, onHit))
                 {
+                    M2VfxHelper.PlayFlameBurst(position, 0.7f);
                     alive = false;
                     Destroy(gameObject);
                     return;

@@ -29,6 +29,7 @@ namespace Eldoria.AI.Dungeon
         [Tooltip("Indexed by ZoneEnemyArchetype: AshHusk, CryptSkitterer, EmberSlime, IronBoundSentinel, CinderArcher, AshPriest, WardenMalakor, IgnisVahl")]
         [SerializeField] private Sprite[] archetypeSprites;
         [SerializeField] private Sprite chestSprite;
+        [SerializeField] private M2VisualAssets visualAssets;
 
         private GameObject dungeonContentRoot;
         private GameObject playerInstance;
@@ -62,6 +63,12 @@ namespace Eldoria.AI.Dungeon
 
         private void RegisterVisuals()
         {
+            if (visualAssets != null)
+            {
+                M2VisualAssets.Active = visualAssets;
+                visualAssets.RegisterItemIcons();
+            }
+
             if (archetypeSprites == null) return;
             for (int i = 0; i < archetypeSprites.Length; i++)
             {
@@ -373,6 +380,12 @@ namespace Eldoria.AI.Dungeon
                 for (int i = 0; i < clusters.Count; i++)
                 {
                     Bounds b = clusters[i];
+                    var clusterCells = new List<Vector2Int>();
+                    for (int c = 0; c < trapCells.Count; c++)
+                    {
+                        Vector3 worldP = new Vector3(trapCells[c].x + 0.5f, trapCells[c].y + 0.5f, 0f);
+                        if (b.Contains(worldP)) clusterCells.Add(trapCells[c]);
+                    }
                     CreateTrap(
                         $"Z3_CorridorSpike_{i + 1}",
                         new Vector2(b.center.x, b.center.y),
@@ -381,14 +394,26 @@ namespace Eldoria.AI.Dungeon
                         level: 3,
                         interval: 3.0f,
                         offset: i * 1.4f,
-                        showPadVisual: false);
+                        showPadVisual: false,
+                        cells: clusterCells);
                 }
             }
             else
             {
-                CreateTrap("Z3_CorridorSpike_1", new Vector2(0.5f, 47.5f), TrapKind.KnockbackSpikes, new Vector2(3.0f, 3.0f), 3, 3.0f, 0.0f, showPadVisual: false);
-                CreateTrap("Z3_CorridorSpike_2", new Vector2(0.5f, 54.5f), TrapKind.KnockbackSpikes, new Vector2(3.0f, 3.0f), 3, 3.0f, 1.4f, showPadVisual: false);
+                var p1Cells = BuildCellBlock(-1, 1, 46, 48);
+                var p2Cells = BuildCellBlock(-1, 1, 53, 55);
+                CreateTrap("Z3_CorridorSpike_1", new Vector2(0.5f, 47.5f), TrapKind.KnockbackSpikes, new Vector2(3.0f, 3.0f), 3, 3.0f, 0.0f, showPadVisual: false, cells: p1Cells);
+                CreateTrap("Z3_CorridorSpike_2", new Vector2(0.5f, 54.5f), TrapKind.KnockbackSpikes, new Vector2(3.0f, 3.0f), 3, 3.0f, 1.4f, showPadVisual: false, cells: p2Cells);
             }
+        }
+
+        private static List<Vector2Int> BuildCellBlock(int xMin, int xMax, int yMin, int yMax)
+        {
+            var list = new List<Vector2Int>();
+            for (int y = yMin; y <= yMax; y++)
+            for (int x = xMin; x <= xMax; x++)
+                list.Add(new Vector2Int(x, y));
+            return list;
         }
 
         private BossEmberChest CreateZone5Chest(string goName, string label, Vector2 position, int variant)
@@ -422,13 +447,13 @@ namespace Eldoria.AI.Dungeon
             return ctrl;
         }
 
-        private void CreateTrap(string name, Vector2 pos, TrapKind kind, Vector2 size, int level, float interval, float offset, bool showPadVisual = true)
+        private void CreateTrap(string name, Vector2 pos, TrapKind kind, Vector2 size, int level, float interval, float offset, bool showPadVisual = true, IReadOnlyList<Vector2Int> cells = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(dungeonContentRoot.transform, false);
             go.transform.position = pos;
             var trap = go.AddComponent<DungeonTrapHazard>();
-            trap.Configure(kind, size, level, interval, offset, showPadVisual);
+            trap.Configure(kind, size, level, interval, offset, showPadVisual, cells);
         }
 
         private void EnsureUI()

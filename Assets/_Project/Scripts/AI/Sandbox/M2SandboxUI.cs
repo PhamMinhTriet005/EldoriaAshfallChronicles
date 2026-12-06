@@ -267,31 +267,46 @@ namespace Eldoria.AI.Sandbox
             {
                 ItemInstance eq = inventory.Container.GetEquipped(s);
                 string label = eq != null ? $"{s}:\n{eq.DisplayName}" : $"{s}:\n(Empty)";
-                if (GUILayout.Button(label, GUILayout.Height(42)))
+                GUILayout.BeginVertical(GUILayout.Width(96));
+                if (eq != null)
+                {
+                    Rect iconRect = GUILayoutUtility.GetRect(24, 24, GUILayout.Width(24), GUILayout.Height(24));
+                    DrawItemSprite(iconRect, eq);
+                }
+                if (GUILayout.Button(label, GUILayout.Height(40)))
                 {
                     if (eq != null) selectedItem = eq;
                 }
+                GUILayout.EndVertical();
             }
             GUILayout.EndHorizontal();
 
             // Bag items
             GUILayout.Label($"<b>Bag ({inventory.Container.Bag.Count}/{InventoryContainer.BagCapacity}):</b>", headerStyle);
-            bagScroll = GUILayout.BeginScrollView(bagScroll, GUILayout.Height(170));
+            bagScroll = GUILayout.BeginScrollView(bagScroll, GUILayout.Height(160));
             foreach (ItemInstance item in inventory.Container.Bag)
             {
                 string hex = ColorUtility.ToHtmlStringRGB(ItemInstance.GetRarityColor(item.Rarity));
+                GUILayout.BeginHorizontal();
+                Rect iconBox = GUILayoutUtility.GetRect(22, 22, GUILayout.Width(22), GUILayout.Height(22));
+                DrawItemSprite(iconBox, item);
                 if (GUILayout.Button($"<color=#{hex}>{item.DisplayName}</color> ({item.Slot})", smallStyle))
                 {
                     selectedItem = item;
                     pendingConfirmationItem = null;
                 }
+                GUILayout.EndHorizontal();
             }
             GUILayout.EndScrollView();
 
             // Selected item inspector & actions
             if (selectedItem != null)
             {
-                GUILayout.Box(selectedItem.BuildDetailedTooltip(), smallStyle, GUILayout.MinHeight(110));
+                GUILayout.BeginHorizontal(GUI.skin.box);
+                Rect previewRect = GUILayoutUtility.GetRect(38, 38, GUILayout.Width(38), GUILayout.Height(38));
+                DrawItemSprite(previewRect, selectedItem);
+                GUILayout.Label(selectedItem.BuildDetailedTooltip(), smallStyle, GUILayout.MinHeight(104));
+                GUILayout.EndHorizontal();
                 GUILayout.BeginHorizontal();
                 if (!selectedItem.IsIdentified && GUILayout.Button("Identify"))
                 {
@@ -404,6 +419,24 @@ namespace Eldoria.AI.Sandbox
                 run.ExtractionModalOpen = false;
             }
             GUILayout.EndArea();
+        }
+
+        private static void DrawItemSprite(Rect rect, ItemInstance item)
+        {
+            if (item == null) return;
+            Sprite sp = item.CachedIcon != null ? item.CachedIcon : ItemIconRegistry.GetIcon(item.BaseData != null ? item.BaseData.IconResourceKey : null);
+            if (sp == null || sp.texture == null)
+            {
+                GUI.color = ItemInstance.GetRarityColor(item.Rarity);
+                GUI.DrawTexture(new Rect(rect.x + 4, rect.y + 4, rect.width - 8, rect.height - 8), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                return;
+            }
+
+            Texture2D tex = sp.texture;
+            Rect r = sp.textureRect;
+            Rect uv = new Rect(r.x / tex.width, r.y / tex.height, r.width / tex.width, r.height / tex.height);
+            GUI.DrawTextureWithTexCoords(rect, tex, uv, alphaBlend: true);
         }
     }
 }

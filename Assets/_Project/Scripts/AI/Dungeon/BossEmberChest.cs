@@ -26,6 +26,8 @@ namespace Eldoria.AI.Dungeon
         public string InteractPrompt => IsOpened ? $"{chestLabel} (Opened)" : $"[G] Open {chestLabel}";
 
         private SpriteRenderer sr;
+        private SpriteRenderer chestAnimRenderer;
+        private M2SpriteAnimator2D chestAnimator;
         private CircleCollider2D triggerCol;
 
         public void Configure(string label, bool useMapVisual, int variant = 0)
@@ -58,6 +60,7 @@ namespace Eldoria.AI.Dungeon
                 sr.color = IsOpened ? (Color)DimGlowColor : (Color)GlowColor;
                 transform.localScale = new Vector3(2.2f, 2.2f, 1f);
                 M2VisualHelper.ApplySpriteSorting(sr, 5);
+                SetupAnimatedLidOverlay();
             }
             else
             {
@@ -66,6 +69,27 @@ namespace Eldoria.AI.Dungeon
                 transform.localScale = Vector3.one;
                 M2VisualHelper.ApplySpriteSorting(sr, 6);
             }
+        }
+
+        private void SetupAnimatedLidOverlay()
+        {
+            Sprite[] frames = M2VisualAssets.Active != null ? M2VisualAssets.Active.ChestOpenFrames : null;
+            if (frames == null || frames.Length == 0) return;
+
+            if (chestAnimRenderer == null)
+            {
+                var go = new GameObject("ChestOpenAnim");
+                go.transform.SetParent(transform, false);
+                // Compensate parent 2.2 scale so 32px chest matches Triet's 2x2 tile footprint cleanly
+                go.transform.localScale = Vector3.one / 2.2f;
+                go.transform.localPosition = new Vector3(0f, 0.14f, 0f);
+                chestAnimRenderer = go.AddComponent<SpriteRenderer>();
+                M2VisualHelper.ApplySpriteSorting(chestAnimRenderer, 6);
+                chestAnimator = go.AddComponent<M2SpriteAnimator2D>();
+                chestAnimator.Bind(chestAnimRenderer);
+            }
+            chestAnimRenderer.sprite = frames[0];
+            chestAnimRenderer.enabled = IsOpened;
         }
 
         private void Update()
@@ -81,6 +105,13 @@ namespace Eldoria.AI.Dungeon
         {
             if (IsOpened) return;
             IsOpened = true;
+
+            if (chestAnimRenderer != null && chestAnimator != null && M2VisualAssets.Active != null && M2VisualAssets.Active.ChestOpenFrames != null)
+            {
+                chestAnimRenderer.enabled = true;
+                chestAnimator.PlayOnce(M2VisualAssets.Active.ChestOpenFrames, 10f);
+            }
+            M2VfxHelper.PlayPriestAura(transform.position, 1.3f);
 
             Vector2 baseDrop = (Vector2)transform.position + (useExistingMapVisual ? new Vector2(0f, -1.85f) : Vector2.zero);
             var gen = new LootGenerator();
@@ -112,6 +143,7 @@ namespace Eldoria.AI.Dungeon
         public void ResetChest()
         {
             IsOpened = false;
+            if (chestAnimRenderer != null) chestAnimRenderer.enabled = false;
             if (sr != null)
             {
                 sr.color = useExistingMapVisual ? (Color)GlowColor : (Color)GoldColor;

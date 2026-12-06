@@ -123,6 +123,73 @@ namespace Eldoria.Combat.Loot
                     BaseFireDamagePercent = 6f,
                     BaseCritChancePercent = 3f,
                     IconResourceKey = "BraceletGold"
+                },
+                new ItemBaseData
+                {
+                    Id = "ashforged_battleaxe",
+                    BaseName = "Ashforged Battleaxe",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.TwoHandGreatsword,
+                    MinBaseDamage = 22f,
+                    MaxBaseDamage = 28f,
+                    AttackSpeed = 1.05f,
+                    IconResourceKey = "Axe"
+                },
+                new ItemBaseData
+                {
+                    Id = "ember_katana",
+                    BaseName = "Ember-Tempered Katana",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.OneHandSword,
+                    MinBaseDamage = 18f,
+                    MaxBaseDamage = 24f,
+                    AttackSpeed = 1.4f,
+                    BaseCritChancePercent = 6f,
+                    IconResourceKey = "Katana"
+                },
+                new ItemBaseData
+                {
+                    Id = "knights_warhammer",
+                    BaseName = "Knight's War Hammer",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.TwoHandGreatsword,
+                    MinBaseDamage = 24f,
+                    MaxBaseDamage = 31f,
+                    AttackSpeed = 0.95f,
+                    BasePoiseBonusPercent = 20f,
+                    IconResourceKey = "Hammer"
+                },
+                new ItemBaseData
+                {
+                    Id = "pyromancer_grimoire",
+                    BaseName = "Pyromancer's Grimoire",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.TwoHandStaff,
+                    MinBaseDamage = 17f,
+                    MaxBaseDamage = 23f,
+                    AttackSpeed = 1.2f,
+                    BaseFireDamagePercent = 12f,
+                    IconResourceKey = "BookFire"
+                },
+                new ItemBaseData
+                {
+                    Id = "ashstrider_boots",
+                    BaseName = "Ash-Strider Winged Boots",
+                    Slot = ItemSlotType.Boots,
+                    Category = WeaponCategory.Boots,
+                    BaseArmor = 14f,
+                    BaseHP = 20f,
+                    IconResourceKey = "BootsWinged"
+                },
+                new ItemBaseData
+                {
+                    Id = "cinder_ring",
+                    BaseName = "Ring of Cinders",
+                    Slot = ItemSlotType.Accessory,
+                    Category = WeaponCategory.Trinket,
+                    BaseFireDamagePercent = 8f,
+                    BaseCritChancePercent = 5f,
+                    IconResourceKey = "RingJewelGold"
                 }
             };
             return weaponArmorOnly;

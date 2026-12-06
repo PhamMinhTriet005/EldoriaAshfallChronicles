@@ -18,6 +18,8 @@ namespace Eldoria.AI.Dungeon
 
         private BoxCollider2D barrierCollider;
         private SpriteRenderer barrierVisual;
+        private bool animatingUnlock;
+        private float unlockAnimElapsed;
 
         public bool IsLocked { get; private set; }
         public string GateLabel => gateLabel;
@@ -49,10 +51,21 @@ namespace Eldoria.AI.Dungeon
 
             barrierVisual = GetComponent<SpriteRenderer>();
             if (barrierVisual == null) barrierVisual = gameObject.AddComponent<SpriteRenderer>();
-            barrierVisual.sprite = CreateBarSprite();
-            barrierVisual.color = lockedColor;
-            barrierVisual.drawMode = SpriteDrawMode.Sliced;
-            barrierVisual.size = size;
+            Sprite[] gateFrames = M2VisualAssets.Active != null ? M2VisualAssets.Active.GateBarFrames : null;
+            if (gateFrames != null && gateFrames.Length > 0 && gateFrames[0] != null)
+            {
+                barrierVisual.sprite = gateFrames[0];
+                barrierVisual.drawMode = SpriteDrawMode.Tiled;
+                barrierVisual.size = new Vector2(size.x, Mathf.Max(size.y, 1.5f));
+                barrierVisual.color = new Color32(0xFF, 0x99, 0x66, 0xE6);
+            }
+            else
+            {
+                barrierVisual.sprite = CreateBarSprite();
+                barrierVisual.drawMode = SpriteDrawMode.Sliced;
+                barrierVisual.size = size;
+                barrierVisual.color = lockedColor;
+            }
             M2VisualHelper.ApplySpriteSorting(barrierVisual, 8);
         }
 
@@ -61,15 +74,58 @@ namespace Eldoria.AI.Dungeon
 
         public void SetLocked(bool locked, bool updateGraph = true)
         {
+            bool wasLocked = IsLocked;
             IsLocked = locked;
             if (barrierCollider != null) barrierCollider.enabled = locked;
-            if (barrierVisual != null) barrierVisual.enabled = locked;
+
+            Sprite[] gateFrames = M2VisualAssets.Active != null ? M2VisualAssets.Active.GateBarFrames : null;
+            if (locked)
+            {
+                animatingUnlock = false;
+                if (barrierVisual != null)
+                {
+                    barrierVisual.enabled = true;
+                    if (gateFrames != null && gateFrames.Length > 0 && gateFrames[0] != null) barrierVisual.sprite = gateFrames[0];
+                }
+            }
+            else if (wasLocked && gateFrames != null && gateFrames.Length > 1 && gameObject.activeInHierarchy)
+            {
+                animatingUnlock = true;
+                unlockAnimElapsed = 0f;
+            }
+            else if (barrierVisual != null)
+            {
+                animatingUnlock = false;
+                barrierVisual.enabled = false;
+            }
 
             if (updateGraph && AstarPath.active != null && barrierCollider != null)
             {
                 Bounds b = new Bounds(transform.position, new Vector3(size.x + 1f, size.y + 1f, 2f));
                 AstarPath.active.UpdateGraphs(b);
             }
+        }
+
+        private void Update()
+        {
+            if (!animatingUnlock || barrierVisual == null || M2VisualAssets.Active == null) return;
+            Sprite[] frames = M2VisualAssets.Active.GateBarFrames;
+            if (frames == null || frames.Length == 0)
+            {
+                animatingUnlock = false;
+                barrierVisual.enabled = false;
+                return;
+            }
+
+            unlockAnimElapsed += Time.deltaTime;
+            int idx = (int)(unlockAnimElapsed * 14f);
+            if (idx >= frames.Length)
+            {
+                animatingUnlock = false;
+                barrierVisual.enabled = false;
+                return;
+            }
+            if (frames[idx] != null) barrierVisual.sprite = frames[idx];
         }
 
         private static Sprite barSprite;

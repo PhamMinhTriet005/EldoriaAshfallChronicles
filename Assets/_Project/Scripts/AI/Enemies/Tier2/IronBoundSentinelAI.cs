@@ -100,6 +100,13 @@ namespace Eldoria.AI
             shieldVisual.transform.localPosition = f * 0.55f;
             float angle = Mathf.Atan2(f.y, f.x) * Mathf.Rad2Deg;
             shieldVisual.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+
+            if (M2VisualAssets.Active != null && M2VisualAssets.Active.ShieldAuraClip.IsValid)
+            {
+                Sprite[] sf = M2VisualAssets.Active.ShieldAuraClip.Frames;
+                shieldVisual.sprite = sf[(int)(Time.time * 10f) % sf.Length];
+                shieldVisual.transform.localScale = Vector3.one * 0.7f;
+            }
         }
 
         public static Vector2 ComputeGuardPosition(Vector2 playerPos, Vector2 backlinerCentroid, float distanceFromBackliner = 2.4f)
@@ -144,6 +151,7 @@ namespace Eldoria.AI
                 if (IsDead || IsStaggered || (motor != null && motor.IsStunned)) return;
 
                 slamCooldown = Data.AttackCooldown / AttackRateMultiplier;
+                M2VfxHelper.PlayPurpleSlam(origin + dir * 1.1f, 1.3f);
                 DamagePayload payload = BuildEnemyPayload(1.1f, DamageType.Physical, 12f);
                 EnemyHitQuery2D.Cone(origin, dir, Data.AttackRange + 0.35f, 90f, payload, Data.KnockbackImpulse, requireLoS: true,
                     (dmg, victim) => NotifyDamageDealt(dmg, Target));

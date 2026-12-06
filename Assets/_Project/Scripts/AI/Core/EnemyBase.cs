@@ -49,6 +49,10 @@ namespace Eldoria.AI
         private readonly List<EliteAffix> eliteAffixes = new List<EliteAffix>();
         private float speedMultiplier = 1f;
         private float attackRateMultiplier = 1f;
+        private M2VisualAssets.DirectionalFrames walkFrames;
+        private bool hasWalkFrames;
+        private float walkAnimTimer;
+        private float lastMoveSpeedSq;
 
         private static readonly System.Random SharedRng = new System.Random();
 
@@ -181,6 +185,15 @@ namespace Eldoria.AI
             Squad = board;
         }
 
+        public void SetWalkAnimation(M2VisualAssets.DirectionalFrames frames)
+        {
+            walkFrames = frames;
+            hasWalkFrames = (frames.Down != null && frames.Down.Length > 0)
+                || (frames.Left != null && frames.Left.Length > 0)
+                || (frames.Right != null && frames.Right.Length > 0)
+                || (frames.Up != null && frames.Up.Length > 0);
+        }
+
         protected virtual void OnEnable()
         {
             if (motor != null) motor.Stunned += OnMotorStunned;
@@ -229,6 +242,49 @@ namespace Eldoria.AI
 
             AcquireTarget();
             TickAI(dt);
+            TickWalkAnimation(dt);
+        }
+
+        protected virtual void TickWalkAnimation(float dt)
+        {
+            if (!hasWalkFrames || spriteRenderer == null || motor == null) return;
+
+            Sprite[] dirFrames;
+            if (Mathf.Abs(Facing.x) > Mathf.Abs(Facing.y) * 1.1f)
+            {
+                dirFrames = Facing.x < 0f && walkFrames.Left != null && walkFrames.Left.Length > 0
+                    ? walkFrames.Left
+                    : walkFrames.Right;
+            }
+            else if (Facing.y > 0.15f && walkFrames.Up != null && walkFrames.Up.Length > 0)
+            {
+                dirFrames = walkFrames.Up;
+            }
+            else
+            {
+                dirFrames = walkFrames.Down;
+            }
+
+            if (dirFrames == null || dirFrames.Length == 0) dirFrames = walkFrames.Down;
+            if (dirFrames == null || dirFrames.Length == 0) return;
+
+            // Flip right sprites if Left array wasn't populated
+            if (Facing.x < -0.05f && ReferenceEquals(dirFrames, walkFrames.Right))
+                spriteRenderer.flipX = true;
+            else if (ReferenceEquals(dirFrames, walkFrames.Left) || ReferenceEquals(dirFrames, walkFrames.Down) || ReferenceEquals(dirFrames, walkFrames.Up))
+                spriteRenderer.flipX = false;
+
+            if (lastMoveSpeedSq > 0.04f)
+            {
+                walkAnimTimer += dt;
+                int f = (int)(walkAnimTimer * 8f) % dirFrames.Length;
+                if (dirFrames[f] != null) spriteRenderer.sprite = dirFrames[f];
+            }
+            else
+            {
+                walkAnimTimer = 0f;
+                if (dirFrames[0] != null) spriteRenderer.sprite = dirFrames[0];
+            }
         }
 
         protected virtual void FixedUpdate()
@@ -319,6 +375,7 @@ namespace Eldoria.AI
 
         protected void MoveInDirection(Vector2 dir)
         {
+            lastMoveSpeedSq = dir.sqrMagnitude;
             if (motor == null) return;
             motor.SetMoveInput(dir);
             if (dir.sqrMagnitude > 0.01f) UpdateFacing(dir);

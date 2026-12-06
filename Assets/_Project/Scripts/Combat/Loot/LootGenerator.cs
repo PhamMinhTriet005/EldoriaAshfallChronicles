@@ -77,7 +77,8 @@ namespace Eldoria.Combat.Loot
                 RolledBaseHP = baseData.BaseHP,
                 RolledBaseFireDamagePercent = baseData.BaseFireDamagePercent,
                 RolledBaseCritChancePercent = baseData.BaseCritChancePercent,
-                RolledBasePoiseBonusPercent = baseData.BasePoiseBonusPercent
+                RolledBasePoiseBonusPercent = baseData.BasePoiseBonusPercent,
+                CachedIcon = ItemIconRegistry.GetIcon(baseData.IconResourceKey)
             };
 
             RollAffixesForItem(item);

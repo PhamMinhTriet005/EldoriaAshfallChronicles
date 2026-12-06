@@ -135,6 +135,9 @@ namespace Eldoria.AI
         private float fireRingCooldownTimer;
         private bool isExecutingSkill;
         private int phase = 1;
+        private M2SpriteAnimator2D bossAnimator;
+        private float hitAnimTimer;
+        private float actionAnimTimer;
 
         public int Phase => phase;
         public string ActiveWarningText { get; private set; }
@@ -153,6 +156,15 @@ namespace Eldoria.AI
             bossSquad = new SquadBlackboard("WardenMalakor_Court");
             bossSquad.Register(this);
             fsm.SetState(new BossIdleState(this));
+            if (spriteRenderer != null)
+            {
+                bossAnimator = gameObject.AddComponent<M2SpriteAnimator2D>();
+                bossAnimator.Bind(spriteRenderer);
+                if (M2VisualAssets.Active != null && M2VisualAssets.Active.MalakorIdleFrames != null && M2VisualAssets.Active.MalakorIdleFrames.Length > 0)
+                {
+                    bossAnimator.PlayLoop(M2VisualAssets.Active.MalakorIdleFrames, 8f);
+                }
+            }
             Damaged += OnBossDamaged;
             Died += OnBossDied;
         }
@@ -165,6 +177,7 @@ namespace Eldoria.AI
 
         private void OnBossDamaged(int dmg)
         {
+            hitAnimTimer = 0.28f;
             if (ShouldTriggerPhase2(phase, CurrentHP, MaxHP))
             {
                 EnterPhase2();
@@ -188,6 +201,10 @@ namespace Eldoria.AI
             if (skillCooldownTimer > 0f) skillCooldownTimer -= dt;
             if (summonCooldownTimer > 0f) summonCooldownTimer -= dt;
             if (fireRingCooldownTimer > 0f) fireRingCooldownTimer -= dt;
+            if (hitAnimTimer > 0f) hitAnimTimer -= dt;
+            if (actionAnimTimer > 0f) actionAnimTimer -= dt;
+
+            UpdateBossAnimation();
 
             // Clean dead priest refs
             for (int i = summonedPriests.Count - 1; i >= 0; i--)
@@ -278,6 +295,9 @@ namespace Eldoria.AI
                     {
                         FinishTelegraph();
                         if (!CanDeliverBossHit()) return;
+                        TriggerBossAttackAnim();
+                        M2VfxHelper.PlayExplosion(slamCenter, 2.2f);
+                        M2VfxHelper.PlayPurpleSlam(slamCenter, 2.0f);
                         skillCooldownTimer = recovery;
                         DeliverCircleHit(slamCenter, 3.2f, 1.35f, DamageType.Physical, 11f);
                     });
@@ -289,6 +309,8 @@ namespace Eldoria.AI
                     {
                         FinishTelegraph();
                         if (!CanDeliverBossHit()) return;
+                        TriggerBossAttackAnim();
+                        M2VfxHelper.PlayArcBurst(origin, dir, 3.2f, 110f, 5, useFireSlash: true, scaleMult: 1.4f);
                         skillCooldownTimer = recovery;
                         EnemyHitQuery2D.Cone(origin, dir, 3.6f, 120f, BuildEnemyPayload(1.15f, DamageType.Fire, 10f), 7.5f, requireLoS: true,
                             (dmg, victim) => NotifyDamageDealt(dmg, Target));
@@ -302,6 +324,8 @@ namespace Eldoria.AI
                     {
                         FinishTelegraph();
                         if (!CanDeliverBossHit()) return;
+                        TriggerBossAttackAnim();
+                        M2VfxHelper.PlayPriestAura(origin, 1.8f);
                         skillCooldownTimer = 1.6f;
                         SpawnSummonedPriests(origin);
                     });
@@ -314,11 +338,50 @@ namespace Eldoria.AI
                     {
                         FinishTelegraph();
                         if (!CanDeliverBossHit()) return;
+                        TriggerBossAttackAnim();
+                        M2VfxHelper.PlayExplosion(origin, 1.8f);
+                        M2VfxHelper.PlayFlameBurst(origin, 2.0f);
                         skillCooldownTimer = 2.0f;
                         DamagePayload ringPayload = BuildEnemyPayload(1.1f, DamageType.Fire, 0f);
                         ExpandingFireRing2D.Spawn(origin, 1.4f, 11.0f, 5.5f, 0.95f, ringPayload, transform);
                     });
                     break;
+            }
+        }
+
+        private void TriggerBossAttackAnim()
+        {
+            if (bossAnimator == null || M2VisualAssets.Active == null) return;
+            Sprite[] atk = M2VisualAssets.Active.MalakorAttackFrames;
+            if (atk != null && atk.Length > 0)
+            {
+                actionAnimTimer = 0.45f;
+                bossAnimator.PlayOnce(atk, 10f);
+            }
+        }
+
+        private void UpdateBossAnimation()
+        {
+            if (bossAnimator == null || M2VisualAssets.Active == null) return;
+            if (actionAnimTimer > 0f) return;
+
+            if (isExecutingSkill && M2VisualAssets.Active.MalakorChargeFrames != null && M2VisualAssets.Active.MalakorChargeFrames.Length > 0)
+            {
+                bossAnimator.PlayLoop(M2VisualAssets.Active.MalakorChargeFrames, 6f);
+                return;
+            }
+
+            if ((hitAnimTimer > 0f || IsStaggered) && M2VisualAssets.Active.MalakorHitFrames != null && M2VisualAssets.Active.MalakorHitFrames.Length > 0)
+            {
+                bossAnimator.PlayLoop(M2VisualAssets.Active.MalakorHitFrames, 12f);
+                return;
+            }
+
+            bool moving = motor != null && motor.Velocity.sqrMagnitude > 0.05f;
+            Sprite[] seq = moving ? M2VisualAssets.Active.MalakorWalkFrames : M2VisualAssets.Active.MalakorIdleFrames;
+            if (seq != null && seq.Length > 0)
+            {
+                bossAnimator.PlayLoop(seq, moving ? 10f : 8f);
             }
         }
 
@@ -371,6 +434,7 @@ namespace Eldoria.AI
                     bossSquad.Register(priest);
                     bossSquad.BroadcastAggro(Target);
                     summonedPriests.Add(priest);
+                    M2VfxHelper.PlayPurpleSlam(spawnPos, 1.4f);
                 }
             }
         }

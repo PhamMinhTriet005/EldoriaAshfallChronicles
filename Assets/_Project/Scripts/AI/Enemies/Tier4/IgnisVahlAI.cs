@@ -42,6 +42,8 @@ namespace Eldoria.AI
         private readonly List<GroundTelegraph2D> activeTelegraphs = new List<GroundTelegraph2D>();
 
         private SpriteRenderer shieldAuraRenderer;
+        private M2SpriteAnimator2D bossAnimator;
+        private float hitAnimTimer;
         private float skillCooldownTimer;
         private float meteorCooldownTimer;
         private float tailCooldownTimer;
@@ -69,6 +71,15 @@ namespace Eldoria.AI
         {
             base.Awake();
             fsm.SetState(new IgnisIdleState(this));
+            if (spriteRenderer != null)
+            {
+                bossAnimator = gameObject.AddComponent<M2SpriteAnimator2D>();
+                bossAnimator.Bind(spriteRenderer);
+                if (M2VisualAssets.Active != null && M2VisualAssets.Active.IgnisIdleFrames != null && M2VisualAssets.Active.IgnisIdleFrames.Length > 0)
+                {
+                    bossAnimator.PlayLoop(M2VisualAssets.Active.IgnisIdleFrames, 8f);
+                }
+            }
             Damaged += OnBossDamaged;
             Died += OnBossDied;
         }
@@ -81,6 +92,7 @@ namespace Eldoria.AI
 
         private void OnBossDamaged(int dmg)
         {
+            hitAnimTimer = 0.25f;
             if (ShouldTriggerShieldPhase(shieldPhasesTriggered, CurrentHP, MaxHP))
             {
                 ActivateEmberPillarShieldPhase();
@@ -119,6 +131,20 @@ namespace Eldoria.AI
             if (skillCooldownTimer > 0f) skillCooldownTimer -= dt;
             if (meteorCooldownTimer > 0f) meteorCooldownTimer -= dt;
             if (tailCooldownTimer > 0f) tailCooldownTimer -= dt;
+            if (hitAnimTimer > 0f) hitAnimTimer -= dt;
+
+            if (bossAnimator != null && M2VisualAssets.Active != null)
+            {
+                bool showHit = (hitAnimTimer > 0f || IsStaggered) && M2VisualAssets.Active.IgnisHitFrames != null && M2VisualAssets.Active.IgnisHitFrames.Length > 0;
+                Sprite[] seq = showHit ? M2VisualAssets.Active.IgnisHitFrames : M2VisualAssets.Active.IgnisIdleFrames;
+                if (seq != null && seq.Length > 0) bossAnimator.PlayLoop(seq, showHit ? 12f : 8f);
+            }
+
+            if (shieldAuraRenderer != null && shieldAuraRenderer.enabled && M2VisualAssets.Active != null && M2VisualAssets.Active.ShieldAuraClip.IsValid)
+            {
+                Sprite[] sFrames = M2VisualAssets.Active.ShieldAuraClip.Frames;
+                shieldAuraRenderer.sprite = sFrames[(int)(Time.time * 10f) % sFrames.Length];
+            }
 
             TickPendingMeteors(dt);
 
@@ -164,6 +190,7 @@ namespace Eldoria.AI
             phase = Mathf.Max(phase + 1, shieldPhasesTriggered + 1);
             IsShieldActive = true;
             SetShieldVisual(true);
+            M2VfxHelper.PlayExplosion(motor != null ? motor.Position : (Vector2)transform.position, 1.8f);
 
             ClearPillars();
             Vector2 origin = motor != null ? motor.Position : (Vector2)transform.position;
@@ -232,6 +259,7 @@ namespace Eldoria.AI
                     isExecutingSkill = false;
                     ActiveWarningText = string.Empty;
                     if (IsDead || IsStaggered) return;
+                    M2VfxHelper.PlayArcBurst(origin, dir, 4.0f, 150f, 7, useFireSlash: true, scaleMult: 1.5f);
                     skillCooldownTimer = 1.6f;
                     EnemyHitQuery2D.Cone(origin, dir, 4.4f, 160f,
                         BuildEnemyPayload(1.35f, DamageType.Physical, 15f),
@@ -281,6 +309,8 @@ namespace Eldoria.AI
             GroundTelegraph2D tele = GroundTelegraph2D.SpawnCircle(pos, 2.1f, 1.05f, GroundTelegraph2D.WarningRed, () =>
             {
                 if (IsDead || IsStaggered) return;
+                M2VfxHelper.PlayExplosion(pos, 1.7f);
+                M2VfxHelper.PlayFlameBurst(pos, 1.6f);
                 EnemyHitQuery2D.Circle(pos, 2.1f,
                     BuildEnemyPayload(1.25f, DamageType.Fire, 10f),
                     6.5f,

@@ -1,0 +1,106 @@
+using System;
+using Eldoria.Combat.Loot;
+using Eldoria.Gameplay;
+using UnityEngine;
+
+namespace Eldoria.AI
+{
+    /// <summary>
+    /// Central ScriptableObject holding all Craftpix dungeon animation frames, Ninja Adventure boss/enemy
+    /// animation flipbooks, skill VFX clips, and item/weapon icons for Member 2's AI &amp; Dungeon systems.
+    /// </summary>
+    [CreateAssetMenu(menuName = "Eldoria/M2/Visual Assets Hub", fileName = "M2VisualAssets")]
+    public class M2VisualAssets : ScriptableObject
+    {
+        [Serializable]
+        public struct NamedSpriteEntry
+        {
+            public string Key;
+            public Sprite Sprite;
+        }
+
+        [Serializable]
+        public struct DirectionalFrames
+        {
+            public Sprite[] Down;
+            public Sprite[] Up;
+            public Sprite[] Left;
+            public Sprite[] Right;
+        }
+
+        [Serializable]
+        public struct ArchetypeAnimSet
+        {
+            public int ArchetypeIndex;
+            public DirectionalFrames Walk;
+        }
+
+        public static M2VisualAssets Active { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetActive()
+        {
+            Active = null;
+        }
+
+        [Header("Craftpix Dungeon Animations")]
+        public Sprite[] SpikeTrapFrames;
+        public Sprite[] ChestOpenFrames;
+        public Sprite[] GateBarFrames;
+        public Sprite[] FireBrazierLargeFrames;
+        public Sprite[] FireBrazierMedFrames;
+
+        [Header("Skill & Impact VFX Clips")]
+        public VfxClip ExplosionClip;
+        public VfxClip FlameBurstClip;
+        public VfxClip AshCloudClip;
+        public VfxClip ShieldAuraClip;
+        public VfxClip PriestAuraClip;
+        public VfxClip FireSlashClip;
+        public VfxClip PurpleSlamClip;
+        public VfxClip GreenHealClip;
+        public Sprite ArrowSprite;
+        public Sprite[] FireballFrames;
+
+        [Header("Boss Animation Sheets")]
+        public Sprite[] MalakorIdleFrames;
+        public Sprite[] MalakorWalkFrames;
+        public Sprite[] MalakorChargeFrames;
+        public Sprite[] MalakorAttackFrames;
+        public Sprite[] MalakorHitFrames;
+        public Sprite[] IgnisIdleFrames;
+        public Sprite[] IgnisHitFrames;
+
+        [Header("Tier 1 & Tier 2 Enemy Directional Walk Sheets")]
+        public ArchetypeAnimSet[] EnemyWalkAnims;
+
+        [Header("Weapon, Armor & Currency Icons")]
+        public NamedSpriteEntry[] ItemIcons;
+
+        public void RegisterItemIcons()
+        {
+            if (ItemIcons == null) return;
+            for (int i = 0; i < ItemIcons.Length; i++)
+            {
+                ItemIconRegistry.RegisterIcon(ItemIcons[i].Key, ItemIcons[i].Sprite);
+            }
+        }
+
+        public bool TryGetWalkFrames(int archetypeIndex, out DirectionalFrames frames)
+        {
+            if (EnemyWalkAnims != null)
+            {
+                for (int i = 0; i < EnemyWalkAnims.Length; i++)
+                {
+                    if (EnemyWalkAnims[i].ArchetypeIndex == archetypeIndex)
+                    {
+                        frames = EnemyWalkAnims[i].Walk;
+                        return true;
+                    }
+                }
+            }
+            frames = default;
+            return false;
+        }
+    }
+}

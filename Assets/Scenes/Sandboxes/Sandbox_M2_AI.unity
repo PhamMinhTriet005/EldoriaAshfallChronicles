@@ -183287,6 +183287,7 @@ MonoBehaviour:
   - {fileID: 21300000, guid: dab6b584934c59b4db126e92fedc40d4, type: 3}
   - {fileID: 21300000, guid: 1e2ef8c55e34f424bb70fe969c19d2f2, type: 3}
   chestSprite: {fileID: -2718868813195652388, guid: 7a664a850f6eb194d9e52ee8c1c60a51, type: 3}
+  visualAssets: {fileID: 11400000, guid: a3ec86f28b5b47845bba086a5c7ef51c, type: 2}
 --- !u!4 &1439994092
 Transform:
   m_ObjectHideFlags: 0

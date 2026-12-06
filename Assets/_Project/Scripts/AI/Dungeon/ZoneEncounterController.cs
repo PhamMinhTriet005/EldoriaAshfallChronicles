@@ -238,6 +238,12 @@ namespace Eldoria.AI.Dungeon
                     ApplyEnemyVisual(sr, archetype, new Color(0.75f, 0.72f, 0.68f));
                     break;
             }
+
+            if (archetype != ZoneEnemyArchetype.WardenMalakor && archetype != ZoneEnemyArchetype.IgnisVahl
+                && M2VisualAssets.Active != null && M2VisualAssets.Active.TryGetWalkFrames((int)archetype, out M2VisualAssets.DirectionalFrames walkAnim))
+            {
+                enemy.SetWalkAnimation(walkAnim);
+            }
             return enemy;
         }
 

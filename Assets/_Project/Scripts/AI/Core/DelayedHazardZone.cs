@@ -23,6 +23,8 @@ namespace Eldoria.AI
         {
             GroundTelegraph2D.SpawnCircle(center, radius, delay, color, () =>
             {
+                if (payload.Type == DamageType.Fire) M2VfxHelper.PlayExplosion(center, Mathf.Max(1f, radius * 0.65f));
+                else M2VfxHelper.PlayAshCloud(center, Mathf.Max(1f, radius * 0.65f));
                 EnemyHitQuery2D.Circle(center, radius, payload, knockback, requireLoS: true);
             });
         }
@@ -63,6 +65,7 @@ namespace Eldoria.AI
             if (tickTimer <= 0f)
             {
                 tickTimer += tickInterval;
+                M2VfxHelper.PlayFlameBurst(transform.position, Mathf.Max(0.9f, radius * 0.5f));
                 EnemyHitQuery2D.Circle(transform.position, radius, payload, knockback, requireLoS: true);
             }
 

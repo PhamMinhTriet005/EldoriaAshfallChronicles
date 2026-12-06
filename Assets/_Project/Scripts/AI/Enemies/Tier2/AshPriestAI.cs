@@ -23,6 +23,7 @@ namespace Eldoria.AI
         private float queryTimer = BlackboardQueryInterval;
         private float channelLockout;
         private float boltCooldown;
+        private float healVfxTimer;
 
         public string CurrentStateName => fsm.CurrentStateName;
         public EnemyBase CurrentHealTarget => healTarget;
@@ -142,16 +143,18 @@ namespace Eldoria.AI
 
             boltCooldown = (Data.AttackCooldown * 1.35f) / AttackRateMultiplier;
             Vector2 dir = (playerPos - pos).normalized;
+            Sprite[] fbFrames = M2VisualAssets.Active != null ? M2VisualAssets.Active.FireballFrames : null;
             EnemyProjectile2D.Spawn(
                 pos + dir * 0.45f,
                 dir,
                 9.5f,
-                0.16f,
+                0.22f,
                 11f,
-                new Color32(0x3A, 0x5F, 0x43, 0xFF),
+                new Color32(0xA6, 0xFF, 0xB8, 0xFF),
                 BuildEnemyPayload(0.8f, DamageType.Arcane, 2f),
                 1f,
-                (dmg, victim) => NotifyDamageDealt(dmg, Target));
+                (dmg, victim) => NotifyDamageDealt(dmg, Target),
+                overrideFrames: fbFrames);
         }
 
         private sealed class SupportPositionState : AIStateBase
@@ -209,6 +212,13 @@ namespace Eldoria.AI
                 owner.UpdateFacing((Vector2)owner.healTarget.transform.position - (Vector2)owner.transform.position);
                 owner.healTarget.HealFromAlly(owner.healTarget.MaxHP * HealPercentPerSecond * dt * owner.AttackRateMultiplier);
                 owner.UpdateTetherVisual();
+                owner.healVfxTimer -= dt;
+                if (owner.healVfxTimer <= 0f)
+                {
+                    owner.healVfxTimer = 0.55f;
+                    M2VfxHelper.PlayPriestAura(owner.transform.position, 0.9f);
+                    M2VfxHelper.PlayGreenHeal(owner.healTarget.transform.position, 1.0f);
+                }
 
                 recheckTimer -= dt;
                 if (recheckTimer <= 0f)

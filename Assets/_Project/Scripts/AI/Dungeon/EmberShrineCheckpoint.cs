@@ -25,9 +25,28 @@ namespace Eldoria.AI.Dungeon
 
             sr = GetComponent<SpriteRenderer>();
             if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
-            if (sr.sprite == null) sr.sprite = CreateShrineSprite();
-            sr.color = new Color32(0xF4, 0xC4, 0x30, 0xFF);
+            Sprite[] frames = M2VisualAssets.Active != null ? M2VisualAssets.Active.FireBrazierLargeFrames : null;
+            if (frames != null && frames.Length > 0 && frames[0] != null)
+            {
+                sr.sprite = frames[0];
+                sr.color = Color.white;
+            }
+            else
+            {
+                if (sr.sprite == null) sr.sprite = CreateShrineSprite();
+                sr.color = new Color32(0xF4, 0xC4, 0x30, 0xFF);
+            }
             M2VisualHelper.ApplySpriteSorting(sr, 6);
+        }
+
+        private void Update()
+        {
+            if (sr == null || M2VisualAssets.Active == null) return;
+            Sprite[] frames = M2VisualAssets.Active.FireBrazierLargeFrames;
+            if (frames == null || frames.Length == 0) return;
+
+            int idx = (int)(Time.time * 8f) % frames.Length;
+            if (frames[idx] != null) sr.sprite = frames[idx];
         }
 
         public bool CanInteract(ulong clientId) => true;
@@ -47,7 +66,9 @@ namespace Eldoria.AI.Dungeon
                 DungeonRunManager.Active.SetCheckpoint(transform.position);
             }
 
-            if (sr != null) sr.color = new Color32(0x00, 0xA8, 0xE8, 0xFF);
+            M2VfxHelper.PlayPriestAura(transform.position, 1.3f);
+            M2VfxHelper.PlayGreenHeal(transform.position, 1.2f);
+            if (sr != null) sr.color = new Color32(0x00, 0xC8, 0xFF, 0xFF);
             CombatEvents.RaiseStatusBanner("Ember Shrine Activated: HP Restored, Potions Refilled, Checkpoint Saved!");
         }
 

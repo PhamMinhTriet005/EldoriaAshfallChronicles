@@ -30,14 +30,29 @@ namespace Eldoria.AI.Dungeon
         [SerializeField] private float phaseOffset;
         [SerializeField] private bool showPadVisual = true;
 
+        private const float ActiveHoldDuration = 0.42f;
+        private const float RetractDuration = 0.28f;
+
         private SpriteRenderer padVisual;
+        private readonly List<SpriteRenderer> spikeCellRenderers = new List<SpriteRenderer>();
+        private readonly List<Vector2Int> paintedCells = new List<Vector2Int>();
+        private SpriteRenderer ventFireRenderer;
         private float cycleTimer;
         private bool telegraphActive;
+        private float telegraphElapsed;
+        private float strikeAnimElapsed = -1f;
 
         public Vector2 AreaSize => areaSize;
         public bool ShowPadVisual => showPadVisual;
 
-        public void Configure(TrapKind trapKind, Vector2 size, int zLevel, float interval = 3.2f, float offset = 0f, bool showPad = true)
+        public void Configure(
+            TrapKind trapKind,
+            Vector2 size,
+            int zLevel,
+            float interval = 3.2f,
+            float offset = 0f,
+            bool showPad = true,
+            IReadOnlyList<Vector2Int> cells = null)
         {
             kind = trapKind;
             areaSize = size;
@@ -46,6 +61,11 @@ namespace Eldoria.AI.Dungeon
             phaseOffset = offset;
             cycleTimer = offset;
             showPadVisual = showPad;
+            paintedCells.Clear();
+            if (cells != null)
+            {
+                for (int i = 0; i < cells.Count; i++) paintedCells.Add(cells[i]);
+            }
             SetupVisual();
         }
 
@@ -62,6 +82,7 @@ namespace Eldoria.AI.Dungeon
             {
                 if (padVisual != null) padVisual.enabled = false;
                 transform.localScale = Vector3.one;
+                SetupSpikeCellSprites();
                 return;
             }
 
@@ -73,26 +94,122 @@ namespace Eldoria.AI.Dungeon
                 : new Color32(0x45, 0x48, 0x56, 0xAA);
             M2VisualHelper.ApplySpriteSorting(padVisual, -6);
             transform.localScale = new Vector3(areaSize.x, areaSize.y, 1f);
+
+            if (kind == TrapKind.LavaVent)
+            {
+                SetupLavaVentBrazier();
+            }
+        }
+
+        private void SetupSpikeCellSprites()
+        {
+            for (int i = 0; i < spikeCellRenderers.Count; i++)
+            {
+                if (spikeCellRenderers[i] != null) Destroy(spikeCellRenderers[i].gameObject);
+            }
+            spikeCellRenderers.Clear();
+
+            if (kind != TrapKind.KnockbackSpikes) return;
+            Sprite[] frames = M2VisualAssets.Active != null ? M2VisualAssets.Active.SpikeTrapFrames : null;
+            if (frames == null || frames.Length == 0 || paintedCells.Count == 0) return;
+
+            for (int i = 0; i < paintedCells.Count; i++)
+            {
+                Vector2Int c = paintedCells[i];
+                var go = new GameObject($"SpikeCell_{c.x}_{c.y}");
+                go.transform.SetParent(transform, false);
+                go.transform.position = new Vector3(c.x + 0.5f, c.y + 0.5f, 0f);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = frames[0];
+                sr.color = Color.white;
+                M2VisualHelper.ApplySpriteSorting(sr, -2);
+                spikeCellRenderers.Add(sr);
+            }
+        }
+
+        private void SetupLavaVentBrazier()
+        {
+            Sprite[] frames = M2VisualAssets.Active != null ? M2VisualAssets.Active.FireBrazierLargeFrames : null;
+            if (frames == null || frames.Length == 0) return;
+
+            if (ventFireRenderer == null)
+            {
+                var go = new GameObject("LavaVentBrazier");
+                go.transform.SetParent(transform, false);
+                // Counter parent scale so the 48x48 brazier draws cleanly in world units
+                float invX = Mathf.Abs(transform.localScale.x) > 0.01f ? 1f / transform.localScale.x : 1f;
+                float invY = Mathf.Abs(transform.localScale.y) > 0.01f ? 1f / transform.localScale.y : 1f;
+                go.transform.localScale = new Vector3(invX * 0.9f, invY * 0.9f, 1f);
+                ventFireRenderer = go.AddComponent<SpriteRenderer>();
+                M2VisualHelper.ApplySpriteSorting(ventFireRenderer, -2);
+            }
+            ventFireRenderer.sprite = frames[0];
         }
 
         private void Update()
         {
-            if (telegraphActive) return;
-
-            cycleTimer += Time.deltaTime;
-            if (cycleTimer >= cycleInterval)
+            float dt = Time.deltaTime;
+            if (telegraphActive)
             {
-                cycleTimer = 0f;
-                TriggerTrapCycle();
+                telegraphElapsed += dt;
             }
+            else
+            {
+                if (strikeAnimElapsed >= 0f)
+                {
+                    strikeAnimElapsed += dt;
+                    if (strikeAnimElapsed >= ActiveHoldDuration + RetractDuration)
+                    {
+                        strikeAnimElapsed = -1f;
+                    }
+                }
+
+                cycleTimer += dt;
+                if (cycleTimer >= cycleInterval)
+                {
+                    cycleTimer = 0f;
+                    TriggerTrapCycle();
+                }
+            }
+
+            UpdateSpikeVisualFrame();
+            UpdateLavaVentBrazier();
+        }
+
+        private void UpdateSpikeVisualFrame()
+        {
+            if (spikeCellRenderers.Count == 0 || M2VisualAssets.Active == null) return;
+            Sprite[] frames = M2VisualAssets.Active.SpikeTrapFrames;
+            if (frames == null || frames.Length == 0) return;
+
+            float teleProg = telegraphDuration > 0.01f ? telegraphElapsed / telegraphDuration : 1f;
+            int idx = M2SpriteAnimator2D.ComputeSpikeFrameIndex(telegraphActive, teleProg, strikeAnimElapsed, ActiveHoldDuration, RetractDuration);
+            Sprite sp = frames[Mathf.Clamp(idx, 0, frames.Length - 1)];
+            if (sp == null) return;
+
+            for (int i = 0; i < spikeCellRenderers.Count; i++)
+            {
+                if (spikeCellRenderers[i] != null) spikeCellRenderers[i].sprite = sp;
+            }
+        }
+
+        private void UpdateLavaVentBrazier()
+        {
+            if (ventFireRenderer == null || M2VisualAssets.Active == null) return;
+            Sprite[] frames = M2VisualAssets.Active.FireBrazierLargeFrames;
+            if (frames == null || frames.Length == 0) return;
+            int idx = (int)(Time.time * 8f) % frames.Length;
+            if (frames[idx] != null) ventFireRenderer.sprite = frames[idx];
         }
 
         private void TriggerTrapCycle()
         {
             telegraphActive = true;
+            telegraphElapsed = 0f;
             GroundTelegraph2D.SpawnBox(transform.position, areaSize, telegraphDuration, GroundTelegraph2D.WarningRed, () =>
             {
                 telegraphActive = false;
+                strikeAnimElapsed = 0f;
                 DeliverTrapHit();
             });
         }
@@ -101,6 +218,11 @@ namespace Eldoria.AI.Dungeon
         {
             // Brief active strike flash right on top of the painted spike/vent area
             GroundTelegraph2D.SpawnBox(transform.position, areaSize, 0.18f, new Color32(0xFF, 0x35, 0x35, 0xDD), null);
+            if (kind == TrapKind.LavaVent)
+            {
+                M2VfxHelper.PlayExplosion(transform.position, 1.3f);
+                M2VfxHelper.PlayFlameBurst(transform.position, 1.4f);
+            }
 
             var payload = new DamagePayload
             {

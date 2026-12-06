@@ -18,6 +18,7 @@ namespace Eldoria.AI
         private int currentHp;
         private int maxHp;
         private SpriteRenderer bodyRenderer;
+        private SpriteRenderer fireCrownRenderer;
         private SpriteRenderer hpFillRenderer;
         private CircleCollider2D bodyCollider;
         private float flashTimer;
@@ -70,6 +71,16 @@ namespace Eldoria.AI
                 M2VisualHelper.ApplySpriteSorting(bodyRenderer, 7);
             }
 
+            if (fireCrownRenderer == null && M2VisualAssets.Active != null && M2VisualAssets.Active.FireBrazierMedFrames != null && M2VisualAssets.Active.FireBrazierMedFrames.Length > 0)
+            {
+                var fireGo = new GameObject("EmberCrownFire");
+                fireGo.transform.SetParent(transform, false);
+                fireGo.transform.localPosition = new Vector3(0f, 0.35f, 0f);
+                fireCrownRenderer = fireGo.AddComponent<SpriteRenderer>();
+                fireCrownRenderer.sprite = M2VisualAssets.Active.FireBrazierMedFrames[0];
+                M2VisualHelper.ApplySpriteSorting(fireCrownRenderer, 8);
+            }
+
             if (hpFillRenderer == null)
             {
                 Transform existing = transform.Find("PillarHpFill");
@@ -107,6 +118,16 @@ namespace Eldoria.AI
                     bodyRenderer.color = new Color32(0xFF, 0x6B, 0x1A, 0xFF);
                 }
             }
+
+            if (fireCrownRenderer != null && M2VisualAssets.Active != null)
+            {
+                Sprite[] fFrames = M2VisualAssets.Active.FireBrazierMedFrames;
+                if (fFrames != null && fFrames.Length > 0)
+                {
+                    int idx = (int)(Time.time * 9f) % fFrames.Length;
+                    if (fFrames[idx] != null) fireCrownRenderer.sprite = fFrames[idx];
+                }
+            }
         }
 
         public void ReceiveDamageServer(DamagePayload payload, out int finalDamage, out bool isCrit)
@@ -127,6 +148,7 @@ namespace Eldoria.AI
             {
                 IsDead = true;
                 if (bodyCollider != null) bodyCollider.enabled = false;
+                M2VfxHelper.PlayExplosion(transform.position, 1.5f);
                 Destroyed?.Invoke(this);
                 Destroy(gameObject, 0.08f);
             }
