@@ -51,6 +51,8 @@ namespace Eldoria.AI
         private int phase = 1;
         private int shieldPhasesTriggered;
 
+        protected override float FacingFlipThreshold => 0.25f;
+
         public Func<Vector2, Vector2> PillarPositionValidator { get; set; }
 
         public int Phase => phase;
@@ -444,7 +446,15 @@ namespace Eldoria.AI
                     return;
                 }
 
-                owner.MoveTowardWithAStar(targetPos);
+                if (dist > 2.8f)
+                {
+                    owner.MoveTowardWithAStar(targetPos);
+                }
+                else
+                {
+                    owner.motor?.SetMoveInput(Vector2.zero);
+                    owner.UpdateFacing(targetPos - pos);
+                }
             }
         }
     }

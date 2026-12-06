@@ -37,7 +37,7 @@ namespace Eldoria.AI.Editor
             (ZoneEnemyArchetype.IronBoundSentinel, "iron_bound_sentinel", @"Actor\Character\Knight\SpriteSheet.png", "IronBoundSentinel", 16, 16, 16f),
             (ZoneEnemyArchetype.CinderArcher, "cinder_archer", @"Actor\Character\Hunter\SpriteSheet.png", "CinderArcher", 16, 16, 16f),
             (ZoneEnemyArchetype.AshPriest, "ash_priest", @"Actor\Character\SorcererBlack\SpriteSheet.png", "AshPriest", 16, 16, 16f),
-            (ZoneEnemyArchetype.WardenMalakor, "warden_malakor", @"Actor\Boss\GiantRedSamurai\Idle.png", "WardenMalakor", 48, 48, 28f),
+            (ZoneEnemyArchetype.WardenMalakor, "warden_malakor", @"Actor\Boss\GiantRedSamurai\Idle.png", "WardenMalakor", 96, 48, 28f),
             (ZoneEnemyArchetype.IgnisVahl, "ignis_vahl", @"Actor\Boss\GiantFlam\Idle.png", "IgnisVahl", 50, 50, 24f)
         };
 
@@ -150,7 +150,13 @@ namespace Eldoria.AI.Editor
         {
             string projectRoot = IoPath.GetFullPath(IoPath.Combine(Application.dataPath, ".."));
             string dstFull = IoPath.Combine(projectRoot, dstIdleAsset);
-            if (File.Exists(dstFull)) return;
+            if (File.Exists(dstFull))
+            {
+                Texture2D existing = LoadDiskTexture(dstFull);
+                bool matches = existing != null && existing.width == cellW && existing.height == cellH;
+                if (existing != null) Object.DestroyImmediate(existing);
+                if (matches) return;
+            }
 
             var imp = AssetImporter.GetAtPath(srcSheetAsset) as TextureImporter;
             if (imp != null && !imp.isReadable)
@@ -321,9 +327,15 @@ namespace Eldoria.AI.Editor
             EnsureFolder(DungeonArtRoot + "/ChestOpen");
             EnsureFolder(DungeonArtRoot + "/GateBars");
             EnsureFolder(DungeonArtRoot + "/FireBrazier");
+            EnsureFolder(DungeonArtRoot + "/Hub");
             EnsureFolder(VfxArtRoot + "/Clips");
             EnsureFolder(EnemyArtRoot + "/WardenMalakor/Frames");
             EnsureFolder(EnemyArtRoot + "/IgnisVahl/Frames");
+
+            // Remove stale half-sliced Malakor files (legacy 12/8 frame splits)
+            DeleteExtraIndexedSprites($"{EnemyArtRoot}/WardenMalakor/Frames/Idle", 6, 12);
+            DeleteExtraIndexedSprites($"{EnemyArtRoot}/WardenMalakor/Frames/Walk", 6, 12);
+            DeleteExtraIndexedSprites($"{EnemyArtRoot}/WardenMalakor/Frames/Hit", 4, 8);
 
             // 1. Copy Craftpix fire_animation.png (trap_animation & doors_lever_chest already in Assets/_Project/Art/Tileset/)
             string firePngAsset = $"{DungeonArtRoot}/fire_animation.png";
@@ -337,27 +349,51 @@ namespace Eldoria.AI.Editor
             var pendingImports = new List<(string assetPath, float ppu, Vector2 pivot)>();
 
             var spikePaths = SliceTopDownSequence(trapTex, 5, f => (128, 64 + f * 96, 16, 32), $"{DungeonArtRoot}/SpikeTrap/Spike", 16f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports);
-            var chestPaths = SliceTopDownSequence(doorChestTex, 5, f => (128, f * 48 + 4, 32, 36), $"{DungeonArtRoot}/ChestOpen/Chest", 16f, new Vector2(0.5f, 0.35f), projectRoot, pendingImports);
+            var chestPaths = SliceTopDownSequence(doorChestTex, 5, f => (128, f * 48, 32, 48), $"{DungeonArtRoot}/ChestOpen/Chest", 16f, new Vector2(0.5f, 0.0f), projectRoot, pendingImports, overwrite: true);
             var gatePaths = SliceTopDownSequence(doorChestTex, 5, f => (64, f * 48, 32, 48), $"{DungeonArtRoot}/GateBars/Gate", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
             var brazierLargePaths = SliceTopDownSequence(fireTex, 6, f => (80, f * 48, 48, 48), $"{DungeonArtRoot}/FireBrazier/Large", 16f, new Vector2(0.5f, 0.42f), projectRoot, pendingImports);
             var brazierMedPaths = SliceTopDownSequence(fireTex, 6, f => (128, f * 48, 48, 48), $"{DungeonArtRoot}/FireBrazier/Med", 16f, new Vector2(0.5f, 0.42f), projectRoot, pendingImports);
+            var torchPaths = SliceTopDownSequence(fireTex, 6, f => (32, f * 48, 32, 48), $"{DungeonArtRoot}/FireBrazier/Torch", 16f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+
+            // Entrance Hub sprites from Ninja Adventure Backgrounds
+            var hubFloorTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetFloor.png"));
+            var hubDungeonTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetDungeon.png"));
+            var hubRedFlagTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Animated\Flag\FlagRed16x16.png"));
+            var hubBlueFlagTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Animated\Flag\FlagBlue16x16.png"));
+
+            string hubFloorPath = $"{DungeonArtRoot}/Hub/HubFloor.png";
+            SaveSubTextureTopDown(hubFloorTex, 192, 240, 16, 16, IoPath.Combine(projectRoot, hubFloorPath), overwrite: true);
+            pendingImports.Add((hubFloorPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            string hubRedPedestalPath = $"{DungeonArtRoot}/Hub/RedPedestal.png";
+            SaveSubTextureTopDown(hubDungeonTex, 96, 32, 16, 16, IoPath.Combine(projectRoot, hubRedPedestalPath), overwrite: true);
+            pendingImports.Add((hubRedPedestalPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            string hubBluePedestalPath = $"{DungeonArtRoot}/Hub/BluePedestal.png";
+            SaveSubTextureTopDown(hubDungeonTex, 64, 32, 16, 16, IoPath.Combine(projectRoot, hubBluePedestalPath), overwrite: true);
+            pendingImports.Add((hubBluePedestalPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            var hubRedFlagPaths = SliceHorizontalStrip(hubRedFlagTex, 4, 16, 16, $"{DungeonArtRoot}/Hub/RedFlag", 16f, new Vector2(0.5f, 0.15f), projectRoot, pendingImports);
+            var hubBlueFlagPaths = SliceHorizontalStrip(hubBlueFlagTex, 4, 16, 16, $"{DungeonArtRoot}/Hub/BlueFlag", 16f, new Vector2(0.5f, 0.15f), projectRoot, pendingImports);
 
             Object.DestroyImmediate(trapTex);
             Object.DestroyImmediate(doorChestTex);
             Object.DestroyImmediate(fireTex);
+            if (hubFloorTex != null) Object.DestroyImmediate(hubFloorTex);
+            if (hubDungeonTex != null) Object.DestroyImmediate(hubDungeonTex);
 
-            // 2. Boss action sheets from Ninja Adventure
+            // 2. Boss action sheets from Ninja Adventure (GiantRedSamurai Idle/Walk/Hit are 96x48 per frame!)
             string malWalkSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantRedSamurai\Walk.png");
             string malChargeSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantRedSamurai\ChargeRight.png");
             string malAtkSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantRedSamurai\AttackRight.png");
             string malHitSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantRedSamurai\Hit.png");
             string ignHitSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantFlam\Hit.png");
 
-            var malIdlePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{EnemyArtRoot}/WardenMalakor/SpriteSheet.png")), 12, 48, 48, $"{EnemyArtRoot}/WardenMalakor/Frames/Idle", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
-            var malWalkPaths = SliceHorizontalStrip(LoadDiskTexture(malWalkSrc), 12, 48, 48, $"{EnemyArtRoot}/WardenMalakor/Frames/Walk", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
-            var malChargePaths = SliceHorizontalStrip(LoadDiskTexture(malChargeSrc), 3, 96, 96, $"{EnemyArtRoot}/WardenMalakor/Frames/Charge", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
-            var malAtkPaths = SliceHorizontalStrip(LoadDiskTexture(malAtkSrc), 4, 96, 96, $"{EnemyArtRoot}/WardenMalakor/Frames/Attack", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
-            var malHitPaths = SliceHorizontalStrip(LoadDiskTexture(malHitSrc), 8, 48, 48, $"{EnemyArtRoot}/WardenMalakor/Frames/Hit", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var malIdlePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{EnemyArtRoot}/WardenMalakor/SpriteSheet.png")), 6, 96, 48, $"{EnemyArtRoot}/WardenMalakor/Frames/Idle", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+            var malWalkPaths = SliceHorizontalStrip(LoadDiskTexture(malWalkSrc), 6, 96, 48, $"{EnemyArtRoot}/WardenMalakor/Frames/Walk", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+            var malChargePaths = SliceHorizontalStrip(LoadDiskTexture(malChargeSrc), 3, 96, 96, $"{EnemyArtRoot}/WardenMalakor/Frames/Charge", 28f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+            var malAtkPaths = SliceHorizontalStrip(LoadDiskTexture(malAtkSrc), 4, 96, 96, $"{EnemyArtRoot}/WardenMalakor/Frames/Attack", 28f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+            var malHitPaths = SliceHorizontalStrip(LoadDiskTexture(malHitSrc), 4, 96, 48, $"{EnemyArtRoot}/WardenMalakor/Frames/Hit", 28f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
 
             var ignIdlePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{EnemyArtRoot}/IgnisVahl/SpriteSheet.png")), 5, 50, 50, $"{EnemyArtRoot}/IgnisVahl/Frames/Idle", 24f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
             var ignHitPaths = SliceHorizontalStrip(LoadDiskTexture(ignHitSrc), 3, 50, 50, $"{EnemyArtRoot}/IgnisVahl/Frames/Hit", 24f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
@@ -420,6 +456,13 @@ namespace Eldoria.AI.Editor
             hub.GateBarFrames = LoadSprites(gatePaths);
             hub.FireBrazierLargeFrames = LoadSprites(brazierLargePaths);
             hub.FireBrazierMedFrames = LoadSprites(brazierMedPaths);
+            hub.FireTorchFrames = LoadSprites(torchPaths);
+
+            hub.HubFloorSprite = AssetDatabase.LoadAssetAtPath<Sprite>(hubFloorPath);
+            hub.HubRedPedestalSprite = AssetDatabase.LoadAssetAtPath<Sprite>(hubRedPedestalPath);
+            hub.HubBluePedestalSprite = AssetDatabase.LoadAssetAtPath<Sprite>(hubBluePedestalPath);
+            hub.HubRedFlagFrames = LoadSprites(hubRedFlagPaths);
+            hub.HubBlueFlagFrames = LoadSprites(hubBlueFlagPaths);
 
             hub.ExplosionClip = new VfxClip { Frames = LoadSprites(expPaths), FrameRate = 16f, Scale = 1.4f };
             hub.FlameBurstClip = new VfxClip { Frames = LoadSprites(flamePaths), FrameRate = 14f, Scale = 1.3f };
@@ -483,6 +526,18 @@ namespace Eldoria.AI.Editor
             return tex.LoadImage(bytes) ? tex : null;
         }
 
+        private static void DeleteExtraIndexedSprites(string dstPrefix, int fromIdx, int toExclusive)
+        {
+            for (int i = fromIdx; i < toExclusive; i++)
+            {
+                string p = $"{dstPrefix}_{i}.png";
+                if (AssetDatabase.LoadAssetAtPath<Object>(p) != null)
+                {
+                    AssetDatabase.DeleteAsset(p);
+                }
+            }
+        }
+
         private static List<string> SliceTopDownSequence(
             Texture2D src,
             int count,
@@ -491,7 +546,8 @@ namespace Eldoria.AI.Editor
             float ppu,
             Vector2 pivot,
             string projectRoot,
-            List<(string assetPath, float ppu, Vector2 pivot)> pendingImports)
+            List<(string assetPath, float ppu, Vector2 pivot)> pendingImports,
+            bool overwrite = false)
         {
             var paths = new List<string>(count);
             if (src == null) return paths;
@@ -501,7 +557,7 @@ namespace Eldoria.AI.Editor
                 var r = rectSelector(i);
                 string assetPath = $"{dstPrefix}_{i}.png";
                 string fullOut = IoPath.Combine(projectRoot, assetPath);
-                SaveSubTextureTopDown(src, r.x, r.yTop, r.w, r.h, fullOut);
+                SaveSubTextureTopDown(src, r.x, r.yTop, r.w, r.h, fullOut, overwrite);
                 pendingImports.Add((assetPath, ppu, pivot));
                 paths.Add(assetPath);
             }
@@ -517,16 +573,17 @@ namespace Eldoria.AI.Editor
             float ppu,
             Vector2 pivot,
             string projectRoot,
-            List<(string assetPath, float ppu, Vector2 pivot)> pendingImports)
+            List<(string assetPath, float ppu, Vector2 pivot)> pendingImports,
+            bool overwrite = false)
         {
-            var list = SliceTopDownSequence(src, count, f => (f * frameW, 0, frameW, frameH), dstPrefix, ppu, pivot, projectRoot, pendingImports);
+            var list = SliceTopDownSequence(src, count, f => (f * frameW, 0, frameW, frameH), dstPrefix, ppu, pivot, projectRoot, pendingImports, overwrite);
             if (src != null) Object.DestroyImmediate(src);
             return list;
         }
 
-        private static void SaveSubTextureTopDown(Texture2D src, int x, int yTop, int w, int h, string fullOutPath)
+        private static void SaveSubTextureTopDown(Texture2D src, int x, int yTop, int w, int h, string fullOutPath, bool overwrite = false)
         {
-            if (src == null || File.Exists(fullOutPath)) return;
+            if (src == null || (!overwrite && File.Exists(fullOutPath))) return;
             int unityY = src.height - yTop - h;
             if (x < 0 || unityY < 0 || x + w > src.width || unityY + h > src.height) return;
 
@@ -548,6 +605,7 @@ namespace Eldoria.AI.Editor
             bool changed = importer.textureType != TextureImporterType.Sprite
                 || importer.spriteImportMode != SpriteImportMode.Single
                 || Mathf.Abs(importer.spritePixelsPerUnit - ppu) > 0.01f
+                || (importer.spritePivot - pivot).sqrMagnitude > 0.001f
                 || importer.filterMode != FilterMode.Point
                 || importer.textureCompression != TextureImporterCompression.Uncompressed;
 

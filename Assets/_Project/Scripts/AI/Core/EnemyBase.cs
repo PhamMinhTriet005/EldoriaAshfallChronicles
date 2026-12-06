@@ -381,11 +381,13 @@ namespace Eldoria.AI
             if (dir.sqrMagnitude > 0.01f) UpdateFacing(dir);
         }
 
+        protected virtual float FacingFlipThreshold => 0.05f;
+
         protected void UpdateFacing(Vector2 dir)
         {
             if (dir.sqrMagnitude < 1e-4f) return;
             Facing = dir.normalized;
-            if (spriteRenderer != null && Mathf.Abs(dir.x) > 0.05f)
+            if (spriteRenderer != null && Mathf.Abs(dir.x) > FacingFlipThreshold)
             {
                 spriteRenderer.flipX = dir.x < 0f;
             }

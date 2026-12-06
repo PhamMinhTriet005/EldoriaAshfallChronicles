@@ -1,15 +1,18 @@
+using System.Collections.Generic;
 using Eldoria.Combat;
 using Eldoria.Combat.Inventory;
 using Eldoria.Combat.Loot;
 using Eldoria.Core;
 using UnityEngine;
+using UnityEngine.Tilemaps;
 
 namespace Eldoria.AI.Dungeon
 {
     /// <summary>
     /// Zone 5 Boss Ember Chest (GDD §4.2 &amp; Table 6.1 Radiant Gold #F4C430):
-    /// binds directly onto Triet's painted Zone 5 chests (useExistingMapVisual = true)
-    /// and drops guaranteed Rare + Ember-Forged gear, Ash Shards, and Unstable Ember onto the walkable floor.
+    /// binds directly onto Triet's painted Zone 5 chests (useExistingMapVisual = true),
+    /// renders the 5-frame Craftpix chest-open lid animation cleanly on the "Decor" layer above WalkBehind,
+    /// and hides the closed tilemap chest cells at runtime while open.
     /// </summary>
     public class BossEmberChest : MonoBehaviour, IInteractable
     {
@@ -26,16 +29,34 @@ namespace Eldoria.AI.Dungeon
         public string InteractPrompt => IsOpened ? $"{chestLabel} (Opened)" : $"[G] Open {chestLabel}";
 
         private SpriteRenderer sr;
+        private SpriteRenderer glowRenderer;
         private SpriteRenderer chestAnimRenderer;
         private M2SpriteAnimator2D chestAnimator;
         private CircleCollider2D triggerCol;
+        private readonly List<Tilemap> targetTilemaps = new List<Tilemap>();
+        private Vector3Int[] paintedChestCells;
 
-        public void Configure(string label, bool useMapVisual, int variant = 0)
+        public void Configure(string label, bool useMapVisual, int variant = 0, Grid dungeonGrid = null, Vector3Int[] mapCells = null)
         {
             chestLabel = string.IsNullOrEmpty(label) ? "Boss Ember Chest" : label;
             useExistingMapVisual = useMapVisual;
             rewardVariant = variant;
+            paintedChestCells = mapCells;
+            CacheTilemaps(dungeonGrid);
             ApplySetup();
+        }
+
+        private void CacheTilemaps(Grid dungeonGrid)
+        {
+            targetTilemaps.Clear();
+            if (dungeonGrid == null) return;
+            string[] layerNames = { "Collision", "WalkBehind" };
+            for (int i = 0; i < layerNames.Length; i++)
+            {
+                Transform t = dungeonGrid.transform.Find(layerNames[i]);
+                Tilemap tm = t != null ? t.GetComponent<Tilemap>() : null;
+                if (tm != null) targetTilemaps.Add(tm);
+            }
         }
 
         private void Awake()
@@ -45,6 +66,8 @@ namespace Eldoria.AI.Dungeon
 
         private void ApplySetup()
         {
+            transform.localScale = Vector3.one;
+
             triggerCol = GetComponent<CircleCollider2D>();
             if (triggerCol == null) triggerCol = gameObject.AddComponent<CircleCollider2D>();
             triggerCol.isTrigger = true;
@@ -52,23 +75,34 @@ namespace Eldoria.AI.Dungeon
             triggerCol.offset = useExistingMapVisual ? new Vector2(0f, -0.75f) : Vector2.zero;
 
             sr = GetComponent<SpriteRenderer>();
-            if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
-
             if (useExistingMapVisual)
             {
-                sr.sprite = CreateGlowRingSprite();
-                sr.color = IsOpened ? (Color)DimGlowColor : (Color)GlowColor;
-                transform.localScale = new Vector3(2.2f, 2.2f, 1f);
-                M2VisualHelper.ApplySpriteSorting(sr, 5);
+                if (sr != null) sr.enabled = false;
+                SetupGlowRing();
                 SetupAnimatedLidOverlay();
             }
             else
             {
+                if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
+                sr.enabled = true;
                 if (sr.sprite == null) sr.sprite = CreateChestSprite();
                 sr.color = IsOpened ? new Color(0.55f, 0.45f, 0.25f, 1f) : (Color)GoldColor;
-                transform.localScale = Vector3.one;
                 M2VisualHelper.ApplySpriteSorting(sr, 6);
             }
+        }
+
+        private void SetupGlowRing()
+        {
+            if (glowRenderer == null)
+            {
+                var ringGo = new GameObject("GlowRing");
+                ringGo.transform.SetParent(transform, false);
+                ringGo.transform.localScale = new Vector3(2.2f, 2.2f, 1f);
+                glowRenderer = ringGo.AddComponent<SpriteRenderer>();
+                glowRenderer.sprite = CreateGlowRingSprite();
+                M2VisualHelper.ApplySpriteSorting(glowRenderer, 5);
+            }
+            glowRenderer.color = IsOpened ? (Color)DimGlowColor : (Color)GlowColor;
         }
 
         private void SetupAnimatedLidOverlay()
@@ -80,11 +114,13 @@ namespace Eldoria.AI.Dungeon
             {
                 var go = new GameObject("ChestOpenAnim");
                 go.transform.SetParent(transform, false);
-                // Compensate parent 2.2 scale so 32px chest matches Triet's 2x2 tile footprint cleanly
-                go.transform.localScale = Vector3.one / 2.2f;
-                go.transform.localPosition = new Vector3(0f, 0.14f, 0f);
+                go.transform.localScale = Vector3.one;
+                go.transform.localPosition = new Vector3(0f, -1.05f, 0f);
                 chestAnimRenderer = go.AddComponent<SpriteRenderer>();
-                M2VisualHelper.ApplySpriteSorting(chestAnimRenderer, 6);
+                int decorId = SortingLayer.NameToID("Decor");
+                if (decorId != 0) chestAnimRenderer.sortingLayerID = decorId;
+                else M2VisualHelper.ApplySpriteSorting(chestAnimRenderer, 20);
+                chestAnimRenderer.sortingOrder = 10;
                 chestAnimator = go.AddComponent<M2SpriteAnimator2D>();
                 chestAnimator.Bind(chestAnimRenderer);
             }
@@ -92,11 +128,29 @@ namespace Eldoria.AI.Dungeon
             chestAnimRenderer.enabled = IsOpened;
         }
 
+        private void SetPaintedCellsVisible(bool visible)
+        {
+            if (paintedChestCells == null || targetTilemaps.Count == 0) return;
+            Color tint = visible ? Color.white : Color.clear;
+            for (int t = 0; t < targetTilemaps.Count; t++)
+            {
+                Tilemap tm = targetTilemaps[t];
+                if (tm == null) continue;
+                for (int i = 0; i < paintedChestCells.Length; i++)
+                {
+                    Vector3Int c = paintedChestCells[i];
+                    if (!tm.HasTile(c)) continue;
+                    tm.SetTileFlags(c, TileFlags.None);
+                    tm.SetColor(c, tint);
+                }
+            }
+        }
+
         private void Update()
         {
-            if (sr == null || !useExistingMapVisual || IsOpened) return;
+            if (glowRenderer == null || !useExistingMapVisual || IsOpened) return;
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 4f + rewardVariant * 1.5f);
-            sr.color = new Color(1f, 0.80f, 0.22f, Mathf.Lerp(0.32f, 0.65f, pulse));
+            glowRenderer.color = new Color(1f, 0.80f, 0.22f, Mathf.Lerp(0.32f, 0.65f, pulse));
         }
 
         public bool CanInteract(ulong clientId) => !IsOpened;
@@ -106,6 +160,7 @@ namespace Eldoria.AI.Dungeon
             if (IsOpened) return;
             IsOpened = true;
 
+            SetPaintedCellsVisible(false);
             if (chestAnimRenderer != null && chestAnimator != null && M2VisualAssets.Active != null && M2VisualAssets.Active.ChestOpenFrames != null)
             {
                 chestAnimRenderer.enabled = true;
@@ -133,21 +188,18 @@ namespace Eldoria.AI.Dungeon
                 WorldLootDrop.SpawnCurrency(CurrencyType.UnstableEmber, 35, baseDrop + new Vector2(0.45f, -0.85f));
             }
 
-            if (sr != null)
-            {
-                sr.color = useExistingMapVisual ? (Color)DimGlowColor : new Color(0.55f, 0.45f, 0.25f, 1f);
-            }
+            if (glowRenderer != null) glowRenderer.color = DimGlowColor;
+            if (sr != null && sr.enabled) sr.color = new Color(0.55f, 0.45f, 0.25f, 1f);
             CombatEvents.RaiseStatusBanner($"{chestLabel} Opened! Collect your Rare & Ember-Forged rewards [G]!");
         }
 
         public void ResetChest()
         {
             IsOpened = false;
+            SetPaintedCellsVisible(true);
             if (chestAnimRenderer != null) chestAnimRenderer.enabled = false;
-            if (sr != null)
-            {
-                sr.color = useExistingMapVisual ? (Color)GlowColor : (Color)GoldColor;
-            }
+            if (glowRenderer != null) glowRenderer.color = GlowColor;
+            if (sr != null && sr.enabled) sr.color = GoldColor;
         }
 
         private static Sprite glowRingSprite;

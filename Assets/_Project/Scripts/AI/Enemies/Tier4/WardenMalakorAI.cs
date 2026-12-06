@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Eldoria.AI.Dungeon;
 using Eldoria.Combat;
 using Eldoria.Core;
 using Eldoria.PhysicsSystems;
@@ -133,11 +134,15 @@ namespace Eldoria.AI
         private float skillCooldownTimer;
         private float summonCooldownTimer;
         private float fireRingCooldownTimer;
+        private float pendingSecondFireRingTimer = -1f;
+        private Vector2 pendingSecondFireRingOrigin;
         private bool isExecutingSkill;
         private int phase = 1;
         private M2SpriteAnimator2D bossAnimator;
         private float hitAnimTimer;
         private float actionAnimTimer;
+
+        protected override float FacingFlipThreshold => 0.25f;
 
         public int Phase => phase;
         public string ActiveWarningText { get; private set; }
@@ -203,6 +208,16 @@ namespace Eldoria.AI
             if (fireRingCooldownTimer > 0f) fireRingCooldownTimer -= dt;
             if (hitAnimTimer > 0f) hitAnimTimer -= dt;
             if (actionAnimTimer > 0f) actionAnimTimer -= dt;
+            if (pendingSecondFireRingTimer > 0f)
+            {
+                pendingSecondFireRingTimer -= dt;
+                if (pendingSecondFireRingTimer <= 0f)
+                {
+                    pendingSecondFireRingTimer = -1f;
+                    M2VfxHelper.PlayFlameBurst(pendingSecondFireRingOrigin, 1.8f);
+                    ExpandingFireRing2D.Spawn(pendingSecondFireRingOrigin, 1.4f, 11.5f, 5.5f, 0.95f, BuildEnemyPayload(1.1f, DamageType.Fire, 0f), transform);
+                }
+            }
 
             UpdateBossAnimation();
 
@@ -343,7 +358,9 @@ namespace Eldoria.AI
                         M2VfxHelper.PlayFlameBurst(origin, 2.0f);
                         skillCooldownTimer = 2.0f;
                         DamagePayload ringPayload = BuildEnemyPayload(1.1f, DamageType.Fire, 0f);
-                        ExpandingFireRing2D.Spawn(origin, 1.4f, 11.0f, 5.5f, 0.95f, ringPayload, transform);
+                        ExpandingFireRing2D.Spawn(origin, 1.4f, 11.5f, 5.5f, 0.95f, ringPayload, transform);
+                        pendingSecondFireRingOrigin = origin;
+                        pendingSecondFireRingTimer = 0.75f;
                     });
                     break;
             }
@@ -418,14 +435,10 @@ namespace Eldoria.AI
                 }
                 else
                 {
-                    go = new GameObject($"Summoned_AshPriest_{i + 1}");
-                    go.transform.position = spawnPos;
-                    go.AddComponent<CircleCollider2D>().radius = 0.4f;
-                    var sr = go.AddComponent<SpriteRenderer>();
-                    sr.color = new Color(0.55f, 0.25f, 0.85f, 1f);
-                    sr.sortingOrder = 5;
-                    go.AddComponent<KinematicMotor2D>();
-                    go.AddComponent<AshPriestAI>();
+                    int lvl = Data != null ? Data.ZoneLevel : 4;
+                    EnemyBase spawned = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.AshPriest, spawnPos, lvl);
+                    go = spawned.gameObject;
+                    go.name = $"Summoned_AshPriest_{i + 1}";
                 }
 
                 AshPriestAI priest = go.GetComponent<AshPriestAI>();
@@ -503,7 +516,15 @@ namespace Eldoria.AI
                     return;
                 }
 
-                owner.MoveTowardWithAStar(targetPos);
+                if (dist > 2.2f)
+                {
+                    owner.MoveTowardWithAStar(targetPos);
+                }
+                else
+                {
+                    owner.motor?.SetMoveInput(Vector2.zero);
+                    owner.UpdateFacing(targetPos - pos);
+                }
             }
         }
     }

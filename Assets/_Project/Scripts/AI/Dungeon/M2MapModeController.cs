@@ -51,6 +51,7 @@ namespace Eldoria.AI.Dungeon
             if (bootstrap == null || bootstrap.OpenMapGrid == null) return;
 
             CurrentMode = SandboxMapMode.ForgottenCryptOpenMap;
+            M2DungeonBootstrap.ClearTransientWorldObjects();
             bootstrap.SetDungeonContentActive(false);
 
             bootstrap.OpenMapGrid.gameObject.SetActive(true);
@@ -77,6 +78,7 @@ namespace Eldoria.AI.Dungeon
             if (bootstrap == null) return;
 
             CurrentMode = SandboxMapMode.Dungeon5Zone;
+            M2DungeonBootstrap.ClearTransientWorldObjects();
             openWorldPopulator?.SetOpenWorldActive(false);
 
             if (bootstrap.OpenMapGrid != null) bootstrap.OpenMapGrid.gameObject.SetActive(false);

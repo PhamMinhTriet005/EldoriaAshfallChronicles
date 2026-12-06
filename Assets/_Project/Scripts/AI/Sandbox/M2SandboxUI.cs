@@ -195,11 +195,12 @@ namespace Eldoria.AI.Sandbox
         private void DrawBossBar()
         {
             if (activeBoss == null || activeBoss.IsDead) return;
-            float w = 540f;
-            float x = (Screen.width - w) * 0.5f;
+            float w = 500f;
             bool hasSub = !string.IsNullOrEmpty(activeBoss.StatusSubtitle);
             float h = hasSub ? 114f : 92f;
-            GUILayout.BeginArea(new Rect(x, 12, w, h), GUI.skin.box);
+            float x = Screen.width >= 990f ? Mathf.Max(440f, (Screen.width - w) * 0.5f) : (Screen.width - w) * 0.5f;
+            float y = Screen.width >= 990f ? 12f : Mathf.Max(195f, Screen.height - 215f);
+            GUILayout.BeginArea(new Rect(x, y, w, h), GUI.skin.box);
             GUILayout.Label($"<color=#FF6B1A><b>{activeBoss.BossName} (Phase {activeBoss.Phase})</b></color> — HP: {activeBoss.CurrentHP}/{activeBoss.MaxHP}", warningStyle);
 
             float hpFrac = activeBoss.MaxHP > 0 ? (float)activeBoss.CurrentHP / activeBoss.MaxHP : 0f;

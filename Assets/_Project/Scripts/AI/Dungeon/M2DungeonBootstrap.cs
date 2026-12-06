@@ -325,8 +325,9 @@ namespace Eldoria.AI.Dungeon
 
             var shrineGo = new GameObject("Zone3_EmberShrine");
             shrineGo.transform.SetParent(dungeonContentRoot.transform, false);
-            shrineGo.transform.position = new Vector2(0f, 73f);
-            shrineGo.AddComponent<EmberShrineCheckpoint>();
+            shrineGo.transform.position = new Vector2(1.0f, 72.0f);
+            var shrine = shrineGo.AddComponent<EmberShrineCheckpoint>();
+            shrine.Configure(useStatue: true);
 
             // Zone 4 Boss Arena (Y: 76..105): Warden Malakor
             var z4Entries = new List<ZoneSpawnEntry>
@@ -338,8 +339,10 @@ namespace Eldoria.AI.Dungeon
 
             // Zone 5 Extraction (Y: 106..112): Bind directly onto Triet's 2 painted top-wall chests + centered Extraction Portal
             bossChests.Clear();
-            bossChests.Add(CreateZone5Chest("Zone5_BossEmberChest_Left", "Left Boss Ember Chest", new Vector2(0.0f, 111.5f), variant: 0));
-            bossChests.Add(CreateZone5Chest("Zone5_BossEmberChest_Right", "Right Boss Ember Chest", new Vector2(3.0f, 111.5f), variant: 1));
+            Vector3Int[] leftCells = { new Vector3Int(-1, 111, 0), new Vector3Int(0, 111, 0), new Vector3Int(-1, 112, 0), new Vector3Int(0, 112, 0) };
+            Vector3Int[] rightCells = { new Vector3Int(2, 111, 0), new Vector3Int(3, 111, 0), new Vector3Int(2, 112, 0), new Vector3Int(3, 112, 0) };
+            bossChests.Add(CreateZone5Chest("Zone5_BossEmberChest_Left", "Left Boss Ember Chest", new Vector2(0.0f, 111.5f), variant: 0, leftCells));
+            bossChests.Add(CreateZone5Chest("Zone5_BossEmberChest_Right", "Right Boss Ember Chest", new Vector2(3.0f, 111.5f), variant: 1, rightCells));
 
             var portalGo = new GameObject("Zone5_ExtractionPortal");
             portalGo.transform.SetParent(dungeonContentRoot.transform, false);
@@ -416,13 +419,13 @@ namespace Eldoria.AI.Dungeon
             return list;
         }
 
-        private BossEmberChest CreateZone5Chest(string goName, string label, Vector2 position, int variant)
+        private BossEmberChest CreateZone5Chest(string goName, string label, Vector2 position, int variant, Vector3Int[] mapCells)
         {
             var go = new GameObject(goName);
             go.transform.SetParent(dungeonContentRoot.transform, false);
             go.transform.position = position;
             var chest = go.AddComponent<BossEmberChest>();
-            chest.Configure(label, useMapVisual: true, variant: variant);
+            chest.Configure(label, useMapVisual: true, variant: variant, dungeonGrid: dungeonGrid, mapCells: mapCells);
             return chest;
         }
 
@@ -469,8 +472,28 @@ namespace Eldoria.AI.Dungeon
             }
         }
 
+        public static void ClearTransientWorldObjects()
+        {
+            DestroyAll<Eldoria.Combat.Inventory.WorldLootDrop>();
+            DestroyAll<DelayedHazardZone>();
+            DestroyAll<ExpandingFireRing2D>();
+            DestroyAll<EnemyProjectile2D>();
+            DestroyAll<GroundTelegraph2D>();
+            DestroyAll<EmberPillarTarget>();
+        }
+
+        private static void DestroyAll<T>() where T : Component
+        {
+            T[] items = FindObjectsByType<T>(FindObjectsInactive.Include);
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (items[i] != null) Destroy(items[i].gameObject);
+            }
+        }
+
         public void ResetFullDungeon()
         {
+            ClearTransientWorldObjects();
             for (int i = 0; i < zones.Count; i++) zones[i]?.ResetZone();
             for (int i = 0; i < bossChests.Count; i++) bossChests[i]?.ResetChest();
             DungeonRunManager.Active?.ResetRun();

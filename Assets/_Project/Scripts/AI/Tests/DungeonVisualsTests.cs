@@ -73,13 +73,19 @@ namespace Eldoria.AI.Tests
             Assert.IsNotNull(hub, "M2VisualAssets.Active must be bound by M2DungeonBootstrap");
             Assert.AreEqual(5, hub.SpikeTrapFrames.Length);
             Assert.AreEqual(5, hub.ChestOpenFrames.Length);
+            Assert.AreEqual(32f, hub.ChestOpenFrames[0].rect.width, 0.1f);
+            Assert.AreEqual(48f, hub.ChestOpenFrames[0].rect.height, 0.1f);
             Assert.AreEqual(5, hub.GateBarFrames.Length);
             Assert.AreEqual(6, hub.FireBrazierLargeFrames.Length);
             Assert.AreEqual(6, hub.FireBrazierMedFrames.Length);
+            Assert.AreEqual(6, hub.FireTorchFrames.Length);
 
             Assert.AreEqual(4, hub.MalakorAttackFrames.Length);
             Assert.AreEqual(3, hub.MalakorChargeFrames.Length);
-            Assert.AreEqual(12, hub.MalakorWalkFrames.Length);
+            Assert.AreEqual(6, hub.MalakorIdleFrames.Length);
+            Assert.AreEqual(6, hub.MalakorWalkFrames.Length);
+            Assert.AreEqual(4, hub.MalakorHitFrames.Length);
+            Assert.AreEqual(96f, hub.MalakorIdleFrames[0].rect.width, 0.1f);
             Assert.AreEqual(5, hub.IgnisIdleFrames.Length);
 
             Assert.IsTrue(hub.ExplosionClip.IsValid);

@@ -49,6 +49,14 @@ namespace Eldoria.AI
         public Sprite[] GateBarFrames;
         public Sprite[] FireBrazierLargeFrames;
         public Sprite[] FireBrazierMedFrames;
+        public Sprite[] FireTorchFrames;
+
+        [Header("Entrance Hub Visuals (Ninja Adventure)")]
+        public Sprite HubFloorSprite;
+        public Sprite HubRedPedestalSprite;
+        public Sprite HubBluePedestalSprite;
+        public Sprite[] HubRedFlagFrames;
+        public Sprite[] HubBlueFlagFrames;
 
         [Header("Skill & Impact VFX Clips")]
         public VfxClip ExplosionClip;

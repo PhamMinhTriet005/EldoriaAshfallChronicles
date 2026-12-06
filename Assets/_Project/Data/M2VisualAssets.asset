@@ -44,6 +44,26 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 2bbe062e0b566734f95da5cc76ec5164, type: 3}
   - {fileID: 21300000, guid: df84ed01c0da72046b335a15f0952e1d, type: 3}
   - {fileID: 21300000, guid: 171465088683b00468d59b513dc8d987, type: 3}
+  FireTorchFrames:
+  - {fileID: 21300000, guid: 2b6509e7d1e14859bc8070c07ce25126, type: 3}
+  - {fileID: 21300000, guid: ba5d3c6bfc164f028cba1317120f7ff8, type: 3}
+  - {fileID: 21300000, guid: cf4e7df1493242aa9189e62a9524a270, type: 3}
+  - {fileID: 21300000, guid: 6488e1bc633c4abea81a153e583ffd87, type: 3}
+  - {fileID: 21300000, guid: 948acb0fe2bf417a865d24485ef6a566, type: 3}
+  - {fileID: 21300000, guid: 71177e213f2d474b8c81e3c21a855323, type: 3}
+  HubFloorSprite: {fileID: 21300000, guid: 26f43f3b8474421994f0855371a73d3d, type: 3}
+  HubRedPedestalSprite: {fileID: 21300000, guid: 79be611ac4d44d67a3d8ce8e6f8dbab8, type: 3}
+  HubBluePedestalSprite: {fileID: 21300000, guid: 71c4b4d851574b2ba1de3aa6559085ba, type: 3}
+  HubRedFlagFrames:
+  - {fileID: 21300000, guid: 2afa135fc716468489b42da2d4af96d9, type: 3}
+  - {fileID: 21300000, guid: 0b1c3845d140481b8156dd6be085fa74, type: 3}
+  - {fileID: 21300000, guid: 039efe1575724a8ea5c4ea7a770c7195, type: 3}
+  - {fileID: 21300000, guid: 19cf72d02cd94b0a8147a04acc0c03b2, type: 3}
+  HubBlueFlagFrames:
+  - {fileID: 21300000, guid: 99bf82733aa547e8a6ab65b1cf9fb2ac, type: 3}
+  - {fileID: 21300000, guid: 553733c21ef74de6b060307a5ce3c4b1, type: 3}
+  - {fileID: 21300000, guid: 8ad8d63b8e824ee190092fe2ab057e0a, type: 3}
+  - {fileID: 21300000, guid: c87610d728a445a39ebd12f543403039, type: 3}
   ExplosionClip:
     Frames:
     - {fileID: 21300000, guid: 664ca072866544b4796da150016621f0, type: 3}
@@ -145,12 +165,6 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 2de7f4e3796c5d345bd8c00ee4e8cbc2, type: 3}
   - {fileID: 21300000, guid: f9146e6106c98314888a465883c37ae4, type: 3}
   - {fileID: 21300000, guid: fa5fafb9f32e81347ad7d858658c1152, type: 3}
-  - {fileID: 21300000, guid: 934df4d51b9ad2b438a03c1456b5d8ad, type: 3}
-  - {fileID: 21300000, guid: fe6182e257da6b946a36488af1a384b9, type: 3}
-  - {fileID: 21300000, guid: 3224e91bea8788140bdfdc678715d389, type: 3}
-  - {fileID: 21300000, guid: 6c87d4b9960692f478c7a089d0b7ebde, type: 3}
-  - {fileID: 21300000, guid: 437ccd0659928e845be8ef10d679e49a, type: 3}
-  - {fileID: 21300000, guid: 3bf2970068743f9408b1c27407022c16, type: 3}
   MalakorWalkFrames:
   - {fileID: 21300000, guid: 4cdf4c643f75dfd42875cba8a9a63663, type: 3}
   - {fileID: 21300000, guid: ffa306f6603bf564da4e421f7e67ddfe, type: 3}
@@ -158,12 +172,6 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 00a64cd19a3c1e54d905a2c98068fe0c, type: 3}
   - {fileID: 21300000, guid: 954e382cb2dc47844a9798bfc19cdf2b, type: 3}
   - {fileID: 21300000, guid: 1616bb3192c55b64ebf9bc1713042943, type: 3}
-  - {fileID: 21300000, guid: 77c866906c9562e488f04200db67c5c2, type: 3}
-  - {fileID: 21300000, guid: d09ab30fce8a80b4f91dd8044ebac94f, type: 3}
-  - {fileID: 21300000, guid: 350b3b143b9fbe14fb6b6fe626b419cc, type: 3}
-  - {fileID: 21300000, guid: 9de3a7881dc50954681ce493d492714e, type: 3}
-  - {fileID: 21300000, guid: 3ed1e28ca52b1764eb012cfa4ec544d3, type: 3}
-  - {fileID: 21300000, guid: 1135892b02a47c94699f8e3844d4fa5a, type: 3}
   MalakorChargeFrames:
   - {fileID: 21300000, guid: 3cc945a0d512c324cbb286423b774d3e, type: 3}
   - {fileID: 21300000, guid: 6c2d00215dfa18f42979544a1b9ed303, type: 3}
@@ -178,10 +186,6 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 91c31ef146eec7241a70d6bbe4a41c07, type: 3}
   - {fileID: 21300000, guid: 2a41c37b9bb19624db7d18b1874aaa94, type: 3}
   - {fileID: 21300000, guid: 77ca51d7d25e18a45b4a1b9c1400e766, type: 3}
-  - {fileID: 21300000, guid: 58c03006c3a6e5246a630810bf8c7960, type: 3}
-  - {fileID: 21300000, guid: c850d6406dc69694cbff91b6e3e62c11, type: 3}
-  - {fileID: 21300000, guid: 6b4697347aa904a488ffd1776f769091, type: 3}
-  - {fileID: 21300000, guid: 7be6cf2a5771d1046a60ea06a6ca6797, type: 3}
   IgnisIdleFrames:
   - {fileID: 21300000, guid: a9ecd75cbc3744a43a8eaa519d8819bc, type: 3}
   - {fileID: 21300000, guid: 548e004731632654abc7b16f3127ca2e, type: 3}
