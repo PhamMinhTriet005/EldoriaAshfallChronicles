@@ -151,7 +151,12 @@ namespace Eldoria.AI.Sandbox
                     int next = (DifficultyScaler.Active.InstancePlayerCount % 4) + 1;
                     DifficultyScaler.Active.InstancePlayerCount = next;
                     DifficultyScaler.Active.SimulatedExtraOpenWorldPlayers = next - 1;
-                    OnStatusBanner($"Party / Proximity Player Count N = {next}");
+                    EnemyBase[] enemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Exclude);
+                    for (int i = 0; i < enemies.Length; i++)
+                    {
+                        enemies[i]?.RefreshPlayerScalingNow();
+                    }
+                    OnStatusBanner($"Party / Proximity Player Count N = {next} (Mob HP x{1f + CombatFormulas.PlayerHpScalePerExtraPlayer * (next - 1):0.00})");
                 }
                 if (kb.f7Key.wasPressedThisFrame)
                 {

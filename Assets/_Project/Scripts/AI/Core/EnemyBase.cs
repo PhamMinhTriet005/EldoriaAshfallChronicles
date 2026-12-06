@@ -49,6 +49,9 @@ namespace Eldoria.AI
         private readonly List<EliteAffix> eliteAffixes = new List<EliteAffix>();
         private float speedMultiplier = 1f;
         private float attackRateMultiplier = 1f;
+        private int lastAppliedPlayerCount = 1;
+        private float scalingCheckTimer;
+        private const float ScalingCheckInterval = 0.5f;
         private M2VisualAssets.DirectionalFrames walkFrames;
         private bool hasWalkFrames;
         private float walkAnimTimer;
@@ -72,6 +75,7 @@ namespace Eldoria.AI
         public float AttackDamage => scaledAtk;
         public float SpeedMultiplier => speedMultiplier;
         public float AttackRateMultiplier => attackRateMultiplier;
+        public int ActiveScalingPlayerCount => lastAppliedPlayerCount;
 
         // IDamageable
         public int CurrentHP => Mathf.CeilToInt(currentHp);
@@ -128,6 +132,7 @@ namespace Eldoria.AI
             EnsureData();
             int nPlayers = DifficultyScaler.EvaluateStatic(transform.position);
             int z = Mathf.Max(1, runtimeData.ZoneLevel);
+            lastAppliedPlayerCount = nPlayers;
 
             float hpMult = isElite ? 2.5f : 1f;
             float dmgMult = isElite ? 1.4f : 1f;
@@ -150,6 +155,21 @@ namespace Eldoria.AI
 
             float scale = Mathf.Max(0.2f, runtimeData.Scale) * (isElite ? 1.3f : 1f);
             transform.localScale = Vector3.one * scale;
+        }
+
+        public void RefreshPlayerScalingNow()
+        {
+            if (IsDead || runtimeData == null) return;
+            int currentN = DifficultyScaler.EvaluateStatic(transform.position);
+            if (currentN == lastAppliedPlayerCount) return;
+
+            float hpRatio = scaledMaxHp > 0 ? Mathf.Clamp01(currentHp / scaledMaxHp) : 1f;
+            int z = Mathf.Max(1, runtimeData.ZoneLevel);
+            float hpMult = isElite ? 2.5f : 1f;
+
+            scaledMaxHp = Mathf.RoundToInt(CombatFormulas.ScaleMobHP(runtimeData.BaseHP, z, currentN) * hpMult);
+            currentHp = Mathf.Clamp(Mathf.RoundToInt(scaledMaxHp * hpRatio), 1, scaledMaxHp);
+            lastAppliedPlayerCount = currentN;
         }
 
         public void ApplyElitePromotion(IReadOnlyList<EliteAffix> affixes, Color auraColor)
@@ -214,6 +234,13 @@ namespace Eldoria.AI
             if (IsDead) return;
 
             float dt = Time.deltaTime;
+            scalingCheckTimer += dt;
+            if (scalingCheckTimer >= ScalingCheckInterval)
+            {
+                scalingCheckTimer = 0f;
+                RefreshPlayerScalingNow();
+            }
+
             if (staggerTimer > 0f)
             {
                 staggerTimer -= dt;

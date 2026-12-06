@@ -330,6 +330,8 @@ MonoBehaviour:
     Sprite: {fileID: -4449875130425795001, guid: 8bebc8c093998a74ebb7ab359e714c0d, type: 3}
   - Key: HoodDark
     Sprite: {fileID: 6475467039631055100, guid: 80a9814af728de14c9f29b0b74a20dad, type: 3}
+  - Key: ShoesNinjaDark
+    Sprite: {fileID: 434060348176946581, guid: 3bd0cdbbd367f6f4bbdcf46aa0d69956, type: 3}
   - Key: BootsWinged
     Sprite: {fileID: 2117638252006799736, guid: 2a73fa1d538292947a6e4f96a3fc5881, type: 3}
   - Key: BraceletGold

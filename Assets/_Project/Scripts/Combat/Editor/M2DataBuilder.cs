@@ -30,7 +30,7 @@ namespace Eldoria.Combat.Editor
             ("ArmorSamuraiRed", @"Items\Equipment\Armor\ArmorSamuraiRed.png", "Equipment/ArmorSamuraiRed.png"),
             ("ArmorIron", @"Items\Equipment\Armor\ArmorIron.png", "Equipment/ArmorIron.png"),
             ("HoodDark", @"Items\Equipment\Hat\HoodDark.png", "Equipment/HoodDark.png"),
-            ("ShoesNinjaDark", @"Items\Equipment\Shoes\ShoesNinjaDark.png", "Equipment/ShoesNinjaDark.png"),
+            ("ShoesNinjaDark", @"Items\Equipment\Shoes\BootsIron.png", "Equipment/ShoesNinjaDark.png"),
             ("BootsWinged", @"Items\Equipment\Shoes\BootsWinged.png", "Equipment/BootsWinged.png"),
             ("BraceletGold", @"Items\Equipment\Hand\BraceletGold.png", "Equipment/BraceletGold.png"),
             ("RingJewelGold", @"Items\Equipment\Ring\RingJewelGold.png", "Equipment/RingJewelGold.png"),

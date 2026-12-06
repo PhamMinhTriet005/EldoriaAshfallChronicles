@@ -132,6 +132,12 @@ namespace Eldoria.AI.Tests
             Assert.IsTrue(hub.GreenHealClip.IsValid);
 
             Assert.GreaterOrEqual(hub.ItemIcons.Length, 20);
+            List<ItemBaseData> catalog = ItemCatalogFactory.CreateDefaultItemCatalog();
+            for (int i = 0; i < catalog.Count; i++)
+            {
+                Assert.IsNotNull(ItemIconRegistry.GetIcon(catalog[i].IconResourceKey),
+                    $"Item {catalog[i].Id} ({catalog[i].IconResourceKey}) must resolve a valid icon sprite");
+            }
             var gen = new LootGenerator();
             ItemInstance pyre = gen.GenerateByBaseId("staff_eternal_pyre", 5);
             Assert.IsNotNull(pyre.CachedIcon, "Generated Staff of the Eternal Pyre must carry cached sprite icon");

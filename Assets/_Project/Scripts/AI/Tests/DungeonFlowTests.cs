@@ -1,5 +1,6 @@
 using System.Collections;
 using Eldoria.AI.Dungeon;
+using Eldoria.Combat;
 using Eldoria.PhysicsSystems;
 using NUnit.Framework;
 using Pathfinding;
@@ -243,6 +244,25 @@ namespace Eldoria.AI.Tests
             boss.ReceiveDamageServer(new Core.DamagePayload { AttackerLevel = 1, WeaponDamage = 1500f, SkillMultiplier = 1f, Type = Core.DamageType.TrueDamage }, out _, out _);
             yield return null;
             Assert.AreEqual(2, boss.Phase);
+
+            // 2b. Live Multiplayer Scaling N = 1 -> 4 -> 1 (GDD Eq. 3.6: HP x2.95, preserves HP ratio)
+            DifficultyScaler tempScaler = DifficultyScaler.Active;
+            GameObject scalerGo = null;
+            if (tempScaler == null)
+            {
+                scalerGo = new GameObject("TempDifficultyScaler");
+                tempScaler = scalerGo.AddComponent<DifficultyScaler>();
+            }
+            tempScaler.Mode = ScalingMode.InstancedDungeon;
+            tempScaler.InstancePlayerCount = 4;
+            boss.RefreshPlayerScalingNow();
+            Assert.AreEqual(4, boss.ActiveScalingPlayerCount);
+            Assert.AreEqual(CombatFormulas.ScaleMobHP(2800f, 1, 4), boss.MaxHP);
+            Assert.Less(boss.CurrentHP, boss.MaxHP * 0.5f, "HP ratio must remain below 50% after multiplayer scaling");
+            tempScaler.InstancePlayerCount = 1;
+            boss.RefreshPlayerScalingNow();
+            Assert.AreEqual(2800, boss.MaxHP);
+            if (scalerGo != null) Object.Destroy(scalerGo);
 
             // 3. Corrupted Elite Decorator (2.5x HP, 1.3x scale, Hasted)
             var eliteHusk = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.AshHusk, new Vector2(40f, 0f), 1) as AshHuskAI;
