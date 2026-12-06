@@ -159,30 +159,46 @@ namespace Eldoria.AI.Tests
             Assert.IsTrue(z1.IsCleared, "Zone 1 should clear when all 7 Ash Husks are defeated");
             Assert.IsFalse(barrier1.IsLocked, "Gate 1->2 should unlock after clearing Zone 1");
 
-            // Verify Zone 3 Gauntlet uses random Corrupted Elite archetype & GDD affixes (not hardcoded)
+            // Verify Zone 3 Gauntlet uses pure Tier 2 Squad (Tank/DPS/Healer), random size (5..7), and 1..2 random mutated Elites with outline borders
             ZoneEncounterController z3 = GameObject.Find("Zone3_Gauntlet").GetComponent<ZoneEncounterController>();
             Assert.IsNotNull(z3);
-            ZoneSpawnEntry eliteCfg = null;
-            for (int i = 0; i < z3.SpawnEntries.Count; i++)
-            {
-                if (z3.SpawnEntries[i].PromoteToElite)
-                {
-                    eliteCfg = z3.SpawnEntries[i];
-                    break;
-                }
-            }
-            Assert.IsNotNull(eliteCfg, "Zone 3 must include a Tier 3 Corrupted Elite entry");
-            Assert.IsTrue(eliteCfg.RandomizeEliteArchetype, "Zone 3 Elite archetype should be randomized across GDD Tier 1-2 units");
-            Assert.IsTrue(eliteCfg.FixedAffixes == null || eliteCfg.FixedAffixes.Length == 0, "Zone 3 Elite affixes must not be hardcoded");
+            Assert.AreEqual(1, z3.RandomExtraMin);
+            Assert.AreEqual(3, z3.RandomExtraMax);
+            Assert.AreEqual(1, z3.RandomEliteMin);
+            Assert.AreEqual(2, z3.RandomEliteMax);
 
             z3.BeginEncounter();
             yield return null;
-            CorruptedEliteDecorator z3Elite = Object.FindAnyObjectByType<CorruptedEliteDecorator>();
-            Assert.IsNotNull(z3Elite, "Zone 3 should spawn a CorruptedEliteDecorator champion");
-            Assert.GreaterOrEqual(z3Elite.Affixes.Count, 1);
-            Assert.LessOrEqual(z3Elite.Affixes.Count, 2);
-            if (z3Elite.Affixes.Count == 2) Assert.AreNotEqual(z3Elite.Affixes[0], z3Elite.Affixes[1]);
-            Assert.IsFalse(string.IsNullOrEmpty(CorruptedEliteDecorator.FormatAffixTag(z3Elite.Affixes)));
+
+            Assert.GreaterOrEqual(z3.SpawnedEnemies.Count, 5, "Zone 3 should spawn 5-7 Tier 2 squad units");
+            Assert.LessOrEqual(z3.SpawnedEnemies.Count, 7, "Zone 3 should spawn 5-7 Tier 2 squad units");
+
+            var z3Elites = new System.Collections.Generic.List<CorruptedEliteDecorator>();
+            for (int i = 0; i < z3.SpawnedEnemies.Count; i++)
+            {
+                EnemyBase e = z3.SpawnedEnemies[i];
+                Assert.IsNotNull(e);
+                Assert.IsTrue(e is IronBoundSentinelAI || e is CinderArcherAI || e is AshPriestAI,
+                    $"Zone 3 must only spawn Tank/DPS/Healer roles, got {e.GetType().Name}");
+                CorruptedEliteDecorator dec = e.GetComponent<CorruptedEliteDecorator>();
+                if (dec != null) z3Elites.Add(dec);
+            }
+
+            Assert.GreaterOrEqual(z3Elites.Count, 1, "Zone 3 should mutate 1-2 squad members into Corrupted Elites");
+            Assert.LessOrEqual(z3Elites.Count, 2, "Zone 3 should mutate 1-2 squad members into Corrupted Elites");
+            for (int i = 0; i < z3Elites.Count; i++)
+            {
+                CorruptedEliteDecorator dec = z3Elites[i];
+                Assert.GreaterOrEqual(dec.Affixes.Count, 1);
+                Assert.LessOrEqual(dec.Affixes.Count, 2);
+                if (dec.Affixes.Count == 2) Assert.AreNotEqual(dec.Affixes[0], dec.Affixes[1]);
+                Assert.IsFalse(string.IsNullOrEmpty(CorruptedEliteDecorator.FormatAffixTag(dec.Affixes)));
+                Assert.GreaterOrEqual(dec.transform.localScale.x, 1.29f, "Elite must be scaled 1.3x larger than original sprite");
+                for (int o = 0; o < 4; o++)
+                {
+                    Assert.IsNotNull(dec.transform.Find($"EliteOutline_{o}"), $"Missing EliteOutline_{o} glowing border child");
+                }
+            }
             z3.ResetZone();
         }
 

@@ -45,6 +45,13 @@ namespace Eldoria.AI.Dungeon
         [SerializeField] private ZoneBarrierGate exitGateToUnlockOnClear;
         [SerializeField] private bool spawnOnTrigger = true;
         [SerializeField] private List<ZoneSpawnEntry> spawns = new List<ZoneSpawnEntry>();
+        [SerializeField] private int randomExtraMin;
+        [SerializeField] private int randomExtraMax;
+        [SerializeField] private Vector2[] randomExtraPositions;
+        [SerializeField] private ZoneEnemyArchetype[] randomExtraPool;
+        [SerializeField] private string randomExtraSquadId = "DefaultSquad";
+        [SerializeField] private int randomEliteMin;
+        [SerializeField] private int randomEliteMax;
 
         private readonly List<EnemyBase> spawnedEnemies = new List<EnemyBase>();
         private readonly Dictionary<string, SquadBlackboard> squads = new Dictionary<string, SquadBlackboard>();
@@ -64,9 +71,6 @@ namespace Eldoria.AI.Dungeon
         private static readonly System.Random SpawnRng = new System.Random();
         private static readonly ZoneEnemyArchetype[] EliteCandidatePool =
         {
-            ZoneEnemyArchetype.AshHusk,
-            ZoneEnemyArchetype.CryptSkitterer,
-            ZoneEnemyArchetype.EmberSlime,
             ZoneEnemyArchetype.IronBoundSentinel,
             ZoneEnemyArchetype.CinderArcher,
             ZoneEnemyArchetype.AshPriest
@@ -75,6 +79,12 @@ namespace Eldoria.AI.Dungeon
         public int ZoneIndex => zoneIndex;
         public string ZoneName => zoneName;
         public IReadOnlyList<ZoneSpawnEntry> SpawnEntries => spawns;
+        public int RandomExtraMin => randomExtraMin;
+        public int RandomExtraMax => randomExtraMax;
+        public int RandomEliteMin => randomEliteMin;
+        public int RandomEliteMax => randomEliteMax;
+        public IReadOnlyList<ZoneEnemyArchetype> RandomExtraPool => randomExtraPool;
+        public IReadOnlyList<EnemyBase> SpawnedEnemies => spawnedEnemies;
         public bool HasStarted { get; private set; }
         public bool IsCleared { get; private set; }
         public int LivingEnemyCount
@@ -108,6 +118,26 @@ namespace Eldoria.AI.Dungeon
             entryGateToLockOnStart = entryGate;
             exitGateToUnlockOnClear = exitGate;
             spawns = entries ?? new List<ZoneSpawnEntry>();
+        }
+
+        public void ConfigureRandomSquadReinforcements(
+            int minExtra,
+            int maxExtra,
+            Vector2[] candidatePositions,
+            ZoneEnemyArchetype[] archetypePool,
+            string squadId)
+        {
+            randomExtraMin = Mathf.Max(0, minExtra);
+            randomExtraMax = Mathf.Max(randomExtraMin, maxExtra);
+            randomExtraPositions = candidatePositions;
+            randomExtraPool = archetypePool;
+            randomExtraSquadId = string.IsNullOrEmpty(squadId) ? "DefaultSquad" : squadId;
+        }
+
+        public void ConfigureRandomElitePromotions(int minElites, int maxElites)
+        {
+            randomEliteMin = Mathf.Max(0, minElites);
+            randomEliteMax = Mathf.Max(randomEliteMin, maxElites);
         }
 
         private void Start()
@@ -163,6 +193,64 @@ namespace Eldoria.AI.Dungeon
             for (int i = 0; i < spawns.Count; i++)
             {
                 SpawnEntry(spawns[i]);
+            }
+
+            if (randomExtraMax > 0
+                && randomExtraPositions != null && randomExtraPositions.Length > 0
+                && randomExtraPool != null && randomExtraPool.Length > 0)
+            {
+                int minC = Mathf.Clamp(randomExtraMin, 0, randomExtraPositions.Length);
+                int maxC = Mathf.Clamp(randomExtraMax, minC, randomExtraPositions.Length);
+                int extraCount = SpawnRng.Next(minC, maxC + 1);
+                Vector2[] shuffledPos = (Vector2[])randomExtraPositions.Clone();
+                for (int i = shuffledPos.Length - 1; i > 0; i--)
+                {
+                    int j = SpawnRng.Next(0, i + 1);
+                    Vector2 tmp = shuffledPos[i];
+                    shuffledPos[i] = shuffledPos[j];
+                    shuffledPos[j] = tmp;
+                }
+
+                for (int i = 0; i < extraCount; i++)
+                {
+                    ZoneEnemyArchetype arch = randomExtraPool[SpawnRng.Next(0, randomExtraPool.Length)];
+                    SpawnEntry(new ZoneSpawnEntry
+                    {
+                        Archetype = arch,
+                        Position = shuffledPos[i],
+                        SquadId = randomExtraSquadId
+                    });
+                }
+            }
+
+            if (randomEliteMax > 0 && spawnedEnemies.Count > 0)
+            {
+                var candidates = new List<EnemyBase>(spawnedEnemies.Count);
+                for (int i = 0; i < spawnedEnemies.Count; i++)
+                {
+                    EnemyBase candidate = spawnedEnemies[i];
+                    if (candidate != null && !candidate.IsDead && !candidate.IsElite)
+                    {
+                        candidates.Add(candidate);
+                    }
+                }
+
+                if (candidates.Count > 0)
+                {
+                    for (int i = candidates.Count - 1; i > 0; i--)
+                    {
+                        int j = SpawnRng.Next(0, i + 1);
+                        EnemyBase tmp = candidates[i];
+                        candidates[i] = candidates[j];
+                        candidates[j] = tmp;
+                    }
+
+                    int promoCount = Mathf.Min(candidates.Count, SpawnRng.Next(Mathf.Max(1, randomEliteMin), Mathf.Max(randomEliteMin, randomEliteMax) + 1));
+                    for (int i = 0; i < promoCount; i++)
+                    {
+                        CorruptedEliteDecorator.Promote(candidates[i]);
+                    }
+                }
             }
 
             DungeonRunManager.Active?.NotifyZoneEntered(zoneIndex, zoneName);

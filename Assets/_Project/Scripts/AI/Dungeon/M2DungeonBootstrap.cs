@@ -305,25 +305,36 @@ namespace Eldoria.AI.Dungeon
             // Zone 3A Narrow Chokepoint Corridor (Y: 41..57): align directly to Triet's painted WalkInFront spike tiles
             BuildZone3CorridorSpikes();
 
-            // Zone 3B Gauntlet (Y: 58..75): Full Synergistic Squad (Tank + Healer + 2 DPS) + Tier 3 Corrupted Elite + Ember Shrine
+            // Zone 3B Gauntlet (Y: 58..75): Pure Tier 2 Synergistic Squad (Tank + Healer + Ranged DPS),
+            // randomized squad reinforcements (+1..3) and 1..2 random squad members mutated into Tier 3 Corrupted Elites
             var z3Entries = new List<ZoneSpawnEntry>
             {
-                new ZoneSpawnEntry { Archetype = ZoneEnemyArchetype.IronBoundSentinel, Position = new Vector2(-2f, 65f), SquadId = "Z3_Gauntlet" },
-                new ZoneSpawnEntry { Archetype = ZoneEnemyArchetype.AshPriest, Position = new Vector2(0f, 70f), SquadId = "Z3_Gauntlet" },
-                new ZoneSpawnEntry { Archetype = ZoneEnemyArchetype.CinderArcher, Position = new Vector2(-6f, 69f), SquadId = "Z3_Gauntlet" },
-                new ZoneSpawnEntry { Archetype = ZoneEnemyArchetype.CinderArcher, Position = new Vector2(6f, 69f), SquadId = "Z3_Gauntlet" },
-                new ZoneSpawnEntry
-                {
-                    Archetype = ZoneEnemyArchetype.IronBoundSentinel,
-                    Position = new Vector2(3f, 66f),
-                    SquadId = "Z3_Gauntlet",
-                    PromoteToElite = true,
-                    RandomizeEliteArchetype = true,
-                    FixedAffixes = null
-                }
+                new ZoneSpawnEntry { Archetype = ZoneEnemyArchetype.IronBoundSentinel, Position = new Vector2(-2.5f, 65.0f), SquadId = "Z3_Gauntlet" },
+                new ZoneSpawnEntry { Archetype = ZoneEnemyArchetype.AshPriest, Position = new Vector2(0.0f, 69.5f), SquadId = "Z3_Gauntlet" },
+                new ZoneSpawnEntry { Archetype = ZoneEnemyArchetype.CinderArcher, Position = new Vector2(-6.0f, 68.5f), SquadId = "Z3_Gauntlet" },
+                new ZoneSpawnEntry { Archetype = ZoneEnemyArchetype.CinderArcher, Position = new Vector2(6.0f, 68.5f), SquadId = "Z3_Gauntlet" }
             };
-            zones.Add(CreateZone("Zone3_Gauntlet", 3, "Zone 3: Gauntlet & Shrine", 3,
-                new Bounds(new Vector3(0f, 66f, 0f), new Vector3(32f, 16f, 4f)), null, gate3to4, z3Entries));
+            ZoneEncounterController z3Zone = CreateZone("Zone3_Gauntlet", 3, "Zone 3: Gauntlet & Shrine", 3,
+                new Bounds(new Vector3(0f, 66f, 0f), new Vector3(32f, 16f, 4f)), null, gate3to4, z3Entries);
+            z3Zone.ConfigureRandomSquadReinforcements(
+                minExtra: 1,
+                maxExtra: 3,
+                candidatePositions: new[]
+                {
+                    new Vector2(3.0f, 65.5f),
+                    new Vector2(-4.5f, 63.5f),
+                    new Vector2(4.5f, 63.5f),
+                    new Vector2(0.0f, 63.0f)
+                },
+                archetypePool: new[]
+                {
+                    ZoneEnemyArchetype.IronBoundSentinel,
+                    ZoneEnemyArchetype.CinderArcher,
+                    ZoneEnemyArchetype.AshPriest
+                },
+                squadId: "Z3_Gauntlet");
+            z3Zone.ConfigureRandomElitePromotions(minElites: 1, maxElites: 2);
+            zones.Add(z3Zone);
 
             var shrineGo = new GameObject("Zone3_EmberShrine");
             shrineGo.transform.SetParent(dungeonContentRoot.transform, false);

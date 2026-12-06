@@ -174,7 +174,7 @@ namespace Eldoria.AI
             runtimeData.LootTable = ItemCatalogFactory.CreateTier3EliteLootTable();
             runtimeData.XpReward = Mathf.RoundToInt(runtimeData.XpReward * 2.5f);
 
-            baseColor = Color.Lerp(baseColor, auraColor, 0.35f);
+            baseColor = Color.Lerp(baseColor, auraColor, 0.08f);
             if (spriteRenderer != null) spriteRenderer.color = baseColor;
 
             InitializeStats();

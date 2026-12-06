@@ -21,6 +21,10 @@ namespace Eldoria.AI
         [SerializeField] private List<EliteAffix> affixes = new List<EliteAffix>();
 
         private EnemyBase enemy;
+        private SpriteRenderer ownerSr;
+        private Color activeBorderColor = EliteAuraColor;
+        private readonly List<SpriteRenderer> outlineRenderers = new List<SpriteRenderer>();
+        private static Material outlineMaterial;
         private bool applied;
 
         public IReadOnlyList<EliteAffix> Affixes => affixes;
@@ -109,13 +113,40 @@ namespace Eldoria.AI
             return parts.Count > 0 ? "[" + string.Join(" · ", parts) + "]" : string.Empty;
         }
 
+        public static Color GetPrimaryBorderColor(IReadOnlyList<EliteAffix> affixes)
+        {
+            if (affixes != null && affixes.Count > 0)
+            {
+                switch (affixes[0])
+                {
+                    case EliteAffix.Molten: return new Color32(0xFF, 0x6B, 0x1A, 0xFF);
+                    case EliteAffix.Vampiric: return new Color32(0xFF, 0x2E, 0x63, 0xFF);
+                    case EliteAffix.Hasted: return new Color32(0x33, 0xE6, 0xFF, 0xFF);
+                }
+            }
+            return EliteAuraColor;
+        }
+
+        private static Material GetOutlineMaterial()
+        {
+            if (outlineMaterial != null) return outlineMaterial;
+            Shader shader = Shader.Find("GUI/Text Shader");
+            if (shader != null)
+            {
+                outlineMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            }
+            return outlineMaterial;
+        }
+
         private void ApplyTo(EnemyBase target, List<EliteAffix> chosen)
         {
             if (applied || target == null) return;
             applied = true;
             enemy = target;
+            ownerSr = target.GetComponent<SpriteRenderer>();
+            activeBorderColor = GetPrimaryBorderColor(chosen);
 
-            target.ApplyElitePromotion(chosen, EliteAuraColor);
+            target.ApplyElitePromotion(chosen, activeBorderColor);
 
             if (chosen.Contains(EliteAffix.Vampiric))
             {
@@ -126,7 +157,57 @@ namespace Eldoria.AI
                 target.Died += OnMoltenDeath;
             }
 
-            CreateAuraRing();
+            CreateSpriteOutline(activeBorderColor);
+            CreateAuraRing(activeBorderColor);
+        }
+
+        private void CreateSpriteOutline(Color borderColor)
+        {
+            outlineRenderers.Clear();
+            if (ownerSr == null) return;
+
+            Material mat = GetOutlineMaterial();
+            Vector2[] cardinal =
+            {
+                new Vector2(-0.06f, 0f),
+                new Vector2( 0.06f, 0f),
+                new Vector2(0f, -0.06f),
+                new Vector2(0f,  0.06f)
+            };
+
+            for (int i = 0; i < cardinal.Length; i++)
+            {
+                var go = new GameObject($"EliteOutline_{i}");
+                go.transform.SetParent(transform, false);
+                go.transform.localPosition = cardinal[i];
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = ownerSr.sprite;
+                sr.flipX = ownerSr.flipX;
+                sr.sortingLayerID = ownerSr.sortingLayerID;
+                sr.sortingOrder = ownerSr.sortingOrder - 1;
+                sr.color = borderColor;
+                if (mat != null) sr.sharedMaterial = mat;
+                outlineRenderers.Add(sr);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (ownerSr == null || outlineRenderers.Count == 0) return;
+            bool visible = ownerSr.enabled && enemy != null && !enemy.IsDead;
+            float pulse = 0.78f + 0.22f * Mathf.Sin(Time.time * 6f);
+            Color c = new Color(activeBorderColor.r, activeBorderColor.g, activeBorderColor.b, pulse);
+
+            for (int i = 0; i < outlineRenderers.Count; i++)
+            {
+                SpriteRenderer sr = outlineRenderers[i];
+                if (sr == null) continue;
+                sr.enabled = visible;
+                if (!visible) continue;
+                sr.sprite = ownerSr.sprite;
+                sr.flipX = ownerSr.flipX;
+                sr.color = c;
+            }
         }
 
         private void OnDestroy()
@@ -173,15 +254,24 @@ namespace Eldoria.AI
             }
         }
 
-        private void CreateAuraRing()
+        private void CreateAuraRing(Color borderColor)
         {
             var aura = new GameObject("EliteAura");
             aura.transform.SetParent(transform, false);
             aura.transform.localScale = Vector3.one * 1.45f;
             var sr = aura.AddComponent<SpriteRenderer>();
             sr.sprite = CreateRingSprite();
-            sr.color = new Color(EliteAuraColor.r, EliteAuraColor.g, EliteAuraColor.b, 0.75f);
-            M2VisualHelper.ApplySpriteSorting(sr, -2);
+            Color ringColor = Color.Lerp(EliteAuraColor, borderColor, 0.5f);
+            sr.color = new Color(ringColor.r, ringColor.g, ringColor.b, 0.75f);
+            if (ownerSr != null)
+            {
+                sr.sortingLayerID = ownerSr.sortingLayerID;
+                sr.sortingOrder = ownerSr.sortingOrder - 2;
+            }
+            else
+            {
+                M2VisualHelper.ApplySpriteSorting(sr, -2);
+            }
         }
 
         private static Sprite ringSprite;

@@ -29,10 +29,7 @@ namespace Eldoria.AI.Dungeon
         {
             ZoneEnemyArchetype.IronBoundSentinel,
             ZoneEnemyArchetype.CinderArcher,
-            ZoneEnemyArchetype.AshPriest,
-            ZoneEnemyArchetype.AshHusk,
-            ZoneEnemyArchetype.CryptSkitterer,
-            ZoneEnemyArchetype.EmberSlime
+            ZoneEnemyArchetype.AshPriest
         };
 
         public IgnisVahlAI WorldBoss { get; private set; }
