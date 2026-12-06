@@ -62,14 +62,36 @@ namespace Eldoria.AI.Tests
         {
             var rng = new System.Random(123);
             var list = new List<EliteAffix>();
+            var seen = new HashSet<EliteAffix>();
+            bool sawOne = false;
+            bool sawTwo = false;
 
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 60; i++)
             {
                 CorruptedEliteDecorator.RollProceduralAffixes(rng, list);
                 Assert.GreaterOrEqual(list.Count, 1);
                 Assert.LessOrEqual(list.Count, 2);
-                if (list.Count == 2) Assert.AreNotEqual(list[0], list[1]);
+                if (list.Count == 1) sawOne = true;
+                if (list.Count == 2)
+                {
+                    sawTwo = true;
+                    Assert.AreNotEqual(list[0], list[1]);
+                }
+                for (int j = 0; j < list.Count; j++)
+                {
+                    Assert.AreNotEqual(EliteAffix.None, list[j]);
+                    seen.Add(list[j]);
+                }
             }
+
+            Assert.IsTrue(sawOne, "Should roll 1-affix elites");
+            Assert.IsTrue(sawTwo, "Should roll 2-affix elites");
+            Assert.IsTrue(seen.Contains(EliteAffix.Molten), "Molten missing from procedural pool");
+            Assert.IsTrue(seen.Contains(EliteAffix.Vampiric), "Vampiric missing from procedural pool");
+            Assert.IsTrue(seen.Contains(EliteAffix.Hasted), "Hasted missing from procedural pool");
+
+            Assert.AreEqual("[Hasted]", CorruptedEliteDecorator.FormatAffixTag(new[] { EliteAffix.Hasted }));
+            Assert.AreEqual("[Molten · Vampiric]", CorruptedEliteDecorator.FormatAffixTag(new[] { EliteAffix.Molten, EliteAffix.Vampiric }));
         }
     }
 }

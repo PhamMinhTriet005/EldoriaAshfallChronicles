@@ -26,6 +26,7 @@ namespace Eldoria.AI.Dungeon
         public Vector2 Position;
         public string SquadId = "DefaultSquad";
         public bool PromoteToElite;
+        public bool RandomizeEliteArchetype;
         public EliteAffix[] FixedAffixes;
     }
 
@@ -60,8 +61,20 @@ namespace Eldoria.AI.Dungeon
             if (sprite != null) RegisteredSprites[archetype] = sprite;
         }
 
+        private static readonly System.Random SpawnRng = new System.Random();
+        private static readonly ZoneEnemyArchetype[] EliteCandidatePool =
+        {
+            ZoneEnemyArchetype.AshHusk,
+            ZoneEnemyArchetype.CryptSkitterer,
+            ZoneEnemyArchetype.EmberSlime,
+            ZoneEnemyArchetype.IronBoundSentinel,
+            ZoneEnemyArchetype.CinderArcher,
+            ZoneEnemyArchetype.AshPriest
+        };
+
         public int ZoneIndex => zoneIndex;
         public string ZoneName => zoneName;
+        public IReadOnlyList<ZoneSpawnEntry> SpawnEntries => spawns;
         public bool HasStarted { get; private set; }
         public bool IsCleared { get; private set; }
         public int LivingEnemyCount
@@ -157,7 +170,10 @@ namespace Eldoria.AI.Dungeon
 
         private void SpawnEntry(ZoneSpawnEntry entry)
         {
-            EnemyBase enemy = CreateEnemy(entry.Archetype, entry.Position, zoneLevel);
+            ZoneEnemyArchetype archetype = (entry.PromoteToElite && entry.RandomizeEliteArchetype)
+                ? EliteCandidatePool[SpawnRng.Next(0, EliteCandidatePool.Length)]
+                : entry.Archetype;
+            EnemyBase enemy = CreateEnemy(archetype, entry.Position, zoneLevel);
             if (enemy == null) return;
 
             if (!string.IsNullOrEmpty(entry.SquadId))

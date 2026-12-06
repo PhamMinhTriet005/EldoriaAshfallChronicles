@@ -42,6 +42,7 @@ namespace Eldoria.AI.Sandbox
         private GUIStyle headerStyle;
         private GUIStyle smallStyle;
         private GUIStyle warningStyle;
+        private GUIStyle eliteTagStyle;
 
         private void OnEnable()
         {
@@ -172,6 +173,7 @@ namespace Eldoria.AI.Sandbox
 
             DrawTopLeftHud();
             DrawHubPortalLabels();
+            DrawEliteAffixTags();
             DrawBossBar();
             DrawInteractPrompt();
             DrawBanner();
@@ -186,6 +188,34 @@ namespace Eldoria.AI.Sandbox
             headerStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, richText = true };
             smallStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 12, richText = true, wordWrap = true };
             warningStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, richText = true };
+            eliteTagStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 11, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, richText = true };
+        }
+
+        private void DrawEliteAffixTags()
+        {
+            Camera cam = Camera.main;
+            if (cam == null) return;
+
+            CorruptedEliteDecorator[] elites = FindObjectsByType<CorruptedEliteDecorator>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < elites.Length; i++)
+            {
+                CorruptedEliteDecorator elite = elites[i];
+                if (elite == null || elite.Affixes == null || elite.Affixes.Count == 0) continue;
+                EnemyBase enemy = elite.GetComponent<EnemyBase>();
+                if (enemy == null || enemy.IsDead) continue;
+
+                string richTag = CorruptedEliteDecorator.FormatAffixRichTag(elite.Affixes);
+                if (string.IsNullOrEmpty(richTag)) continue;
+
+                Vector3 worldPos = enemy.transform.position + new Vector3(0f, 0.72f * enemy.transform.localScale.y, 0f);
+                Vector3 sp = cam.WorldToScreenPoint(worldPos);
+                if (sp.z <= 0f) continue;
+
+                float guiY = Screen.height - sp.y;
+                Rect box = new Rect(sp.x - 80f, guiY - 10f, 160f, 20f);
+                GUI.Box(box, GUIContent.none);
+                GUI.Label(box, richTag, eliteTagStyle);
+            }
         }
 
         private void DrawTopLeftHud()

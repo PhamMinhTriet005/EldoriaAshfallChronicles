@@ -24,6 +24,17 @@ namespace Eldoria.AI.Dungeon
         private Tilemap openGroundTilemap;
         private HashSet<Vector3Int> reachableDryCells;
 
+        private static readonly System.Random OpenEliteRng = new System.Random();
+        private static readonly ZoneEnemyArchetype[] OpenElitePool =
+        {
+            ZoneEnemyArchetype.IronBoundSentinel,
+            ZoneEnemyArchetype.CinderArcher,
+            ZoneEnemyArchetype.AshPriest,
+            ZoneEnemyArchetype.AshHusk,
+            ZoneEnemyArchetype.CryptSkitterer,
+            ZoneEnemyArchetype.EmberSlime
+        };
+
         public IgnisVahlAI WorldBoss { get; private set; }
         public IReadOnlyList<EnemyBase> SpawnedEnemies => spawnedEnemies;
         public bool IsPopulated => openWorldRoot != null && openWorldRoot.activeSelf;
@@ -264,11 +275,12 @@ namespace Eldoria.AI.Dungeon
             SpawnSquadCamp("OpenSquad_EastNorth", new Vector2(31.5f, 2.5f), 4);
             SpawnSquadCamp("OpenSquad_EastSouth", new Vector2(29.5f, -8.5f), 4);
 
-            // 1 Roaming Tier 3 Corrupted Elite guarding the East Arena approach
+            // 1 Roaming Tier 3 Corrupted Elite guarding the East Arena approach (random GDD Tier 1-2 unit + 1-2 affixes)
             Vector2 elitePos = SnapToNearestDryGround(new Vector2(35.5f, -5.5f));
-            EnemyBase elite = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.IronBoundSentinel, elitePos, 5);
+            ZoneEnemyArchetype eliteKind = OpenElitePool[OpenEliteRng.Next(0, OpenElitePool.Length)];
+            EnemyBase elite = ZoneEncounterController.CreateEnemy(eliteKind, elitePos, 5);
             elite.transform.SetParent(openWorldRoot.transform, true);
-            CorruptedEliteDecorator.Promote(elite, EliteAffix.Molten, EliteAffix.Hasted);
+            CorruptedEliteDecorator.Promote(elite);
             spawnedEnemies.Add(elite);
 
             // Global World Boss: Ignis-Vahl in East Boss Arena clearing

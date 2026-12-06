@@ -318,7 +318,8 @@ namespace Eldoria.AI.Dungeon
                     Position = new Vector2(3f, 66f),
                     SquadId = "Z3_Gauntlet",
                     PromoteToElite = true,
-                    FixedAffixes = new[] { EliteAffix.Molten, EliteAffix.Vampiric }
+                    RandomizeEliteArchetype = true,
+                    FixedAffixes = null
                 }
             };
             zones.Add(CreateZone("Zone3_Gauntlet", 3, "Zone 3: Gauntlet & Shrine", 3,

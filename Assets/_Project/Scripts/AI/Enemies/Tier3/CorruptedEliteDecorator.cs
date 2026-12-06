@@ -14,6 +14,9 @@ namespace Eldoria.AI
     public class CorruptedEliteDecorator : MonoBehaviour
     {
         public static readonly Color EliteAuraColor = new Color32(0xF4, 0xC4, 0x30, 0xFF);
+        public static readonly EliteAffix[] AllGddAffixes = { EliteAffix.Molten, EliteAffix.Vampiric, EliteAffix.Hasted };
+
+        private static readonly System.Random SharedRng = new System.Random();
 
         [SerializeField] private List<EliteAffix> affixes = new List<EliteAffix>();
 
@@ -33,7 +36,7 @@ namespace Eldoria.AI
             {
                 if (affixes.Count == 0)
                 {
-                    RollProceduralAffixes(new System.Random(), affixes);
+                    RollProceduralAffixes(SharedRng, affixes);
                 }
                 ApplyTo(enemy, affixes);
             }
@@ -42,12 +45,12 @@ namespace Eldoria.AI
         public static void RollProceduralAffixes(System.Random rng, List<EliteAffix> output, int count = 0)
         {
             output.Clear();
-            EliteAffix[] pool = { EliteAffix.Molten, EliteAffix.Vampiric, EliteAffix.Hasted };
-            int targetCount = count > 0 ? Mathf.Clamp(count, 1, 2) : rng.Next(1, 3);
-            var available = new List<EliteAffix>(pool);
+            System.Random rollRng = rng ?? SharedRng;
+            int targetCount = count > 0 ? Mathf.Clamp(count, 1, 2) : rollRng.Next(1, 3);
+            var available = new List<EliteAffix>(AllGddAffixes);
             for (int i = 0; i < targetCount && available.Count > 0; i++)
             {
-                int idx = rng.Next(0, available.Count);
+                int idx = rollRng.Next(0, available.Count);
                 output.Add(available[idx]);
                 available.RemoveAt(idx);
             }
@@ -67,10 +70,43 @@ namespace Eldoria.AI
                     if (fixedAffixes[i] != EliteAffix.None) dec.affixes.Add(fixedAffixes[i]);
                 }
             }
-            if (dec.affixes.Count == 0) RollProceduralAffixes(new System.Random(), dec.affixes);
+            if (dec.affixes.Count == 0) RollProceduralAffixes(SharedRng, dec.affixes);
 
             dec.ApplyTo(target, dec.affixes);
             return dec;
+        }
+
+        public static string FormatAffixTag(IReadOnlyList<EliteAffix> affixes)
+        {
+            if (affixes == null || affixes.Count == 0) return string.Empty;
+            var parts = new List<string>(affixes.Count);
+            for (int i = 0; i < affixes.Count; i++)
+            {
+                if (affixes[i] != EliteAffix.None) parts.Add(affixes[i].ToString());
+            }
+            return parts.Count > 0 ? "[" + string.Join(" · ", parts) + "]" : string.Empty;
+        }
+
+        public static string FormatAffixRichTag(IReadOnlyList<EliteAffix> affixes)
+        {
+            if (affixes == null || affixes.Count == 0) return string.Empty;
+            var parts = new List<string>(affixes.Count);
+            for (int i = 0; i < affixes.Count; i++)
+            {
+                switch (affixes[i])
+                {
+                    case EliteAffix.Molten:
+                        parts.Add("<color=#FF6B1A>Molten</color>");
+                        break;
+                    case EliteAffix.Vampiric:
+                        parts.Add("<color=#FF4D79>Vampiric</color>");
+                        break;
+                    case EliteAffix.Hasted:
+                        parts.Add("<color=#40E0FF>Hasted</color>");
+                        break;
+                }
+            }
+            return parts.Count > 0 ? "[" + string.Join(" · ", parts) + "]" : string.Empty;
         }
 
         private void ApplyTo(EnemyBase target, List<EliteAffix> chosen)

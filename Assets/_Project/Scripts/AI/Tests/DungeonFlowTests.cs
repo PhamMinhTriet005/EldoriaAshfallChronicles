@@ -158,6 +158,32 @@ namespace Eldoria.AI.Tests
 
             Assert.IsTrue(z1.IsCleared, "Zone 1 should clear when all 7 Ash Husks are defeated");
             Assert.IsFalse(barrier1.IsLocked, "Gate 1->2 should unlock after clearing Zone 1");
+
+            // Verify Zone 3 Gauntlet uses random Corrupted Elite archetype & GDD affixes (not hardcoded)
+            ZoneEncounterController z3 = GameObject.Find("Zone3_Gauntlet").GetComponent<ZoneEncounterController>();
+            Assert.IsNotNull(z3);
+            ZoneSpawnEntry eliteCfg = null;
+            for (int i = 0; i < z3.SpawnEntries.Count; i++)
+            {
+                if (z3.SpawnEntries[i].PromoteToElite)
+                {
+                    eliteCfg = z3.SpawnEntries[i];
+                    break;
+                }
+            }
+            Assert.IsNotNull(eliteCfg, "Zone 3 must include a Tier 3 Corrupted Elite entry");
+            Assert.IsTrue(eliteCfg.RandomizeEliteArchetype, "Zone 3 Elite archetype should be randomized across GDD Tier 1-2 units");
+            Assert.IsTrue(eliteCfg.FixedAffixes == null || eliteCfg.FixedAffixes.Length == 0, "Zone 3 Elite affixes must not be hardcoded");
+
+            z3.BeginEncounter();
+            yield return null;
+            CorruptedEliteDecorator z3Elite = Object.FindAnyObjectByType<CorruptedEliteDecorator>();
+            Assert.IsNotNull(z3Elite, "Zone 3 should spawn a CorruptedEliteDecorator champion");
+            Assert.GreaterOrEqual(z3Elite.Affixes.Count, 1);
+            Assert.LessOrEqual(z3Elite.Affixes.Count, 2);
+            if (z3Elite.Affixes.Count == 2) Assert.AreNotEqual(z3Elite.Affixes[0], z3Elite.Affixes[1]);
+            Assert.IsFalse(string.IsNullOrEmpty(CorruptedEliteDecorator.FormatAffixTag(z3Elite.Affixes)));
+            z3.ResetZone();
         }
 
         [UnityTest]
