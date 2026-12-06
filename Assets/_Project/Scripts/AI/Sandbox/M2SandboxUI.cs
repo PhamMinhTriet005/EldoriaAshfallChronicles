@@ -27,6 +27,9 @@ namespace Eldoria.AI.Sandbox
 
         private readonly LootGenerator forgeGenerator = new LootGenerator();
         private Vector2 bagScroll;
+        private Vector2 lootScroll;
+        private int hoveredLootIndex = -1;
+        private static Texture2D darkPanelTex;
 
         private PlayerCombatant player;
         private PlayerController controller;
@@ -43,11 +46,20 @@ namespace Eldoria.AI.Sandbox
         private void OnEnable()
         {
             CombatEvents.StatusBanner += OnStatusBanner;
+            WorldLootDrop.OnInteractIntercept = OnWorldLootInteract;
         }
 
         private void OnDisable()
         {
             CombatEvents.StatusBanner -= OnStatusBanner;
+            if (WorldLootDrop.OnInteractIntercept == OnWorldLootInteract)
+                WorldLootDrop.OnInteractIntercept = null;
+        }
+
+        private bool OnWorldLootInteract(WorldLootDrop drop)
+        {
+            if (drop == null) return false;
+            return M2LootPopupState.OpenForNearbyDrops(drop.transform.position, 2.8f);
         }
 
         private void OnStatusBanner(string msg)
@@ -104,6 +116,18 @@ namespace Eldoria.AI.Sandbox
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
 
+            if (M2LootPopupState.IsOpen)
+            {
+                if (kb.escapeKey.wasPressedThisFrame || (player != null && Vector2.Distance(player.transform.position, M2LootPopupState.AnchorPosition) > 4.5f))
+                {
+                    M2LootPopupState.Close();
+                }
+                else if (kb.eKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
+                {
+                    M2LootPopupState.TakeAll(inventory, wallet, player);
+                }
+            }
+
             if (kb.iKey.wasPressedThisFrame)
             {
                 inventoryOpen = !inventoryOpen;
@@ -151,6 +175,7 @@ namespace Eldoria.AI.Sandbox
             DrawInteractPrompt();
             DrawBanner();
 
+            if (M2LootPopupState.IsOpen) DrawLootPopup();
             if (inventoryOpen) DrawInventoryAndForgeWindow();
             if (DungeonRunManager.Active != null && DungeonRunManager.Active.ExtractionModalOpen) DrawExtractionModal();
         }
@@ -240,10 +265,87 @@ namespace Eldoria.AI.Sandbox
                 IInteractable inter = hits[i].GetComponentInParent<IInteractable>();
                 if (inter != null && inter.CanInteract(player.ClientId))
                 {
-                    GUI.Box(new Rect((Screen.width - 360) * 0.5f, Screen.height - 95, 360, 32), inter.InteractPrompt);
+                    string text = inter.InteractPrompt;
+                    if (inter is WorldLootDrop)
+                    {
+                        int count = M2LootPopupState.CountNearbyDrops(player.transform.position, 2.8f);
+                        if (count > 1) text = $"[G] Open Loot Pile ({count} items)";
+                    }
+                    GUI.Box(new Rect((Screen.width - 480) * 0.5f, Screen.height - 95, 480, 32), text);
                     return;
                 }
             }
+        }
+
+        private void DrawLootPopup()
+        {
+            if (darkPanelTex == null)
+            {
+                darkPanelTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                darkPanelTex.SetPixel(0, 0, new Color(0.08f, 0.08f, 0.11f, 0.96f));
+                darkPanelTex.Apply();
+            }
+
+            const float w = 360f;
+            const float h = 340f;
+            float x = Mathf.Clamp(Screen.width * 0.55f, 16f, Mathf.Max(16f, Screen.width - w - 16f));
+            float y = Mathf.Clamp((Screen.height - h) * 0.5f, 20f, Mathf.Max(20f, Screen.height - h - 20f));
+            Rect panel = new Rect(x, y, w, h);
+
+            GUI.DrawTexture(panel, darkPanelTex);
+            GUILayout.BeginArea(panel, GUI.skin.window);
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"<color=#F4C430><b>{M2LootPopupState.Title}</b></color>", headerStyle);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label($"<b>{M2LootPopupState.Entries.Count}</b> item(s)", smallStyle);
+            GUILayout.EndHorizontal();
+
+            lootScroll = GUILayout.BeginScrollView(lootScroll, GUILayout.Height(196f));
+            List<LootPopupEntry> entries = M2LootPopupState.Entries;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                LootPopupEntry entry = entries[i];
+                if (entry == null) continue;
+
+                GUILayout.BeginHorizontal(GUI.skin.box, GUILayout.Height(36f));
+                Rect iconRect = GUILayoutUtility.GetRect(28f, 28f, GUILayout.Width(28f), GUILayout.Height(28f));
+                Sprite sp = entry.Item != null && entry.Item.CachedIcon != null
+                    ? entry.Item.CachedIcon
+                    : ItemIconRegistry.GetIcon(entry.IconKey);
+                DrawSpriteOrSwatch(iconRect, sp, entry.RarityColor);
+
+                string hex = ColorUtility.ToHtmlStringRGB(entry.RarityColor);
+                if (GUILayout.Button($"<color=#{hex}><b>{entry.DisplayLabel}</b></color>\n<size=10><color=#BBBBBB>{entry.Subtitle}</color></size>", smallStyle, GUILayout.Height(32f)))
+                {
+                    M2LootPopupState.TakeEntry(i, inventory, wallet, player);
+                    GUILayout.EndHorizontal();
+                    break;
+                }
+                if (Event.current.type == EventType.Repaint && GUILayoutUtility.GetLastRect().Contains(Event.current.mousePosition))
+                {
+                    hoveredLootIndex = i;
+                }
+                GUILayout.EndHorizontal();
+            }
+            GUILayout.EndScrollView();
+
+            int previewIdx = (hoveredLootIndex >= 0 && hoveredLootIndex < entries.Count) ? hoveredLootIndex : 0;
+            string preview = entries.Count > 0 && entries[previewIdx] != null ? entries[previewIdx].QuickStats : string.Empty;
+            GUILayout.Box(string.IsNullOrEmpty(preview) ? "Click an item row to loot it, or press [E]/[Space] to Loot All." : preview, smallStyle, GUILayout.Height(46f));
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Loot All [E / Space]", GUILayout.Height(30f)))
+            {
+                M2LootPopupState.TakeAll(inventory, wallet, player);
+            }
+            if (GUILayout.Button("Close [Esc]", GUILayout.Height(30f), GUILayout.Width(105f)))
+            {
+                M2LootPopupState.Close();
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.EndArea();
         }
 
         private void DrawBanner()
@@ -426,9 +528,14 @@ namespace Eldoria.AI.Sandbox
         {
             if (item == null) return;
             Sprite sp = item.CachedIcon != null ? item.CachedIcon : ItemIconRegistry.GetIcon(item.BaseData != null ? item.BaseData.IconResourceKey : null);
+            DrawSpriteOrSwatch(rect, sp, ItemInstance.GetRarityColor(item.Rarity));
+        }
+
+        private static void DrawSpriteOrSwatch(Rect rect, Sprite sp, Color fallbackColor)
+        {
             if (sp == null || sp.texture == null)
             {
-                GUI.color = ItemInstance.GetRarityColor(item.Rarity);
+                GUI.color = fallbackColor;
                 GUI.DrawTexture(new Rect(rect.x + 4, rect.y + 4, rect.width - 8, rect.height - 8), Texture2D.whiteTexture);
                 GUI.color = Color.white;
                 return;

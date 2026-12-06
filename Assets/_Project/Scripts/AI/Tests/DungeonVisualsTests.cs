@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Eldoria.AI.Dungeon;
 using Eldoria.Combat;
+using Eldoria.Combat.Inventory;
 using Eldoria.Combat.Loot;
 using Eldoria.Core;
 using NUnit.Framework;
@@ -52,6 +53,41 @@ namespace Eldoria.AI.Tests
             Assert.AreSame(sp, ItemIconRegistry.GetIcon("Axe"));
             Assert.AreSame(sp, ItemIconRegistry.GetCurrencyIcon(CurrencyType.UnstableEmber));
             Assert.IsNull(ItemIconRegistry.GetIcon("NonExistentKey_XYZ"));
+        }
+
+        [Test]
+        public void WitcherLootPopup_SupportsSingleTakeTakeAllAndAutoClose()
+        {
+            var go = new GameObject("LootPopupTestPlayer");
+            var inv = go.AddComponent<PlayerInventory>();
+            var wallet = go.AddComponent<PlayerWallet>();
+            var gen = new LootGenerator(seed: 7);
+
+            var backing = new List<LootPopupEntry>
+            {
+                LootPopupEntry.FromGear(gen.GenerateByBaseId("staff_eternal_pyre", 5)),
+                LootPopupEntry.FromGear(gen.GenerateByBaseId("ember_katana", 5)),
+                LootPopupEntry.FromCurrency(CurrencyType.AshShards, 60),
+                LootPopupEntry.FromCurrency(CurrencyType.UnstableEmber, 40)
+            };
+
+            M2LootPopupState.OpenForChest("Test Chest", Vector2.zero, backing);
+            Assert.IsTrue(M2LootPopupState.IsOpen);
+            Assert.AreEqual(4, M2LootPopupState.Entries.Count);
+
+            Assert.IsTrue(M2LootPopupState.TakeEntry(1, inv, wallet, null));
+            Assert.AreEqual(1, inv.Container.Bag.Count);
+            Assert.AreEqual(3, backing.Count);
+            Assert.IsTrue(M2LootPopupState.IsOpen);
+
+            int took = M2LootPopupState.TakeAll(inv, wallet, null);
+            Assert.AreEqual(3, took);
+            Assert.AreEqual(2, inv.Container.Bag.Count);
+            Assert.AreEqual(60, wallet.AshShards);
+            Assert.AreEqual(40, wallet.UnstableEmber);
+            Assert.IsFalse(M2LootPopupState.IsOpen);
+
+            Object.DestroyImmediate(go);
         }
 
         [UnityTest]

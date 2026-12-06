@@ -38,8 +38,19 @@ namespace Eldoria.Combat.Inventory
         private Vector2 targetPos;
         private bool consumed;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetLootStaticHooks()
+        {
+            OnInteractIntercept = null;
+        }
+
+        public static System.Func<WorldLootDrop, bool> OnInteractIntercept;
+
         public ItemInstance Item => item;
         public WorldDropKind DropKind => dropKind;
+        public int CurrencyAmount => currencyAmount;
+        public CurrencyType Currency => dropKind == WorldDropKind.UnstableEmber ? CurrencyType.UnstableEmber : CurrencyType.AshShards;
+        public bool IsConsumed => consumed;
 
         public string InteractPrompt
         {
@@ -170,6 +181,8 @@ namespace Eldoria.Combat.Inventory
         public void InteractServer(ulong clientId)
         {
             if (consumed) return;
+            if (OnInteractIntercept != null && OnInteractIntercept(this)) return;
+
             int playerLayer = PhysicsLayers.PlayerLayer;
             Collider2D hit = playerLayer >= 0
                 ? Physics2D.OverlapCircle(transform.position, 2.2f, 1 << playerLayer)
@@ -177,6 +190,14 @@ namespace Eldoria.Combat.Inventory
 
             GameObject playerGo = hit != null ? hit.gameObject : GameObject.FindWithTag("Player");
             if (playerGo != null) TryCollectBy(playerGo);
+        }
+
+        public void ConsumeSilent()
+        {
+            if (consumed) return;
+            consumed = true;
+            if (pickupClip != null) AudioSource.PlayClipAtPoint(pickupClip, transform.position, 0.7f);
+            Destroy(gameObject);
         }
 
         private void TryCollectBy(GameObject playerGo)

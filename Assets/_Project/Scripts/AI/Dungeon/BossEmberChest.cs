@@ -26,7 +26,10 @@ namespace Eldoria.AI.Dungeon
 
         public bool IsOpened { get; private set; }
         public bool UseExistingMapVisual => useExistingMapVisual;
-        public string InteractPrompt => IsOpened ? $"{chestLabel} (Opened)" : $"[G] Open {chestLabel}";
+        public IReadOnlyList<LootPopupEntry> Contents => contents;
+        public string InteractPrompt => !IsOpened
+            ? $"[G] Open {chestLabel}"
+            : (contents.Count > 0 ? $"[G] Loot {chestLabel} ({contents.Count} items)" : $"{chestLabel} (Empty)");
 
         private SpriteRenderer sr;
         private SpriteRenderer glowRenderer;
@@ -34,6 +37,7 @@ namespace Eldoria.AI.Dungeon
         private M2SpriteAnimator2D chestAnimator;
         private CircleCollider2D triggerCol;
         private readonly List<Tilemap> targetTilemaps = new List<Tilemap>();
+        private readonly List<LootPopupEntry> contents = new List<LootPopupEntry>();
         private Vector3Int[] paintedChestCells;
 
         public void Configure(string label, bool useMapVisual, int variant = 0, Grid dungeonGrid = null, Vector3Int[] mapCells = null)
@@ -153,49 +157,59 @@ namespace Eldoria.AI.Dungeon
             glowRenderer.color = new Color(1f, 0.80f, 0.22f, Mathf.Lerp(0.32f, 0.65f, pulse));
         }
 
-        public bool CanInteract(ulong clientId) => !IsOpened;
+        public bool CanInteract(ulong clientId) => !IsOpened || contents.Count > 0;
 
         public void InteractServer(ulong clientId)
         {
-            if (IsOpened) return;
-            IsOpened = true;
-
-            SetPaintedCellsVisible(false);
-            if (chestAnimRenderer != null && chestAnimator != null && M2VisualAssets.Active != null && M2VisualAssets.Active.ChestOpenFrames != null)
+            if (!IsOpened)
             {
-                chestAnimRenderer.enabled = true;
-                chestAnimator.PlayOnce(M2VisualAssets.Active.ChestOpenFrames, 10f);
+                IsOpened = true;
+                SetPaintedCellsVisible(false);
+                if (chestAnimRenderer != null && chestAnimator != null && M2VisualAssets.Active != null && M2VisualAssets.Active.ChestOpenFrames != null)
+                {
+                    chestAnimRenderer.enabled = true;
+                    chestAnimator.PlayOnce(M2VisualAssets.Active.ChestOpenFrames, 10f);
+                }
+                M2VfxHelper.PlayPriestAura(transform.position, 1.3f);
+                PopulateChestContents();
+                if (glowRenderer != null) glowRenderer.color = DimGlowColor;
+                if (sr != null && sr.enabled) sr.color = new Color(0.55f, 0.45f, 0.25f, 1f);
             }
-            M2VfxHelper.PlayPriestAura(transform.position, 1.3f);
 
-            Vector2 baseDrop = (Vector2)transform.position + (useExistingMapVisual ? new Vector2(0f, -1.85f) : Vector2.zero);
+            if (contents.Count > 0)
+            {
+                M2LootPopupState.OpenForChest(chestLabel, transform.position, contents);
+                CombatEvents.RaiseStatusBanner($"{chestLabel}: Click items to loot or press [E]/[Space] to Loot All!");
+            }
+        }
+
+        private void PopulateChestContents()
+        {
+            contents.Clear();
             var gen = new LootGenerator();
             LootTableData table = ItemCatalogFactory.CreateBossEmberChestTable();
 
             if (rewardVariant == 1)
             {
-                WorldLootDrop.SpawnGear(gen.GenerateItem(ItemRarity.EmberForged, 5), baseDrop + new Vector2(-0.75f, -0.35f));
-                WorldLootDrop.SpawnGear(gen.GenerateItem(table.RollRarity(new System.Random()), 5), baseDrop + new Vector2(0.75f, -0.35f));
-                WorldLootDrop.SpawnCurrency(CurrencyType.AshShards, 55, baseDrop + new Vector2(-0.45f, -0.85f));
-                WorldLootDrop.SpawnCurrency(CurrencyType.UnstableEmber, 40, baseDrop + new Vector2(0.45f, -0.85f));
-                WorldLootDrop.SpawnCurrency(CurrencyType.EmberSparks, 1, baseDrop + new Vector2(0f, -1.1f));
+                contents.Add(LootPopupEntry.FromGear(gen.GenerateItem(ItemRarity.EmberForged, 5)));
+                contents.Add(LootPopupEntry.FromGear(gen.GenerateItem(table.RollRarity(new System.Random()), 5)));
+                contents.Add(LootPopupEntry.FromCurrency(CurrencyType.AshShards, 55));
+                contents.Add(LootPopupEntry.FromCurrency(CurrencyType.UnstableEmber, 40));
+                contents.Add(LootPopupEntry.FromCurrency(CurrencyType.EmberSparks, 1));
             }
             else
             {
-                WorldLootDrop.SpawnGear(gen.GenerateItem(ItemRarity.Rare, 5), baseDrop + new Vector2(-0.8f, -0.35f));
-                WorldLootDrop.SpawnGear(gen.GenerateItem(ItemRarity.EmberForged, 5), baseDrop + new Vector2(0.8f, -0.35f));
-                WorldLootDrop.SpawnCurrency(CurrencyType.AshShards, 60, baseDrop + new Vector2(-0.45f, -0.85f));
-                WorldLootDrop.SpawnCurrency(CurrencyType.UnstableEmber, 35, baseDrop + new Vector2(0.45f, -0.85f));
+                contents.Add(LootPopupEntry.FromGear(gen.GenerateItem(ItemRarity.Rare, 5)));
+                contents.Add(LootPopupEntry.FromGear(gen.GenerateItem(ItemRarity.EmberForged, 5)));
+                contents.Add(LootPopupEntry.FromCurrency(CurrencyType.AshShards, 60));
+                contents.Add(LootPopupEntry.FromCurrency(CurrencyType.UnstableEmber, 35));
             }
-
-            if (glowRenderer != null) glowRenderer.color = DimGlowColor;
-            if (sr != null && sr.enabled) sr.color = new Color(0.55f, 0.45f, 0.25f, 1f);
-            CombatEvents.RaiseStatusBanner($"{chestLabel} Opened! Collect your Rare & Ember-Forged rewards [G]!");
         }
 
         public void ResetChest()
         {
             IsOpened = false;
+            contents.Clear();
             SetPaintedCellsVisible(true);
             if (chestAnimRenderer != null) chestAnimRenderer.enabled = false;
             if (glowRenderer != null) glowRenderer.color = GlowColor;

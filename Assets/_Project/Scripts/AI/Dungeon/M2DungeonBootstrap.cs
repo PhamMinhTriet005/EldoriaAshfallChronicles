@@ -474,6 +474,7 @@ namespace Eldoria.AI.Dungeon
 
         public static void ClearTransientWorldObjects()
         {
+            M2LootPopupState.Close();
             DestroyAll<Eldoria.Combat.Inventory.WorldLootDrop>();
             DestroyAll<DelayedHazardZone>();
             DestroyAll<ExpandingFireRing2D>();
