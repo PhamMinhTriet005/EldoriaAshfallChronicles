@@ -171,6 +171,7 @@ namespace Eldoria.AI.Sandbox
             EnsureStyles();
 
             DrawTopLeftHud();
+            DrawHubPortalLabels();
             DrawBossBar();
             DrawInteractPrompt();
             DrawBanner();
@@ -213,7 +214,7 @@ namespace Eldoria.AI.Sandbox
                 GUILayout.Label($"Zone: <b>{DungeonRunManager.Active.CurrentZoneName}</b>   Rift: {mins:00}:{secs:00}   N={nPlayers}", smallStyle);
             }
 
-            GUILayout.Label("<color=#CCCCCC>[WASD] Move  [LMB/RMB/Q/E/R] Skills  [Space] Dodge  [1/F] Potion  [G] Loot/Use  [I] Bag/Forge\n[F1/F2/F3] Class  [F5] Reset  [F7] Refill+Currency  [F8] LvUp  [F9] Crypt Map  [F10] N=1..4</color>", smallStyle);
+            GUILayout.Label("<color=#CCCCCC>[WASD] Move  [LMB/RMB/Q/E/R] Skills  [Space] Dodge  [1/F] Potion  [G] Loot/Use  [I] Bag/Forge\n[F1/F2/F3] Class  [F5] Reset  [F7] Refill+Currency  [F8] LvUp  [F9] Realm  [F10] N=1..4</color>", smallStyle);
             GUILayout.EndArea();
         }
 
@@ -494,11 +495,34 @@ namespace Eldoria.AI.Sandbox
             GUILayout.EndArea();
         }
 
+        private void DrawHubPortalLabels()
+        {
+            M2MapModeController mapCtrl = FindAnyObjectByType<M2MapModeController>();
+            if (mapCtrl == null || mapCtrl.CurrentMode != SandboxMapMode.EntranceHub) return;
+            Camera cam = Camera.main;
+            if (cam == null) return;
+
+            DrawWorldPortalLabel(cam, M2EntranceHubBuilder.LeftPortalPosition + new Vector2(0f, 1.55f),
+                "<color=#FF8866><b>FORGOTTEN CRYPT</b></color>\n<color=#E8DFD0>(5-Zone Dungeon)</color>");
+            DrawWorldPortalLabel(cam, M2EntranceHubBuilder.RightPortalPosition + new Vector2(0f, 1.55f),
+                "<color=#66D9FF><b>CONTESTED FRONTIER</b></color>\n<color=#E8DFD0>(Open Map · Ignis-Vahl)</color>");
+        }
+
+        private void DrawWorldPortalLabel(Camera cam, Vector2 worldPos, string labelText)
+        {
+            Vector3 sp = cam.WorldToScreenPoint(new Vector3(worldPos.x, worldPos.y, 0f));
+            if (sp.z <= 0f) return;
+            float guiY = Screen.height - sp.y;
+            Rect box = new Rect(sp.x - 105f, guiY - 24f, 210f, 44f);
+            GUI.Box(box, GUIContent.none);
+            GUI.Label(box, labelText, smallStyle);
+        }
+
         private void DrawExtractionModal()
         {
             DungeonRunManager run = DungeonRunManager.Active;
-            Rect modal = new Rect((Screen.width - 440) * 0.5f, (Screen.height - 280) * 0.5f, 440, 280);
-            GUILayout.BeginArea(modal, "Dungeon Extraction Summary", GUI.skin.window);
+            Rect modal = new Rect((Screen.width - 440) * 0.5f, (Screen.height - 310) * 0.5f, 440, 310);
+            GUILayout.BeginArea(modal, "Forgotten Crypt Extraction Summary", GUI.skin.window);
             GUILayout.Label($"<b>Run Status:</b> {run.RunState}", headerStyle);
             GUILayout.Label($"<b>Enemies Defeated:</b> {run.EnemiesDefeated}", smallStyle);
             GUILayout.Label($"<b>XP Earned:</b> {run.XpEarnedThisRun}", smallStyle);
@@ -507,15 +531,20 @@ namespace Eldoria.AI.Sandbox
                 GUILayout.Label($"<b>Current Currencies:</b> {wallet.AshShards} Ash Shards | {wallet.UnstableEmber} Unstable Ember | {wallet.EmberSparks} Ember Sparks", smallStyle);
             }
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Restart 5-Zone Dungeon"))
+            if (GUILayout.Button("Restart Forgotten Crypt (Dungeon)"))
             {
                 run.ExtractionModalOpen = false;
                 FindAnyObjectByType<M2DungeonBootstrap>()?.ResetFullDungeon();
             }
-            if (GUILayout.Button("Enter Forgotten Crypt Open Map [F9]"))
+            if (GUILayout.Button("Enter Contested Frontier (Open Map)"))
             {
                 run.ExtractionModalOpen = false;
                 FindAnyObjectByType<M2MapModeController>()?.SwitchToOpenMap();
+            }
+            if (GUILayout.Button("Return to Ashen Sanctuary (Hub)"))
+            {
+                run.ExtractionModalOpen = false;
+                FindAnyObjectByType<M2MapModeController>()?.SwitchToHub();
             }
             if (GUILayout.Button("Close"))
             {

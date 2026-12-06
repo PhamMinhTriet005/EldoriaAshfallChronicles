@@ -59,6 +59,7 @@ namespace Eldoria.AI.Dungeon
             BuildDungeonContent();
             ConfigureAStarForDungeon();
             EnsureUI();
+            GetComponent<M2MapModeController>()?.SwitchToHub();
         }
 
         private void RegisterVisuals()
@@ -495,6 +496,28 @@ namespace Eldoria.AI.Dungeon
         public void ResetFullDungeon()
         {
             ClearTransientWorldObjects();
+            M2MapModeController mapCtrl = FindAnyObjectByType<M2MapModeController>();
+            SandboxMapMode mode = mapCtrl != null ? mapCtrl.CurrentMode : SandboxMapMode.ForgottenCryptDungeon;
+
+            if (mode == SandboxMapMode.EntranceHub)
+            {
+                mapCtrl?.SwitchToHub();
+                playerCombatant?.Revive(1f);
+                playerCombatant?.RefillPotion(PlayerCombatant.MaxPotionCharges);
+                CombatEvents.RaiseStatusBanner("Ashen Sanctuary Reset! Choose a Realm Portal.");
+                return;
+            }
+
+            if (mode == SandboxMapMode.ContestedFrontierOpenMap)
+            {
+                FindAnyObjectByType<OpenWorldZonePopulator>()?.Rebuild();
+                mapCtrl?.SwitchToOpenMap();
+                playerCombatant?.Revive(1f);
+                playerCombatant?.RefillPotion(PlayerCombatant.MaxPotionCharges);
+                CombatEvents.RaiseStatusBanner("Contested Frontier Reset! Ignis-Vahl awaits.");
+                return;
+            }
+
             for (int i = 0; i < zones.Count; i++) zones[i]?.ResetZone();
             for (int i = 0; i < bossChests.Count; i++) bossChests[i]?.ResetChest();
             DungeonRunManager.Active?.ResetRun();
@@ -504,7 +527,7 @@ namespace Eldoria.AI.Dungeon
                 playerCombatant?.Revive(1f);
                 playerCombatant?.RefillPotion(PlayerCombatant.MaxPotionCharges);
             }
-            CombatEvents.RaiseStatusBanner("Dungeon Reset! Enter Zone 1 to begin.");
+            CombatEvents.RaiseStatusBanner("Forgotten Crypt Reset! Enter Zone 1 to begin.");
         }
     }
 }

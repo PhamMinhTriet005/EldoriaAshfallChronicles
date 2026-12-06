@@ -39,6 +39,12 @@ namespace Eldoria.AI.Tests
             Assert.IsNotNull(boot);
             Assert.IsNotNull(mapCtrl);
             Assert.IsNotNull(boot.OpenMapGrid, "OpenMap Grid [OFF] must be discovered");
+            Assert.AreEqual(SandboxMapMode.EntranceHub, mapCtrl.CurrentMode);
+
+            // Enter Forgotten Crypt (5-Zone Dungeon) first to validate dungeon props
+            mapCtrl.SwitchToDungeon();
+            yield return null;
+            Assert.AreEqual(SandboxMapMode.ForgottenCryptDungeon, mapCtrl.CurrentMode);
 
             // Verify Zone 3 painted spike alignment (2 patches) & Zone 5 dual painted chests (2 chests)
             DungeonTrapHazard[] traps = Object.FindObjectsByType<DungeonTrapHazard>(FindObjectsInactive.Exclude);
@@ -56,11 +62,11 @@ namespace Eldoria.AI.Tests
             BossEmberChest[] chests = Object.FindObjectsByType<BossEmberChest>(FindObjectsInactive.Exclude);
             Assert.AreEqual(2, chests.Length, "Zone 5 must bind onto Triet's 2 painted chests without a 3rd extra chest");
 
-            // Switch to Forgotten Crypt Open Map
+            // Switch to Contested Frontier (Open Map)
             mapCtrl.SwitchToOpenMap();
             yield return null;
 
-            Assert.AreEqual(SandboxMapMode.ForgottenCryptOpenMap, mapCtrl.CurrentMode);
+            Assert.AreEqual(SandboxMapMode.ContestedFrontierOpenMap, mapCtrl.CurrentMode);
             Assert.IsTrue(boot.OpenMapGrid.gameObject.activeSelf);
             Assert.IsFalse(boot.DungeonGrid.gameObject.activeSelf);
             Assert.AreEqual(ScalingMode.OpenWorldProximity, DifficultyScaler.Active.Mode);
@@ -89,10 +95,15 @@ namespace Eldoria.AI.Tests
             UnstableEmberNode[] nodes = Object.FindObjectsByType<UnstableEmberNode>(FindObjectsInactive.Exclude);
             Assert.AreEqual(3, nodes.Length);
 
-            // Switch back to 5-Zone Dungeon
+            // Return to Ashen Sanctuary (Entrance Hub)
+            mapCtrl.SwitchToHub();
+            yield return null;
+            Assert.AreEqual(SandboxMapMode.EntranceHub, mapCtrl.CurrentMode);
+
+            // Switch back to Forgotten Crypt (5-Zone Dungeon)
             mapCtrl.SwitchToDungeon();
             yield return null;
-            Assert.AreEqual(SandboxMapMode.Dungeon5Zone, mapCtrl.CurrentMode);
+            Assert.AreEqual(SandboxMapMode.ForgottenCryptDungeon, mapCtrl.CurrentMode);
             Assert.IsTrue(boot.DungeonGrid.gameObject.activeSelf);
             Assert.IsFalse(boot.OpenMapGrid.gameObject.activeSelf);
             Assert.AreEqual(ScalingMode.InstancedDungeon, DifficultyScaler.Active.Mode);

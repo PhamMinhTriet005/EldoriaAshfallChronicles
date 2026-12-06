@@ -247,8 +247,8 @@ namespace Eldoria.AI.Dungeon
             returnPortal.transform.SetParent(openWorldRoot.transform, false);
             returnPortal.transform.position = SnapToNearestDryGround(new Vector2(-4.5f, 1.5f));
             var portal = returnPortal.AddComponent<ExtractionPortal>();
-            portal.Configure("[G] Return to 5-Zone Dungeon [F9]");
-            portal.Activated += () => FindAnyObjectByType<M2MapModeController>()?.SwitchToDungeon();
+            portal.Configure("[G] Return to Ashen Sanctuary (Entrance Hub)", openSummaryModal: false);
+            portal.Activated += () => FindAnyObjectByType<M2MapModeController>()?.SwitchToHub();
 
             // 3 Harvestable Unstable Ember Nodes on verified dry-ground clearings
             CreateEmberNode("EmberNode_West", SnapToNearestDryGround(new Vector2(-7.5f, 3.5f)));

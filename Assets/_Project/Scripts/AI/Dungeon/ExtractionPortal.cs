@@ -11,14 +11,24 @@ namespace Eldoria.AI.Dungeon
     public class ExtractionPortal : MonoBehaviour, IInteractable
     {
         [SerializeField] private string prompt = "[G] Extract & View Run Summary / Switch Map";
+        [SerializeField] private bool openSummaryOnInteract = true;
 
         public event Action Activated;
 
         public string InteractPrompt => prompt;
 
-        public void Configure(string customPrompt)
+        private SpriteRenderer sr;
+        private Color portalColor = new Color32(0x00, 0xA8, 0xE8, 0xFF);
+
+        public void Configure(string customPrompt, bool openSummaryModal = true, Color? overrideTint = null)
         {
             prompt = customPrompt;
+            openSummaryOnInteract = openSummaryModal;
+            if (overrideTint.HasValue)
+            {
+                portalColor = overrideTint.Value;
+                if (sr != null) sr.color = portalColor;
+            }
         }
 
         private void Awake()
@@ -28,10 +38,10 @@ namespace Eldoria.AI.Dungeon
             col.isTrigger = true;
             col.radius = 1.4f;
 
-            var sr = GetComponent<SpriteRenderer>();
+            sr = GetComponent<SpriteRenderer>();
             if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
             if (sr.sprite == null) sr.sprite = CreatePortalSprite();
-            sr.color = new Color32(0x00, 0xA8, 0xE8, 0xFF); // Azure & Soul Cyan
+            sr.color = portalColor;
             M2VisualHelper.ApplySpriteSorting(sr, 6);
         }
 
@@ -45,7 +55,10 @@ namespace Eldoria.AI.Dungeon
         public void InteractServer(ulong clientId)
         {
             Activated?.Invoke();
-            DungeonRunManager.Active?.OpenExtractionSummary();
+            if (openSummaryOnInteract)
+            {
+                DungeonRunManager.Active?.OpenExtractionSummary();
+            }
         }
 
         private static Sprite portalSprite;

@@ -43,9 +43,25 @@ namespace Eldoria.AI.Tests
             yield return null;
 
             M2DungeonBootstrap boot = Object.FindAnyObjectByType<M2DungeonBootstrap>();
+            M2MapModeController mapCtrl = Object.FindAnyObjectByType<M2MapModeController>();
             Assert.IsNotNull(boot, "M2DungeonBootstrap missing in Sandbox_M2_AI");
+            Assert.IsNotNull(mapCtrl, "M2MapModeController missing in Sandbox_M2_AI");
             Assert.IsNotNull(boot.PlayerCombatant, "PlayerCombatant was not spawned/bound");
             Assert.IsNotNull(DungeonRunManager.Active, "DungeonRunManager missing");
+
+            // First login starts in Ashen Sanctuary (Entrance Hub) with 2 Realm Portals
+            Assert.AreEqual(SandboxMapMode.EntranceHub, mapCtrl.CurrentMode);
+            GameObject cryptPortal = GameObject.Find("HubPortal_ForgottenCrypt");
+            GameObject frontierPortal = GameObject.Find("HubPortal_ContestedFrontier");
+            Assert.IsNotNull(cryptPortal, "HubPortal_ForgottenCrypt missing in Entrance Hub");
+            Assert.IsNotNull(frontierPortal, "HubPortal_ContestedFrontier missing in Entrance Hub");
+            Assert.IsTrue(cryptPortal.activeInHierarchy);
+            Assert.IsTrue(frontierPortal.activeInHierarchy);
+
+            // Enter Forgotten Crypt (5-Zone Dungeon)
+            mapCtrl.SwitchToDungeon();
+            yield return null;
+            Assert.AreEqual(SandboxMapMode.ForgottenCryptDungeon, mapCtrl.CurrentMode);
 
             // Verify A* Pathfinding has walkable nodes across all 5 zones
             Assert.IsNotNull(AstarPath.active, "AstarPath.active missing");
