@@ -17,9 +17,11 @@ namespace Eldoria.UI
             "- Pham Minh Triet: AI, Boss Encounters, Combat & Level Design\n" +
             "- Nguyen Hoang Thong: Lead Gameplay, 2D Physics, Classes & VFX\n" +
             "- Nguyen Le Duc Phu: Networking, UI/UX, Audio & Seasonal Systems\n\n" +
-            "THIRD-PARTY & AUDIO ATTRIBUTIONS\n" +
+            "THIRD-PARTY & ASSET ATTRIBUTIONS\n" +
             "- Unity Netcode for GameObjects & Unity Transport (Unity Companion License)\n" +
             "- A* Pathfinding Project Free (Aron Granberg)\n" +
+            "- Inter Typeface (Rasmus Andersson — SIL OFL 1.1)\n" +
+            "- Custom 2D Pixel Skill Icons & Dark Fantasy UI (Team Authored)\n" +
             "- Original Procedural BGM & Combat SFX (CC0)\n" +
             "- Gameplay SFX (Sonniss GDC Game Audio Bundle)";
 

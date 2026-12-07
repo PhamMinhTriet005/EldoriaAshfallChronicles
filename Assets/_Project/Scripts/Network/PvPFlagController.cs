@@ -1,6 +1,7 @@
 using Eldoria.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 namespace Eldoria.Network
 {
@@ -15,6 +16,7 @@ namespace Eldoria.Network
         public const float OutpostRespawnSeconds = 5f;
 
         [SerializeField] private ulong localClientId;
+        [SerializeField] private Key toggleKey = Key.P;
         [SerializeField] private bool isPvPEnabled;
         [SerializeField] private bool isChanneling;
         [SerializeField] private float channelElapsed;
@@ -23,6 +25,7 @@ namespace Eldoria.Network
         private bool pendingTargetState;
         private ZoneId activeZone = ZoneId.SanctuaryOfCinders;
 
+        public Key ToggleKey => toggleKey;
         public bool IsPvPEnabled => isPvPEnabled;
         public bool IsChanneling => isChanneling;
         public float ChannelProgress => isChanneling ? Mathf.Clamp01(channelElapsed / ChannelDurationSeconds) : 0f;
@@ -31,6 +34,12 @@ namespace Eldoria.Network
         public bool IsAwaitingRespawn => outpostRespawnRemaining > 0f;
 
         public static bool CanFlagInZone(ZoneId zone) => zone != ZoneId.SanctuaryOfCinders;
+
+        public void SetToggleKey(Key key)
+        {
+            if (key != Key.None && key != Key.Escape)
+                toggleKey = key;
+        }
 
         public void SetCurrentZone(ZoneId zone)
         {
@@ -47,10 +56,11 @@ namespace Eldoria.Network
         private void Update()
         {
             Keyboard kb = Keyboard.current;
-            if (kb != null)
+            if (kb != null && toggleKey != Key.None)
             {
                 bool altHeld = kb.leftAltKey.isPressed || kb.rightAltKey.isPressed;
-                if (altHeld && kb.pKey.wasPressedThisFrame)
+                KeyControl keyControl = kb[toggleKey];
+                if (altHeld && keyControl != null && keyControl.wasPressedThisFrame)
                     TogglePvPRequest(activeZone);
             }
 

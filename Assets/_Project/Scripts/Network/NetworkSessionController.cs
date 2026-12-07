@@ -1,4 +1,7 @@
 using System;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using UnityEngine;
 #if ELDORIA_NGO
 using Unity.Netcode;
@@ -171,6 +174,50 @@ namespace Eldoria.Network
                 NetworkManager.Singleton.Shutdown();
 #endif
             SessionStateChanged?.Invoke("");
+        }
+
+        public static string GetLocalLanIPv4()
+        {
+            try
+            {
+                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up)
+                        continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
+                        ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel)
+                        continue;
+
+                    foreach (UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily == AddressFamily.InterNetwork &&
+                            !IPAddress.IsLoopback(ua.Address))
+                        {
+                            return ua.Address.ToString();
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback below
+            }
+
+            try
+            {
+                IPHostEntry host = Dns.GetHostEntry(Dns.GetHostName());
+                foreach (IPAddress ip in host.AddressList)
+                {
+                    if (ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
+                        return ip.ToString();
+                }
+            }
+            catch
+            {
+                // Ignore DNS failures when offline
+            }
+
+            return DefaultAddress;
         }
 
 #if ELDORIA_NGO

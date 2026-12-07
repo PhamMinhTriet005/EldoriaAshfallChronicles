@@ -275,7 +275,7 @@ namespace Eldoria.UI
             }
 
             RefreshZoneAndPvP();
-            HandleChatEnterShortcut();
+            HandleChatShortcuts();
         }
 
         private void BindChatSubmitListener()
@@ -299,15 +299,22 @@ namespace Eldoria.UI
             }
         }
 
-        private void HandleChatEnterShortcut()
+        private void HandleChatShortcuts()
         {
-            bool focusedNow = chatInputField != null && chatInputField.isFocused;
+            if (chatInputField == null || !chatInputField.gameObject.activeInHierarchy)
+                return;
 
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.tabKey.wasPressedThisFrame && !IsAnotherInputFieldSelected())
+            {
+                int nextChannel = ((int)activeChannel + 1) % 4;
+                SetChatChannel(nextChannel);
+            }
+
+            bool focusedNow = chatInputField.isFocused;
             if (!focusedNow &&
                 !wasChatFocusedLastFrame &&
                 Time.frameCount != lastSubmitFrame &&
-                chatInputField != null &&
-                chatInputField.gameObject.activeInHierarchy &&
                 WasEnterPressedThisFrame() &&
                 !IsAnotherInputFieldSelected())
             {
@@ -502,7 +509,8 @@ namespace Eldoria.UI
             if (potionKeyLabel != null)
             {
                 Key pKey = settingsManager != null ? settingsManager.State.GetKey("Potion") : Key.Digit1;
-                potionKeyLabel.text = pKey == Key.Digit1 ? "1/F" : pKey.ToString();
+                bool showDual = pKey == Key.Digit1 && (settingsManager == null || !settingsManager.State.IsKeyUsed(Key.F, "Potion"));
+                potionKeyLabel.text = showDual ? "1/F" : pKey == Key.Digit1 ? "1" : pKey.ToString();
             }
 
             if (lastSkillSlots != null)

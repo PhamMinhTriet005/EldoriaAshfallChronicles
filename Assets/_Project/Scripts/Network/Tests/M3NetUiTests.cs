@@ -176,5 +176,57 @@ namespace Eldoria.M3.Tests
             Assert.That(season.LegacyMasteryLevel, Is.EqualTo(2));
             Assert.That(season.SeasonNumber, Is.EqualTo(2));
         }
+
+        [Test]
+        public void SettingsManager_AppliesInputOverrides_AndSyncsPvPToggleKey()
+        {
+            var go = new GameObject("SettingsOverrideTest");
+            var asset = ScriptableObject.CreateInstance<InputActionAsset>();
+            try
+            {
+                var map = new InputActionMap("Player");
+                map.AddAction("Skill1", binding: "<Keyboard>/q");
+                map.AddAction("Skill2", binding: "<Keyboard>/e");
+                map.AddAction("Skill3", binding: "<Keyboard>/r");
+                var potion = map.AddAction("Potion", binding: "<Keyboard>/1");
+                potion.AddBinding("<Keyboard>/f");
+                map.AddAction("Interact", binding: "<Keyboard>/g");
+                asset.AddActionMap(map);
+
+                var pvp = go.AddComponent<PvPFlagController>();
+                var mgr = go.AddComponent<SettingsManager>();
+                mgr.SetPersistenceEnabled(false);
+                mgr.Configure(null, pvp);
+                mgr.ResetToDefaults();
+
+                Assert.IsTrue(mgr.RebindKey("Skill1", Key.T, out _));
+                Assert.IsTrue(mgr.RebindKey("Hybrid", Key.Y, out _));
+                Assert.IsTrue(mgr.RebindKey("Potion", Key.H, out _));
+                Assert.IsTrue(mgr.RebindKey("PvPToggle", Key.K, out _));
+
+                mgr.ApplyInputActionOverrides(asset);
+
+                Assert.That(pvp.ToggleKey, Is.EqualTo(Key.K));
+                Assert.That(map.FindAction("Skill1").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/t"));
+                Assert.That(map.FindAction("Skill3").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/y"));
+                Assert.That(map.FindAction("Potion").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/h"));
+                Assert.That(map.FindAction("Potion").bindings[1].effectivePath, Is.EqualTo("<Keyboard>/h"));
+
+                mgr.ResetToDefaults();
+                mgr.ApplyInputActionOverrides(asset);
+
+                Assert.That(pvp.ToggleKey, Is.EqualTo(Key.P));
+                Assert.That(map.FindAction("Skill1").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/q"));
+                Assert.That(map.FindAction("Skill3").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/r"));
+                Assert.That(map.FindAction("Potion").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/1"));
+                Assert.That(map.FindAction("Potion").bindings[1].effectivePath, Is.EqualTo("<Keyboard>/f"));
+                Assert.That(map.FindAction("Interact").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/g"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(asset);
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

@@ -105,7 +105,7 @@ namespace Eldoria.UI.Editor
             // 3. Managers Root
             GameObject mgrRoot = CreateChild(root, "M3_ManagersRoot");
             var settingsMgr = mgrRoot.AddComponent<SettingsManager>();
-            settingsMgr.Configure(audioMix);
+            settingsMgr.Configure(audioMix, pvp);
             var seasonMgr = mgrRoot.AddComponent<SeasonalResetManager>();
             var screenFlow = mgrRoot.AddComponent<ScreenFlowController>();
             var hudCtrl = mgrRoot.AddComponent<CombatHudController>();
@@ -139,6 +139,7 @@ namespace Eldoria.UI.Editor
                 session, avatar, zoneRouter, pvp, nameInput, addrInput, sessionStatus, selectSummary, rewardLabel);
 
             // Overlays (always on top, inactive at rest)
+            hubScreen.transform.SetSiblingIndex(combatScreen.transform.GetSiblingIndex());
             BuildSettingsOverlay(canvasGo, font, boldFont, uiSprite, settingsOverlay, settingsMgr, screenFlow);
             BuildSeasonalOverlay(canvasGo, font, boldFont, seasonOverlay, seasonMgr, avatar);
             BuildCreditsOverlay(canvasGo, font, boldFont, creditsOverlay);
@@ -174,9 +175,9 @@ namespace Eldoria.UI.Editor
             nameInput = CreateInputField(card, "Input_PlayerName", "Ashborn", "Character name...", font, null, new Vector2(0f, 94f), new Vector2(540f, 44f));
             AddFrameOutline(nameInput.gameObject, BronzeTrim, 1.2f);
 
-            Text ipHdr = CreateLabel(card, "Lbl_Ip", "SERVER ADDRESS", 11, AccentGold, boldFont, new Vector2(0f, 42f), new Vector2(540f, 18f));
+            Text ipHdr = CreateLabel(card, "Lbl_Ip", "JOIN BY IP", 11, AccentGold, boldFont, new Vector2(0f, 42f), new Vector2(540f, 18f));
             ipHdr.alignment = TextAnchor.MiddleLeft;
-            addrInput = CreateInputField(card, "Input_Address", "127.0.0.1", "Server address...", font, null, new Vector2(0f, 6f), new Vector2(540f, 44f));
+            addrInput = CreateInputField(card, "Input_Address", "127.0.0.1", "Enter Host IP...", font, null, new Vector2(0f, 6f), new Vector2(540f, 44f));
             AddFrameOutline(addrInput.gameObject, BronzeTrim, 1.2f);
 
             CreateDividerLine(card, -36f, 560f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
@@ -191,7 +192,7 @@ namespace Eldoria.UI.Editor
             AddFrameOutline(joinBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(joinBtn.onClick, flow.JoinClientAndProceed);
 
-            Button optionsBtn = CreateButton(card, "Btn_Options", "Options", BtnSecondary, boldFont, null, new Vector2(0f, -148f), new Vector2(170f, 46f));
+            Button optionsBtn = CreateButton(card, "Btn_Options", "Settings", BtnSecondary, boldFont, null, new Vector2(0f, -148f), new Vector2(170f, 46f));
             AddFrameOutline(optionsBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(optionsBtn.onClick, settings.Toggle);
 
@@ -333,19 +334,34 @@ namespace Eldoria.UI.Editor
             GameObject canvas, Font font, Font boldFont, ScreenFlowController flow,
             SettingsOverlayUI settings, SeasonalResetPanelUI season)
         {
-            GameObject panel = CreatePanel(canvas, "Screen_Hub", BgDark, null);
-            GameObject card = CreateAnchoredBox(panel, "HubCard", new Vector2(820f, 540f), PanelCard, null);
+            GameObject panel = CreatePanel(canvas, "Screen_Hub", new Color(0.02f, 0.03f, 0.05f, 0.68f), null);
+            GameObject card = CreateAnchoredBox(panel, "HubCard", new Vector2(820f, 576f), PanelCard, null);
             AddFrameOutline(card, GoldTrim, 1.8f);
 
-            CreateLabel(card, "Title", "SANCTUARY OF CINDERS", 26, AccentGold, boldFont, new Vector2(0f, 222f), new Vector2(760f, 36f));
-            CreateLabel(card, "Desc", "SELECT REALM", 12, TextMuted, boldFont, new Vector2(0f, 190f), new Vector2(760f, 22f));
-            CreateDividerLine(card, 170f, 750f, BronzeTrim);
+            Button closeHubX = CreateButton(card, "Btn_CloseHubX", "X", BtnSecondary, boldFont, null, new Vector2(372f, 250f), new Vector2(34f, 30f));
+            AddFrameOutline(closeHubX.gameObject, BronzeTrim, 1.1f);
+            UnityEventTools.AddVoidPersistentListener(closeHubX.onClick, flow.CloseHubToWorld);
+
+            Text hubTitle = CreateLabel(card, "Title", "SANCTUARY OF CINDERS", 26, AccentGold, boldFont, new Vector2(0f, 242f), new Vector2(680f, 36f));
+            Text hubSub = CreateLabel(card, "Desc", "SELECT REALM", 12, TextMuted, boldFont, new Vector2(0f, 212f), new Vector2(760f, 22f));
+
+            GameObject hostIpBar = CreateRectPanel(card, "HostIpBar", new Color(0.05f, 0.06f, 0.09f, 0.95f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 178f), new Vector2(380f, 32f));
+            AddFrameOutline(hostIpBar, BronzeTrim, 1.1f);
+            Text hostIpText = CreateLabel(hostIpBar, "HostIpText", "ROOM CODE:  127.0.0.1", 12, AccentGold, boldFont, new Vector2(-42f, 0f), new Vector2(272f, 24f));
+            hostIpText.alignment = TextAnchor.MiddleLeft;
+            Button copyIpBtn = CreateButton(hostIpBar, "Btn_CopyHostIp", "Copy", BtnSecondary, boldFont, null, new Vector2(140f, 0f), new Vector2(80f, 24f));
+            AddFrameOutline(copyIpBtn.gameObject, GoldTrim, 1f);
+            Text copyIpLabel = copyIpBtn.GetComponentInChildren<Text>();
+            if (copyIpLabel != null) copyIpLabel.fontSize = 11;
+            UnityEventTools.AddVoidPersistentListener(copyIpBtn.onClick, flow.CopyHostIpToClipboard);
+
+            CreateDividerLine(card, 152f, 750f, BronzeTrim);
 
             Sprite chestSprite = LoadFirstSprite("Assets/_Project/Art/Items/World/EmberChest.png");
             Sprite emberSprite = LoadFirstSprite("Assets/_Project/Art/Items/World/UnstableEmber.png");
 
             // Realm Hero Card 1: Forgotten Crypt
-            GameObject cryptCard = CreateRectPanel(card, "Btn_Crypt", new Color(0.14f, 0.09f, 0.09f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-188f, 44f), new Vector2(362f, 204f));
+            GameObject cryptCard = CreateRectPanel(card, "Btn_Crypt", new Color(0.14f, 0.09f, 0.09f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-188f, 32f), new Vector2(362f, 204f));
             Button cryptBtn = cryptCard.AddComponent<Button>();
             ConfigureButtonColors(cryptBtn, new Color(0.14f, 0.09f, 0.09f, 0.98f));
             AddFrameOutline(cryptCard, GoldTrim, 1.5f);
@@ -364,7 +380,7 @@ namespace Eldoria.UI.Editor
             CreateLabel(cryptCard, "Body", "Storm the sunken vaults, survive ancient\ntraps, and defeat Warden Malakor.", 12, TextMuted, font, new Vector2(0f, -54f), new Vector2(326f, 48f)).raycastTarget = false;
 
             // Realm Hero Card 2: Contested Frontier
-            GameObject frontCard = CreateRectPanel(card, "Btn_Frontier", new Color(0.16f, 0.08f, 0.12f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(188f, 44f), new Vector2(362f, 204f));
+            GameObject frontCard = CreateRectPanel(card, "Btn_Frontier", new Color(0.16f, 0.08f, 0.12f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(188f, 32f), new Vector2(362f, 204f));
             Button frontierBtn = frontCard.AddComponent<Button>();
             ConfigureButtonColors(frontierBtn, new Color(0.16f, 0.08f, 0.12f, 0.98f));
             AddFrameOutline(frontCard, GoldTrim, 1.5f);
@@ -382,23 +398,30 @@ namespace Eldoria.UI.Editor
             CreateLabel(frontCard, "Tag", "WORLD BOSS · FACTION PVP", 11, new Color(0.56f, 0.84f, 1f, 1f), boldFont, new Vector2(0f, -14f), new Vector2(330f, 18f)).raycastTarget = false;
             CreateLabel(frontCard, "Body", "Harvest Unstable Ember, hunt elites,\nand challenge World Boss Ignis-Vahl.", 12, TextMuted, font, new Vector2(0f, -54f), new Vector2(326f, 48f)).raycastTarget = false;
 
-            CreateDividerLine(card, -80f, 750f, new Color(0.45f, 0.36f, 0.18f, 0.7f));
+            CreateDividerLine(card, -88f, 750f, new Color(0.45f, 0.36f, 0.18f, 0.7f));
 
-            Button ashfallBtn = CreateButton(card, "Btn_Ashfall", "The Great Ashfall", new Color(0.45f, 0.30f, 0.08f, 1f), boldFont, null, new Vector2(-248f, -130f), new Vector2(236f, 46f));
+            Button ashfallBtn = CreateButton(card, "Btn_Ashfall", "The Great Ashfall", new Color(0.45f, 0.30f, 0.08f, 1f), boldFont, null, new Vector2(-248f, -138f), new Vector2(236f, 46f));
             AddFrameOutline(ashfallBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(ashfallBtn.onClick, season.Open);
 
-            Button changeHeroBtn = CreateButton(card, "Btn_ChangeHero", "Change Hero", BtnSecondary, boldFont, null, new Vector2(0f, -130f), new Vector2(236f, 46f));
+            Button changeHeroBtn = CreateButton(card, "Btn_ChangeHero", "Change Hero", BtnSecondary, boldFont, null, new Vector2(0f, -138f), new Vector2(236f, 46f));
             AddFrameOutline(changeHeroBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddIntPersistentListener(changeHeroBtn.onClick, flow.ShowScreenByIndex, (int)GameScreenId.CharacterSelect);
 
-            Button settingsBtn = CreateButton(card, "Btn_Settings", "Settings", BtnSecondary, boldFont, null, new Vector2(248f, -130f), new Vector2(236f, 46f));
+            Button settingsBtn = CreateButton(card, "Btn_Settings", "Settings", BtnSecondary, boldFont, null, new Vector2(248f, -138f), new Vector2(236f, 46f));
             AddFrameOutline(settingsBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(settingsBtn.onClick, settings.Toggle);
 
-            Button logoutBtn = CreateButton(card, "Btn_Disconnect", "Return to Title", new Color(0.22f, 0.12f, 0.14f, 1f), boldFont, null, new Vector2(0f, -196f), new Vector2(236f, 42f));
+            Button logoutBtn = CreateButton(card, "Btn_Disconnect", "Return to Title", new Color(0.22f, 0.12f, 0.14f, 1f), boldFont, null, new Vector2(-130f, -204f), new Vector2(236f, 42f));
             AddFrameOutline(logoutBtn.gameObject, BronzeTrim, 1.1f);
             UnityEventTools.AddVoidPersistentListener(logoutBtn.onClick, flow.ReturnToLoginDisconnected);
+
+            Button exploreBtn = CreateButton(card, "Btn_ExploreSanctuary", "Explore Map [M]", BtnPrimary, boldFont, null, new Vector2(130f, -204f), new Vector2(236f, 42f));
+            AddFrameOutline(exploreBtn.gameObject, GoldTrim, 1.3f);
+            UnityEventTools.AddVoidPersistentListener(exploreBtn.onClick, flow.CloseHubToWorld);
+
+            flow.ConfigureHubRestrictions(changeHeroBtn, ashfallBtn, hubTitle, hubSub);
+            flow.ConfigureHostIpBanner(hostIpBar, hostIpText, copyIpLabel);
             return panel;
         }
 
@@ -619,7 +642,7 @@ namespace Eldoria.UI.Editor
 
             Button hubBackBtn = CreateButton(panel, "Btn_ReturnHub", "Sanctuary", BtnSecondary, boldFont, null, new Vector2(-790f, 495f), new Vector2(138f, 38f));
             AddFrameOutline(hubBackBtn.gameObject, BronzeTrim, 1.2f);
-            UnityEventTools.AddIntPersistentListener(hubBackBtn.onClick, flow.EnterZoneByIndex, (int)ZoneId.SanctuaryOfCinders);
+            UnityEventTools.AddVoidPersistentListener(hubBackBtn.onClick, flow.OnSanctuaryButtonClicked);
 
             Button settingsTopBtn = CreateButton(panel, "Btn_EscSettings", "Settings", BtnSecondary, boldFont, null, new Vector2(-636f, 495f), new Vector2(148f, 38f));
             AddFrameOutline(settingsTopBtn.gameObject, BronzeTrim, 1.2f);
@@ -790,17 +813,17 @@ namespace Eldoria.UI.Editor
         private static void BuildCreditsOverlay(GameObject canvas, Font font, Font boldFont, CreditsOverlayUI credits)
         {
             GameObject panel = CreatePanel(canvas, "Overlay_Credits", new Color(0.02f, 0.03f, 0.05f, 0.88f), null);
-            GameObject card = CreateAnchoredBox(panel, "CreditsCard", new Vector2(680f, 440f), PanelCard, null);
+            GameObject card = CreateAnchoredBox(panel, "CreditsCard", new Vector2(700f, 490f), PanelCard, null);
             AddFrameOutline(card, GoldTrim, 1.8f);
 
-            CreateLabel(card, "Title", "CREDITS", 22, AccentGold, boldFont, new Vector2(0f, 174f), new Vector2(620f, 32f));
-            CreateDividerLine(card, 148f, 600f, BronzeTrim);
+            CreateLabel(card, "Title", "CREDITS", 22, AccentGold, boldFont, new Vector2(0f, 198f), new Vector2(640f, 32f));
+            CreateDividerLine(card, 172f, 620f, BronzeTrim);
 
-            GameObject bodyWell = CreateRectPanel(card, "CreditsWell", new Color(0.05f, 0.06f, 0.09f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(600f, 240f));
+            GameObject bodyWell = CreateRectPanel(card, "CreditsWell", new Color(0.05f, 0.06f, 0.09f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(620f, 286f));
             AddFrameOutline(bodyWell, BronzeTrim, 1.1f);
-            Text body = CreateLabel(bodyWell, "CreditsBody", "", 15, TextLight, font, Vector2.zero, new Vector2(560f, 218f));
+            Text body = CreateLabel(bodyWell, "CreditsBody", "", 14, TextLight, font, Vector2.zero, new Vector2(580f, 260f));
 
-            Button closeBtn = CreateButton(card, "Btn_CloseCredits", "Close", BtnPrimary, boldFont, null, new Vector2(0f, -162f), new Vector2(190f, 44f));
+            Button closeBtn = CreateButton(card, "Btn_CloseCredits", "Close", BtnPrimary, boldFont, null, new Vector2(0f, -186f), new Vector2(190f, 44f));
             AddFrameOutline(closeBtn.gameObject, GoldTrim, 1.4f);
             UnityEventTools.AddVoidPersistentListener(closeBtn.onClick, credits.Close);
             credits.Configure(panel, body);

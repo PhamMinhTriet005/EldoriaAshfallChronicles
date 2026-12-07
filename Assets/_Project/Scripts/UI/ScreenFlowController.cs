@@ -44,12 +44,25 @@ namespace Eldoria.UI
         [SerializeField] private Image[] factionCardBackgrounds;
         [SerializeField] private int[] factionCardIds;
 
+        [Header("Hub Action Restrictions (Optional)")]
+        [SerializeField] private Button changeHeroButton;
+        [SerializeField] private Button ashfallResetButton;
+        [SerializeField] private Text hubTitleLabel;
+        [SerializeField] private Text hubSubtitleLabel;
+        [SerializeField] private GameObject hostIpBannerRoot;
+        [SerializeField] private Text hostIpLabel;
+        [SerializeField] private Text copyHostIpButtonLabel;
+
         private CharacterClassType pendingClass = CharacterClassType.AshWarden;
         private FactionType pendingFaction = FactionType.AshesOrder;
         private GameScreenId currentScreen = GameScreenId.Login;
         private bool pendingClientJoin;
         private float pendingJoinTimeout;
         private string pendingJoinAddress = string.Empty;
+        private string cachedHostLanIp = string.Empty;
+        private SettingsOverlayUI cachedSettingsOverlay;
+
+        public Func<bool> ExternalModalBlockingCheck { get; set; }
 
         public GameScreenId CurrentScreen => currentScreen;
 
@@ -101,6 +114,25 @@ namespace Eldoria.UI
             factionCardIds = factionIds;
         }
 
+        public void ConfigureHubRestrictions(
+            Button changeHero,
+            Button ashfallReset,
+            Text titleLabel,
+            Text subtitleLabel)
+        {
+            changeHeroButton = changeHero;
+            ashfallResetButton = ashfallReset;
+            hubTitleLabel = titleLabel;
+            hubSubtitleLabel = subtitleLabel;
+        }
+
+        public void ConfigureHostIpBanner(GameObject bannerRoot, Text ipLabel, Text copyLabel)
+        {
+            hostIpBannerRoot = bannerRoot;
+            hostIpLabel = ipLabel;
+            copyHostIpButtonLabel = copyLabel;
+        }
+
         private void Awake()
         {
             EnsureLiveUiInputModule();
@@ -109,6 +141,7 @@ namespace Eldoria.UI
         private void OnEnable()
         {
             M3EventBus.ScreenRequested += ShowScreen;
+            M3EventBus.ZoneChanged += HandleZoneChanged;
             if (sessionController != null)
                 sessionController.SessionStateChanged += HandleSessionStatus;
         }
@@ -116,8 +149,15 @@ namespace Eldoria.UI
         private void OnDisable()
         {
             M3EventBus.ScreenRequested -= ShowScreen;
+            M3EventBus.ZoneChanged -= HandleZoneChanged;
             if (sessionController != null)
                 sessionController.SessionStateChanged -= HandleSessionStatus;
+        }
+
+        private void HandleZoneChanged(ZoneId _)
+        {
+            if (currentScreen == GameScreenId.Hub)
+                RefreshHubOverlayState();
         }
 
         private void Start()
@@ -128,35 +168,69 @@ namespace Eldoria.UI
 
         private void Update()
         {
-            if (!pendingClientJoin)
-                return;
-
-            if (currentScreen != GameScreenId.Login)
+            if (pendingClientJoin)
             {
-                pendingClientJoin = false;
-                return;
-            }
-
+                if (currentScreen != GameScreenId.Login)
+                {
+                    pendingClientJoin = false;
+                }
+                else
+                {
 #if ELDORIA_NGO
-            NetworkManager nm = NetworkManager.Singleton;
-            if (nm != null && nm.IsConnectedClient)
-            {
-                pendingClientJoin = false;
-                ShowScreen(GameScreenId.CharacterSelect);
-                return;
+                    NetworkManager nm = NetworkManager.Singleton;
+                    if (nm != null && nm.IsConnectedClient)
+                    {
+                        pendingClientJoin = false;
+                        ShowScreen(GameScreenId.CharacterSelect);
+                        return;
+                    }
+
+                    pendingJoinTimeout -= Time.unscaledDeltaTime;
+                    if (nm == null || !nm.IsClient || pendingJoinTimeout <= 0f)
+                    {
+                        pendingClientJoin = false;
+                        sessionController?.Shutdown();
+                        HandleSessionStatus($"No server found at {pendingJoinAddress}");
+                    }
+#else
+                    pendingClientJoin = false;
+                    HandleSessionStatus("Unable to connect");
+#endif
+                }
             }
 
-            pendingJoinTimeout -= Time.unscaledDeltaTime;
-            if (nm == null || !nm.IsClient || pendingJoinTimeout <= 0f)
-            {
-                pendingClientJoin = false;
-                sessionController?.Shutdown();
-                HandleSessionStatus($"No server found at {pendingJoinAddress}");
-            }
-#else
-            pendingClientJoin = false;
-            HandleSessionStatus("Unable to connect");
-#endif
+            HandleHubToggleHotkey();
+        }
+
+        private void HandleHubToggleHotkey()
+        {
+            if (currentScreen != GameScreenId.Hub && currentScreen != GameScreenId.Combat)
+                return;
+
+            UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null || !kb.mKey.wasPressedThisFrame)
+                return;
+
+            if (IsTypingInInputField())
+                return;
+
+            if (cachedSettingsOverlay == null)
+                cachedSettingsOverlay = FindFirstObjectByType<SettingsOverlayUI>(FindObjectsInactive.Include);
+            if (cachedSettingsOverlay != null && cachedSettingsOverlay.IsOpen)
+                return;
+
+            if (ExternalModalBlockingCheck != null && ExternalModalBlockingCheck())
+                return;
+
+            ToggleHubOverlay();
+        }
+
+        private static bool IsTypingInInputField()
+        {
+            if (EventSystem.current == null || EventSystem.current.currentSelectedGameObject == null)
+                return false;
+
+            return EventSystem.current.currentSelectedGameObject.TryGetComponent<InputField>(out var field) && field.isFocused;
         }
 
         public void ShowScreen(GameScreenId screen)
@@ -166,19 +240,20 @@ namespace Eldoria.UI
             SetActiveSafe(loginScreen, screen == GameScreenId.Login);
             SetActiveSafe(characterSelectScreen, screen == GameScreenId.CharacterSelect);
             SetActiveSafe(hubScreen, screen == GameScreenId.Hub);
-            SetActiveSafe(combatScreen, screen == GameScreenId.Combat);
+            SetActiveSafe(combatScreen, screen == GameScreenId.Combat || screen == GameScreenId.Hub);
             SetActiveSafe(rewardSummaryScreen, screen == GameScreenId.RewardSummary);
 
-            if (screen == GameScreenId.Hub && zoneRouter != null)
+            EnsureHubOverlaySiblingOrder();
+
+            if (screen == GameScreenId.Hub)
             {
-                zoneRouter.TravelToZone(ZoneId.SanctuaryOfCinders);
-                pvpController?.SetCurrentZone(ZoneId.SanctuaryOfCinders);
-                playerAvatar?.SetZoneAndPvP(ZoneId.SanctuaryOfCinders, false);
-            }
-            else if (screen == GameScreenId.Combat && zoneRouter != null)
-            {
-                if (zoneRouter.CurrentZone == ZoneId.SanctuaryOfCinders)
-                    EnterZone(ZoneId.ForgottenCrypt);
+                if (zoneRouter != null && zoneRouter.CurrentZone != ZoneId.SanctuaryOfCinders)
+                {
+                    zoneRouter.TravelToZone(ZoneId.SanctuaryOfCinders);
+                    pvpController?.SetCurrentZone(ZoneId.SanctuaryOfCinders);
+                    playerAvatar?.SetZoneAndPvP(ZoneId.SanctuaryOfCinders, false);
+                }
+                RefreshHubOverlayState();
             }
             else if (screen == GameScreenId.RewardSummary && rewardSummaryLabel != null && playerAvatar != null)
             {
@@ -186,6 +261,107 @@ namespace Eldoria.UI
                     $"{playerAvatar.DisplayName}  ·  {FormatClassName(playerAvatar.ClassType)}\n" +
                     $"Unbanked Ember: {playerAvatar.UnbankedEmber}  ·  Ember Sparks: {playerAvatar.EmberSparks}";
             }
+        }
+
+        public void CloseHubToWorld()
+        {
+            if (currentScreen == GameScreenId.Hub)
+                ShowScreen(GameScreenId.Combat);
+        }
+
+        public void ToggleHubOverlay()
+        {
+            if (currentScreen == GameScreenId.Hub)
+            {
+                CloseHubToWorld();
+                return;
+            }
+
+            if (currentScreen == GameScreenId.Combat)
+            {
+                pendingClientJoin = false;
+                currentScreen = GameScreenId.Hub;
+                SetActiveSafe(hubScreen, true);
+                SetActiveSafe(combatScreen, true);
+                EnsureHubOverlaySiblingOrder();
+                RefreshHubOverlayState();
+            }
+        }
+
+        private void EnsureHubOverlaySiblingOrder()
+        {
+            if (currentScreen == GameScreenId.Hub && hubScreen != null && combatScreen != null &&
+                hubScreen.transform.parent == combatScreen.transform.parent &&
+                hubScreen.transform.GetSiblingIndex() < combatScreen.transform.GetSiblingIndex())
+            {
+                hubScreen.transform.SetSiblingIndex(combatScreen.transform.GetSiblingIndex());
+            }
+        }
+
+        private void RefreshHubOverlayState()
+        {
+            bool inSanctuary = zoneRouter == null || zoneRouter.CurrentZone == ZoneId.SanctuaryOfCinders;
+            if (hubTitleLabel != null)
+                hubTitleLabel.text = inSanctuary ? "SANCTUARY OF CINDERS" : "REALM MAP";
+            if (hubSubtitleLabel != null)
+            {
+                hubSubtitleLabel.text = inSanctuary
+                    ? "SELECT REALM"
+                    : $"CURRENTLY IN {ZoneRouter.GetDisplayName(zoneRouter.CurrentZone).ToUpperInvariant()}";
+            }
+
+            SetHubActionButtonState(changeHeroButton, inSanctuary, "Change Hero", "Change Hero (Hub Only)");
+            SetHubActionButtonState(ashfallResetButton, inSanctuary, "The Great Ashfall", "Ashfall (Hub Only)");
+
+            bool isHosting = sessionController != null && sessionController.IsConnected &&
+                             sessionController.IsServer && !sessionController.IsOfflineSandbox;
+            if (hostIpBannerRoot != null)
+                hostIpBannerRoot.SetActive(isHosting);
+            if (isHosting)
+            {
+                if (string.IsNullOrEmpty(cachedHostLanIp))
+                    cachedHostLanIp = NetworkSessionController.GetLocalLanIPv4();
+                if (hostIpLabel != null)
+                    hostIpLabel.text = $"ROOM CODE:  {cachedHostLanIp}";
+                if (copyHostIpButtonLabel != null)
+                    copyHostIpButtonLabel.text = "Copy";
+            }
+        }
+
+        public void CopyHostIpToClipboard()
+        {
+            if (string.IsNullOrEmpty(cachedHostLanIp))
+                cachedHostLanIp = NetworkSessionController.GetLocalLanIPv4();
+            GUIUtility.systemCopyBuffer = cachedHostLanIp;
+            if (copyHostIpButtonLabel != null)
+                copyHostIpButtonLabel.text = "Copied!";
+        }
+
+        private static void SetHubActionButtonState(Button btn, bool enabled, string enabledLabel, string disabledLabel)
+        {
+            if (btn == null)
+                return;
+
+            btn.interactable = enabled;
+            Text lbl = btn.GetComponentInChildren<Text>(true);
+            if (lbl != null)
+            {
+                lbl.text = enabled ? enabledLabel : disabledLabel;
+                lbl.color = enabled
+                    ? new Color(0.94f, 0.93f, 0.90f, 1f)
+                    : new Color(0.68f, 0.71f, 0.77f, 0.45f);
+            }
+        }
+
+        public void OnSanctuaryButtonClicked()
+        {
+            if (currentScreen == GameScreenId.Hub)
+            {
+                CloseHubToWorld();
+                return;
+            }
+
+            EnterZone(ZoneId.SanctuaryOfCinders);
         }
 
         public void StartHostAndProceed()
@@ -273,6 +449,7 @@ namespace Eldoria.UI
 
         public void ReturnToLoginDisconnected()
         {
+            cachedHostLanIp = string.Empty;
             sessionController?.Shutdown();
             ShowScreen(GameScreenId.Login);
         }
