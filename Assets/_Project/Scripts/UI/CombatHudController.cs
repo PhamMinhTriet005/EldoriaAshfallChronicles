@@ -241,6 +241,9 @@ namespace Eldoria.UI
             if (settingsManager != null)
                 settingsManager.SettingsChanged += RefreshSkillKeyLabels;
             BindChatSubmitListener();
+            if (partyManager != null)
+                HandlePartyUpdated(partyManager.Members);
+            RefreshZoneAndPvP();
         }
 
         private void OnDisable()
@@ -362,14 +365,20 @@ namespace Eldoria.UI
 
         public void SendChatFromInput()
         {
-            if (chatInputField == null || chatManager == null)
+            if (chatInputField == null)
+                return;
+
+            if (chatManager == null)
+                chatManager = FindFirstObjectByType<MultiChannelChatManager>(FindObjectsInactive.Include);
+            if (chatManager == null)
                 return;
 
             string text = chatInputField.text;
             if (string.IsNullOrWhiteSpace(text))
                 return;
 
-            string sender = playerAvatar != null ? playerAvatar.DisplayName : "Ashborn";
+            NetworkPlayerAvatar activeAvatar = NetworkPlayerAvatar.LocalInstance != null ? NetworkPlayerAvatar.LocalInstance : playerAvatar;
+            string sender = activeAvatar != null ? activeAvatar.DisplayName : "Ashborn";
             ulong clientId = CoreInterfaceBridge.GetLocalClientIdOrDefault();
             chatManager.SubmitRawInput(text, activeChannel, sender, clientId);
             chatInputField.text = string.Empty;
@@ -506,7 +515,7 @@ namespace Eldoria.UI
             {
                 if (i > 0) sb.Append(" | ");
                 string lead = members[i].IsLeader ? "*" : string.Empty;
-                sb.Append($"{lead}{members[i].DisplayName} ({members[i].CurrentHP}/{members[i].MaxHP})");
+                sb.Append($"{lead}{members[i].DisplayName}");
             }
             partyRosterText.text = sb.ToString();
         }

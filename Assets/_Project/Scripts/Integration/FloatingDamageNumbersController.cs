@@ -167,6 +167,11 @@ namespace Eldoria.Integration
                 isBoss = enemy.Role == EnemyRole.Boss;
                 isElite = enemy.IsElite;
             }
+            else if (hit.Target is NetworkEnemyProxy proxy)
+            {
+                isBoss = proxy.IsBoss;
+                isElite = proxy.IsElite;
+            }
 
             DamageNumberKind kind;
             if (isBoss)
