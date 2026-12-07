@@ -248,12 +248,33 @@ namespace Eldoria.M3.Tests
                 Assert.That(snap.CurrentXP, Is.EqualTo(320));
                 Assert.That(snap.XpToNextLevel, Is.EqualTo(800));
 
-                avatar.SyncRuntimeStateToNetwork(new Vector3(4f, 5f, 0f), true, 8, 180, 240, 60f, 120f);
+                avatar.SyncRuntimeStateToNetwork(new Vector3(4f, 5f, 0f), true, 8, 180, 240, 60f, 120f, 0f, 1, 120, 800);
                 PlayerVitalsSnapshot movedSnap = avatar.ToSnapshot();
                 Assert.That(movedSnap.Level, Is.EqualTo(8));
                 Assert.That(movedSnap.CurrentHP, Is.EqualTo(180));
                 Assert.That(movedSnap.MaxHP, Is.EqualTo(240));
+                Assert.That(movedSnap.Shield, Is.EqualTo(0f));
+                Assert.That(movedSnap.PotionCharges, Is.EqualTo(1));
+                Assert.That(movedSnap.CurrentXP, Is.EqualTo(120));
+                Assert.That(movedSnap.AttackPower, Is.GreaterThan(0f));
+                Assert.That(movedSnap.Armor, Is.GreaterThan(0f));
+                Assert.That(movedSnap.AttackSpeedMultiplier, Is.EqualTo(1f).Within(0.001f));
+                Assert.That(movedSnap.MoveSpeed, Is.GreaterThan(0f));
                 Assert.IsTrue(avatar.FacingLeft);
+
+                int received = 0;
+                System.Action<PlayerVitalsSnapshot> handler = _ => received++;
+                M3EventBus.PlayerVitalsUpdated += handler;
+                try
+                {
+                    avatar.SetSuppressLocalHudPublish(true);
+                    avatar.PublishSnapshotIfLocal();
+                    Assert.That(received, Is.EqualTo(0));
+                }
+                finally
+                {
+                    M3EventBus.PlayerVitalsUpdated -= handler;
+                }
             }
             finally
             {

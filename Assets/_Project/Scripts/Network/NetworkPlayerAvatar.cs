@@ -50,6 +50,7 @@ namespace Eldoria.Network
         private int lastSentHp = -1;
         private int lastSentMaxHp = -1;
         private float lastStateSyncTime;
+        private bool suppressLocalHudPublish;
 
 #if ELDORIA_NGO
         private readonly NetworkVariable<FixedString64Bytes> netDisplayName = new NetworkVariable<FixedString64Bytes>("Ashborn");
@@ -193,6 +194,8 @@ namespace Eldoria.Network
         public ulong NetworkOwnerClientId => ResolveClientId();
 
         public void SetAllowKeyboardMovement(bool allowed) => allowKeyboardMovement = allowed;
+
+        public void SetSuppressLocalHudPublish(bool suppress) => suppressLocalHudPublish = suppress;
 
         public int UnbankedEmber
         {
@@ -387,7 +390,18 @@ namespace Eldoria.Network
             PublishSnapshotIfLocal();
         }
 
-        public void SyncRuntimeStateToNetwork(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur, float emberMax)
+        public void SyncRuntimeStateToNetwork(
+            Vector3 worldPos,
+            bool isFacingLeft,
+            int newLevel,
+            int hp,
+            int hpMax,
+            float emberCur,
+            float emberMax,
+            float currentShield = -1f,
+            int currentPotions = -1,
+            int curXp = -1,
+            int nextXp = -1)
         {
             if (!IsLocalAuthority())
                 return;
@@ -399,6 +413,10 @@ namespace Eldoria.Network
             maxHp = Mathf.Max(1, hpMax);
             ember = Mathf.Max(0f, emberCur);
             maxEmber = Mathf.Max(1f, emberMax);
+            if (currentShield >= 0f) shield = currentShield;
+            if (currentPotions >= 0) potionCharges = currentPotions;
+            if (curXp >= 0) currentXp = curXp;
+            if (nextXp >= 0) xpToNextLevel = nextXp;
 
 #if ELDORIA_NGO
             if (!IsSpawned)
@@ -453,13 +471,41 @@ namespace Eldoria.Network
                 PvPEnabled = PvPEnabled,
                 Zone = CurrentZone,
                 UnbankedEmber = UnbankedEmber,
-                EmberSparks = EmberSparks
+                EmberSparks = EmberSparks,
+                AttackPower = ResolveSandboxAtk(),
+                Armor = ResolveSandboxArmor(),
+                AttackSpeedMultiplier = 1f,
+                CritChancePercent = 5f,
+                PoiseDamageBonusPercent = 0f,
+                MoveSpeed = ClassType == CharacterClassType.AshWarden ? 4.2f : 4.5f
+            };
+        }
+
+        private float ResolveSandboxAtk()
+        {
+            int lv = Mathf.Max(1, Level);
+            return ClassType switch
+            {
+                CharacterClassType.FlameWeaver => 28f + 5.2f * (lv - 1),
+                CharacterClassType.Hellblade => 24f + 4.2f * (lv - 1),
+                _ => 18f + 3f * (lv - 1)
+            };
+        }
+
+        private float ResolveSandboxArmor()
+        {
+            int lv = Mathf.Max(1, Level);
+            return ClassType switch
+            {
+                CharacterClassType.FlameWeaver => 20f + 4f * (lv - 1),
+                CharacterClassType.Hellblade => 45f + 9f * (lv - 1),
+                _ => 60f + 12f * (lv - 1)
             };
         }
 
         public void PublishSnapshotIfLocal()
         {
-            if (IsLocalAuthority())
+            if (!suppressLocalHudPublish && IsLocalAuthority())
                 M3EventBus.RaisePlayerVitals(ToSnapshot());
         }
 

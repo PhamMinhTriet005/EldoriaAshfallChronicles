@@ -29,6 +29,7 @@ namespace Eldoria.Integration
         private static readonly Color AccentGold = new Color(0.90f, 0.71f, 0.30f, 1f);
         private static readonly Color BronzeTrim = new Color(0.66f, 0.49f, 0.22f, 1f);
         private static readonly Color GoldTrim = new Color(0.86f, 0.67f, 0.30f, 1f);
+        private static readonly Color SelectedBorder = new Color(0.24f, 0.92f, 0.60f, 1f);
         private static readonly Color DimBorder = new Color(0.22f, 0.24f, 0.32f, 0.9f);
 
         private static readonly ItemSlotType[] EquipSlotsOrder =
@@ -300,9 +301,9 @@ namespace Eldoria.Integration
             AddOutline(card, GoldTrim, 1.8f);
 
             // Header
-            Text title = CreateText(card, "Title", "INVENTORY & EMBER FORGE", 20, AccentGold, boldFont, new Vector2(-110f, 344f), new Vector2(500f, 32f));
+            Text title = CreateText(card, "Title", "INVENTORY & EMBER FORGE", 22, AccentGold, boldFont, new Vector2(-110f, 344f), new Vector2(500f, 34f));
             title.alignment = TextAnchor.MiddleLeft;
-            capacityText = CreateText(card, "Capacity", "Bag: 0 / 24", 13, TextMuted, boldFont, new Vector2(246f, 344f), new Vector2(140f, 26f));
+            capacityText = CreateText(card, "Capacity", "Bag: 0 / 24", 15, TextMuted, boldFont, new Vector2(240f, 344f), new Vector2(160f, 28f));
             capacityText.alignment = TextAnchor.MiddleRight;
 
             Button closeX = CreateButton(card, "Btn_CloseX", "X", BtnSecondary, boldFont, new Vector2(354f, 344f), new Vector2(34f, 30f), () => SetOpen(false));
@@ -310,30 +311,30 @@ namespace Eldoria.Integration
             CreateDivider(card, 320f, 756f, BronzeTrim);
 
             // Currency Bar
-            GameObject currBar = CreateBox(card, "CurrencyBar", WellBg, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 290f), new Vector2(756f, 38f));
+            GameObject currBar = CreateBox(card, "CurrencyBar", WellBg, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 290f), new Vector2(756f, 40f));
             AddOutline(currBar, BronzeTrim, 1.1f);
-            ashShardsText = CreateText(currBar, "AshShards", "Ash Shards: 0", 13, TextLight, boldFont, new Vector2(-262f, 0f), new Vector2(190f, 24f));
+            ashShardsText = CreateText(currBar, "AshShards", "Ash Shards: 0", 15, TextLight, boldFont, new Vector2(-262f, 0f), new Vector2(198f, 26f));
             ashShardsText.alignment = TextAnchor.MiddleLeft;
 
             GameObject emberIconGo = new GameObject("EmberIcon", typeof(RectTransform), typeof(Image));
             emberIconGo.transform.SetParent(currBar.transform, false);
             RectTransform emberIconRt = emberIconGo.GetComponent<RectTransform>();
-            emberIconRt.anchoredPosition = new Vector2(-132f, 0f);
+            emberIconRt.anchoredPosition = new Vector2(-146f, 0f);
             emberIconRt.sizeDelta = new Vector2(20f, 20f);
             unstableEmberIcon = emberIconGo.GetComponent<Image>();
             unstableEmberIcon.preserveAspect = true;
             unstableEmberIcon.raycastTarget = false;
             unstableEmberIcon.enabled = false;
 
-            unstableEmberText = CreateText(currBar, "UnstableEmber", "Unstable Ember: 0", 13, new Color(1f, 0.56f, 0.24f, 1f), boldFont, new Vector2(-14f, 0f), new Vector2(206f, 24f));
+            unstableEmberText = CreateText(currBar, "UnstableEmber", "Unstable Ember: 0", 15, new Color(1f, 0.56f, 0.24f, 1f), boldFont, new Vector2(-24f, 0f), new Vector2(218f, 26f));
             unstableEmberText.alignment = TextAnchor.MiddleLeft;
-            emberSparksText = CreateText(currBar, "EmberSparks", "Ember Sparks: 0", 13, AccentGold, boldFont, new Vector2(174f, 0f), new Vector2(160f, 24f));
+            emberSparksText = CreateText(currBar, "EmberSparks", "Ember Sparks: 0", 15, AccentGold, boldFont, new Vector2(178f, 0f), new Vector2(178f, 26f));
             emberSparksText.alignment = TextAnchor.MiddleLeft;
-            seasonText = CreateText(currBar, "Season", "Season 1", 12, TextMuted, boldFont, new Vector2(314f, 0f), new Vector2(96f, 24f));
+            seasonText = CreateText(currBar, "Season", "Season 1", 14, TextMuted, boldFont, new Vector2(314f, 0f), new Vector2(102f, 26f));
             seasonText.alignment = TextAnchor.MiddleRight;
 
             // Left Column: Equipped + Bag Grid
-            Text eqHdr = CreateText(card, "Hdr_Equipped", "EQUIPPED GEAR", 11, AccentGold, boldFont, new Vector2(-168f, 248f), new Vector2(420f, 18f));
+            Text eqHdr = CreateText(card, "Hdr_Equipped", "EQUIPPED GEAR", 13, AccentGold, boldFont, new Vector2(-168f, 248f), new Vector2(420f, 20f));
             eqHdr.alignment = TextAnchor.MiddleLeft;
 
             for (int i = 0; i < EquipSlotsOrder.Length; i++)
@@ -346,9 +347,9 @@ namespace Eldoria.Integration
                 equipViews[i].FooterText.text = FormatSlotShort(EquipSlotsOrder[i]);
             }
 
-            Text bagHdr = CreateText(card, "Hdr_Bag", "BAG SLOTS", 11, AccentGold, boldFont, new Vector2(-278f, 128f), new Vector2(200f, 18f));
+            Text bagHdr = CreateText(card, "Hdr_Bag", "BAG SLOTS", 13, AccentGold, boldFont, new Vector2(-303f, 128f), new Vector2(150f, 20f));
             bagHdr.alignment = TextAnchor.MiddleLeft;
-            Text bagHint = CreateText(card, "Hint_Bag", "Click an item to inspect or forge", 11, TextMuted, regularFont, new Vector2(-58f, 128f), new Vector2(220f, 18f));
+            Text bagHint = CreateText(card, "Hint_Bag", "Click an item to inspect or forge", 13, TextMuted, regularFont, new Vector2(-82f, 128f), new Vector2(268f, 20f));
             bagHint.alignment = TextAnchor.MiddleRight;
 
             for (int i = 0; i < InventoryContainer.BagCapacity; i++)
@@ -364,7 +365,7 @@ namespace Eldoria.Integration
             }
 
             // Right Column: Inspector & Ember Forge
-            Text inspHdr = CreateText(card, "Hdr_Inspector", "ITEM INSPECTOR & FORGE", 11, AccentGold, boldFont, new Vector2(220f, 248f), new Vector2(316f, 18f));
+            Text inspHdr = CreateText(card, "Hdr_Inspector", "ITEM INSPECTOR & FORGE", 13, AccentGold, boldFont, new Vector2(220f, 248f), new Vector2(316f, 20f));
             inspHdr.alignment = TextAnchor.MiddleLeft;
 
             GameObject inspBox = CreateBox(card, "InspectorWell", WellBg, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(220f, 36f), new Vector2(316f, 398f));
@@ -382,23 +383,23 @@ namespace Eldoria.Integration
             previewIcon.raycastTarget = false;
             previewIcon.enabled = false;
 
-            previewNameText = CreateText(inspBox, "ItemName", "No Item Selected", 14, TextLight, boldFont, new Vector2(36f, 164f), new Vector2(218f, 38f));
+            previewNameText = CreateText(inspBox, "ItemName", "No Item Selected", 16, TextLight, boldFont, new Vector2(36f, 166f), new Vector2(218f, 44f));
             previewNameText.alignment = TextAnchor.UpperLeft;
-            previewMetaText = CreateText(inspBox, "ItemMeta", "Select an item from Bag or Equipped Gear", 11, TextMuted, regularFont, new Vector2(36f, 134f), new Vector2(218f, 24f));
+            previewMetaText = CreateText(inspBox, "ItemMeta", "Select an item from Bag or Equipped Gear", 13, TextMuted, regularFont, new Vector2(36f, 127f), new Vector2(218f, 26f));
             previewMetaText.alignment = TextAnchor.UpperLeft;
 
-            CreateDivider(inspBox, 112f, 290f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
+            CreateDivider(inspBox, 106f, 290f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
 
-            previewStatsText = CreateText(inspBox, "ItemStats", "", 12, TextLight, regularFont, new Vector2(0f, -12f), new Vector2(288f, 230f));
+            previewStatsText = CreateText(inspBox, "ItemStats", "", 14, TextLight, regularFont, new Vector2(0f, -15f), new Vector2(292f, 232f));
             previewStatsText.alignment = TextAnchor.UpperLeft;
 
-            statusFeedbackText = CreateText(inspBox, "StatusFeedback", "", 11, AccentGold, boldFont, new Vector2(0f, -138f), new Vector2(288f, 22f));
+            statusFeedbackText = CreateText(inspBox, "StatusFeedback", "", 13, AccentGold, boldFont, new Vector2(0f, -138f), new Vector2(292f, 24f));
             statusFeedbackText.alignment = TextAnchor.MiddleLeft;
 
             // Inline confirmation strip
             confirmBox = CreateBox(inspBox, "ConfirmBox", new Color(0.18f, 0.06f, 0.08f, 0.98f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -166f), new Vector2(292f, 52f));
             AddOutline(confirmBox, GoldTrim, 1.2f);
-            confirmPromptText = CreateText(confirmBox, "Prompt", "Confirm?", 11, TextLight, boldFont, new Vector2(-52f, 0f), new Vector2(174f, 42f));
+            confirmPromptText = CreateText(confirmBox, "Prompt", "Confirm?", 12, TextLight, boldFont, new Vector2(-52f, 0f), new Vector2(174f, 42f));
             confirmPromptText.alignment = TextAnchor.MiddleLeft;
             Button yesBtn = CreateButton(confirmBox, "Btn_Yes", "Confirm", BtnPrimary, boldFont, new Vector2(68f, 0f), new Vector2(58f, 30f), ExecutePendingConfirm);
             AddOutline(yesBtn.gameObject, GoldTrim, 1f);
@@ -491,8 +492,8 @@ namespace Eldoria.Integration
             if (item == null)
             {
                 view.Background.color = SlotBg;
-                view.Border.effectColor = isSelected ? GoldTrim : DimBorder;
-                view.Border.effectDistance = isSelected ? new Vector2(2f, -2f) : new Vector2(1.1f, -1.1f);
+                view.Border.effectColor = isSelected ? SelectedBorder : DimBorder;
+                view.Border.effectDistance = isSelected ? new Vector2(2.4f, -2.4f) : new Vector2(1.1f, -1.1f);
                 view.Icon.enabled = false;
                 view.FallbackSwatch.color = new Color(1f, 1f, 1f, 0f);
                 view.TagText.text = string.Empty;
@@ -505,8 +506,8 @@ namespace Eldoria.Integration
                 Mathf.Lerp(SlotBg.g, rarityColor.g, 0.14f),
                 Mathf.Lerp(SlotBg.b, rarityColor.b, 0.14f),
                 1f);
-            view.Border.effectColor = isSelected ? GoldTrim : rarityColor;
-            view.Border.effectDistance = isSelected ? new Vector2(2.2f, -2.2f) : new Vector2(1.3f, -1.3f);
+            view.Border.effectColor = isSelected ? SelectedBorder : rarityColor;
+            view.Border.effectDistance = isSelected ? new Vector2(2.6f, -2.6f) : new Vector2(1.3f, -1.3f);
 
             Sprite sp = ResolveItemSprite(item);
             if (sp != null)
@@ -845,7 +846,7 @@ namespace Eldoria.Integration
             var sb = new System.Text.StringBuilder();
 
             if (item.RolledBaseDamage > 0f)
-                sb.AppendLine($"Base Damage: <b>{item.RolledBaseDamage:0.#}</b> <color=#AEB5C2>({item.RolledAttackSpeed:0.##} hits/s)</color>");
+                sb.AppendLine($"Base Damage: <b>{item.RolledBaseDamage:0.#}</b>");
             if (item.RolledBaseArmor > 0f)
                 sb.AppendLine($"Base Armor: <b>+{item.RolledBaseArmor:0.#}</b>");
             if (item.RolledBaseHP > 0f)
@@ -934,13 +935,13 @@ namespace Eldoria.Integration
             icon.raycastTarget = false;
             icon.enabled = false;
 
-            Text tag = CreateText(go, "Tag", "", 11, AccentGold, boldFont, new Vector2(size.x * 0.34f, size.y * 0.34f), new Vector2(18f, 18f));
+            Text tag = CreateText(go, "Tag", "", 13, AccentGold, boldFont, new Vector2(size.x * 0.34f, size.y * 0.34f), new Vector2(20f, 20f));
             tag.raycastTarget = false;
 
             Text footer = null;
             if (showFooter)
             {
-                footer = CreateText(go, "Footer", "", 10, TextMuted, boldFont, new Vector2(0f, -31f), new Vector2(size.x - 4f, 16f));
+                footer = CreateText(go, "Footer", "", 12, TextMuted, boldFont, new Vector2(0f, -31f), new Vector2(size.x - 4f, 18f));
                 footer.raycastTarget = false;
             }
 
@@ -1017,7 +1018,7 @@ namespace Eldoria.Integration
             AddOutline(btn.gameObject, BronzeTrim, 1.1f);
             Text txt = btn.GetComponentInChildren<Text>(true);
             if (txt != null)
-                txt.fontSize = 12;
+                txt.fontSize = 14;
             return btn;
         }
 
