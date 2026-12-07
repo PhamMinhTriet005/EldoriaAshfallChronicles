@@ -1,0 +1,232 @@
+using Eldoria.Audio;
+using Eldoria.Core;
+using Eldoria.Network;
+using Eldoria.UI;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Eldoria.M3.Tests
+{
+    public sealed class M3NetUiTests
+    {
+        private sealed class DummyDamageable : IDamageable
+        {
+            public int CurrentHP { get; private set; } = 100;
+            public int MaxHP => 100;
+            public bool IsDead => CurrentHP <= 0;
+            public FactionType Faction { get; set; } = FactionType.EmberVanguard;
+
+            public void ReceiveDamageServer(DamagePayload payload, out int finalDamage, out bool isCrit)
+            {
+                finalDamage = 25;
+                isCrit = false;
+                CurrentHP = Mathf.Max(0, CurrentHP - finalDamage);
+            }
+        }
+
+        [SetUp]
+        public void SetUp() => M3EventBus.ResetAll();
+
+        [Test]
+        public void ProfanityFilter_MasksEnglishAndVietnamese_PreservingPunctuation()
+        {
+            var trie = new ProfanityFilterTrie();
+            string clean = trie.Sanitize("Hello dm, stop being toxic noob!");
+            Assert.That(clean, Is.EqualTo("Hello ***, stop being toxic ***!"));
+        }
+
+        [Test]
+        public void ProfanityFilter_MuteAndUnmute_TracksDisplayNameCaseInsensitive()
+        {
+            var trie = new ProfanityFilterTrie();
+            Assert.IsTrue(trie.MuteUser("ToxicPlayer"));
+            Assert.IsTrue(trie.IsMuted("toxicplayer"));
+            Assert.IsTrue(trie.UnmuteUser("TOXICPLAYER"));
+            Assert.IsFalse(trie.IsMuted("ToxicPlayer"));
+        }
+
+        [Test]
+        public void OptionalParty_EnforcesMaxFour_BlocksFriendlyFire_AndReportsN()
+        {
+            var go = new GameObject("PartyTest");
+            try
+            {
+                var party = go.AddComponent<OptionalPartyManager>();
+                party.CreateParty(new PartyMemberInfo { ClientId = 1, DisplayName = "P1", Faction = FactionType.AshesOrder });
+                Assert.IsTrue(party.AddMember(new PartyMemberInfo { ClientId = 2, DisplayName = "P2", Faction = FactionType.EmberVanguard }));
+                Assert.IsTrue(party.AddMember(new PartyMemberInfo { ClientId = 3, DisplayName = "P3" }));
+                Assert.IsTrue(party.AddMember(new PartyMemberInfo { ClientId = 4, DisplayName = "P4" }));
+                Assert.IsFalse(party.AddMember(new PartyMemberInfo { ClientId = 5, DisplayName = "P5" }));
+
+                Assert.That(party.PartyCountN, Is.EqualTo(4));
+                Assert.That(party.Eq36HpScaleMultiplier, Is.EqualTo(2.05f).Within(0.001f));
+                Assert.IsTrue(party.ArePartyMates(1, 2));
+                Assert.IsFalse(party.CanDealPvPDamage(1, 2, FactionType.AshesOrder, FactionType.EmberVanguard));
+                Assert.IsTrue(party.CanDealPvPDamage(1, 99, FactionType.AshesOrder, FactionType.EmberVanguard));
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void CoreInterfaceBridge_BlocksSamePartyPvPDamage_AllowsHostileFactionPvP()
+        {
+            var target = new DummyDamageable { Faction = FactionType.EmberVanguard };
+            var payload = new DamagePayload
+            {
+                AttackerClientId = 1,
+                AttackerFaction = FactionType.AshesOrder,
+                IsPvP = true
+            };
+
+            bool blocked = CoreInterfaceBridge.TryApplyDamageServer(
+                target,
+                payload,
+                targetClientId: 2,
+                arePartyMates: (a, b) => a == 1 && b == 2,
+                out int dmgBlocked,
+                out _);
+            Assert.IsFalse(blocked);
+            Assert.That(dmgBlocked, Is.EqualTo(0));
+            Assert.That(target.CurrentHP, Is.EqualTo(100));
+
+            bool allowed = CoreInterfaceBridge.TryApplyDamageServer(
+                target,
+                payload,
+                targetClientId: 99,
+                arePartyMates: (_, __) => false,
+                out int dmgAllowed,
+                out _);
+            Assert.IsTrue(allowed);
+            Assert.That(dmgAllowed, Is.EqualTo(25));
+            Assert.That(target.CurrentHP, Is.EqualTo(75));
+        }
+
+        [Test]
+        public void PvPFlag_BlockedInHub_ChannelsTenSeconds_DropsTwentyPercentEmberInFrontier()
+        {
+            var go = new GameObject("PvPTest");
+            try
+            {
+                var pvp = go.AddComponent<PvPFlagController>();
+                Assert.IsFalse(pvp.TogglePvPRequest(ZoneId.SanctuaryOfCinders));
+                Assert.IsFalse(pvp.IsPvPEnabled);
+
+                Assert.IsTrue(pvp.TogglePvPRequest(ZoneId.ContestedFrontier));
+                pvp.Tick(5f, ZoneId.ContestedFrontier);
+                Assert.IsTrue(pvp.IsChanneling);
+                Assert.IsFalse(pvp.IsPvPEnabled);
+
+                pvp.Tick(5f, ZoneId.ContestedFrontier);
+                Assert.IsFalse(pvp.IsChanneling);
+                Assert.IsTrue(pvp.IsPvPEnabled);
+
+                int unbanked = 500;
+                bool penalized = pvp.ResolvePvPDeath(ZoneId.ContestedFrontier, ref unbanked, out int dropped, out float respawn);
+                Assert.IsTrue(penalized);
+                Assert.That(dropped, Is.EqualTo(100));
+                Assert.That(unbanked, Is.EqualTo(400));
+                Assert.That(respawn, Is.EqualTo(5f).Within(0.01f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void AudioMixManager_BossDucking_AppliesExactMinusFourDecibels()
+        {
+            float normal = AudioMixManager.ComputeEffectiveBgmVolume(1f, 0.8f, isDucking: false);
+            float ducked = AudioMixManager.ComputeEffectiveBgmVolume(1f, 0.8f, isDucking: true);
+            float expectedRatio = Mathf.Pow(10f, -4f / 20f);
+
+            Assert.That(normal, Is.EqualTo(0.8f).Within(0.0001f));
+            Assert.That(ducked, Is.EqualTo(0.8f * expectedRatio).Within(0.0001f));
+        }
+
+        [Test]
+        public void SettingsManager_RemapKey_AutoSwapsDuplicateBinding()
+        {
+            var settings = new SettingsState();
+            Assert.That(settings.GetKey("Skill1"), Is.EqualTo(Key.Q));
+            Assert.That(settings.GetKey("Skill2"), Is.EqualTo(Key.E));
+
+            bool ok = settings.RebindKey("Skill1", Key.E, out string swappedAction);
+            Assert.IsTrue(ok);
+            Assert.That(swappedAction, Is.EqualTo("Skill2"));
+            Assert.That(settings.GetKey("Skill1"), Is.EqualTo(Key.E));
+            Assert.That(settings.GetKey("Skill2"), Is.EqualTo(Key.Q));
+        }
+
+        [Test]
+        public void SeasonalReset_ConvertsUnstableEmberAt100To1_AndUpdatesLegacyMastery()
+        {
+            var season = new SeasonalResetState();
+            int unstable = 550;
+            season.ExecuteReset(ref unstable, out int sparksEarned, out int spent);
+
+            Assert.That(spent, Is.EqualTo(550));
+            Assert.That(unstable, Is.EqualTo(0));
+            Assert.That(sparksEarned, Is.EqualTo(5));
+            Assert.That(season.TotalEmberSparks, Is.EqualTo(5));
+            Assert.That(season.LegacyMasteryLevel, Is.EqualTo(2));
+            Assert.That(season.SeasonNumber, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void SettingsManager_AppliesInputOverrides_AndSyncsPvPToggleKey()
+        {
+            var go = new GameObject("SettingsOverrideTest");
+            var asset = ScriptableObject.CreateInstance<InputActionAsset>();
+            try
+            {
+                var map = new InputActionMap("Player");
+                map.AddAction("Skill1", binding: "<Keyboard>/q");
+                map.AddAction("Skill2", binding: "<Keyboard>/e");
+                map.AddAction("Skill3", binding: "<Keyboard>/r");
+                var potion = map.AddAction("Potion", binding: "<Keyboard>/1");
+                potion.AddBinding("<Keyboard>/f");
+                map.AddAction("Interact", binding: "<Keyboard>/g");
+                asset.AddActionMap(map);
+
+                var pvp = go.AddComponent<PvPFlagController>();
+                var mgr = go.AddComponent<SettingsManager>();
+                mgr.SetPersistenceEnabled(false);
+                mgr.Configure(null, pvp);
+                mgr.ResetToDefaults();
+
+                Assert.IsTrue(mgr.RebindKey("Skill1", Key.T, out _));
+                Assert.IsTrue(mgr.RebindKey("Hybrid", Key.Y, out _));
+                Assert.IsTrue(mgr.RebindKey("Potion", Key.H, out _));
+                Assert.IsTrue(mgr.RebindKey("PvPToggle", Key.K, out _));
+
+                mgr.ApplyInputActionOverrides(asset);
+
+                Assert.That(pvp.ToggleKey, Is.EqualTo(Key.K));
+                Assert.That(map.FindAction("Skill1").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/t"));
+                Assert.That(map.FindAction("Skill3").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/y"));
+                Assert.That(map.FindAction("Potion").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/h"));
+                Assert.That(map.FindAction("Potion").bindings[1].effectivePath, Is.EqualTo("<Keyboard>/h"));
+
+                mgr.ResetToDefaults();
+                mgr.ApplyInputActionOverrides(asset);
+
+                Assert.That(pvp.ToggleKey, Is.EqualTo(Key.P));
+                Assert.That(map.FindAction("Skill1").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/q"));
+                Assert.That(map.FindAction("Skill3").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/r"));
+                Assert.That(map.FindAction("Potion").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/1"));
+                Assert.That(map.FindAction("Potion").bindings[1].effectivePath, Is.EqualTo("<Keyboard>/f"));
+                Assert.That(map.FindAction("Interact").bindings[0].effectivePath, Is.EqualTo("<Keyboard>/g"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(asset);
+                Object.DestroyImmediate(go);
+            }
+        }
+    }
+}

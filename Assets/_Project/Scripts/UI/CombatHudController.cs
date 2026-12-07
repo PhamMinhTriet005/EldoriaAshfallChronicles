@@ -1,0 +1,862 @@
+using System.Collections.Generic;
+using System.Text;
+using Eldoria.Core;
+using Eldoria.Network;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace Eldoria.UI
+{
+    /// <summary>
+    /// GDD Figure 6.1 Combat HUD: HP with delayed-damage trail, Shield, Ember, 5 skill keybind slots,
+    /// Party roster (N), PvP badge, Zone/Rift 15:00 timer, Boss HP+Poise bar, and 4-tab Chat Box.
+    /// </summary>
+    public sealed class CombatHudController : MonoBehaviour
+    {
+        [Header("Player Vitals")]
+        [SerializeField] private Image hpFillImage;
+        [SerializeField] private Image hpDelayedTrailImage;
+        [SerializeField] private Image shieldFillImage;
+        [SerializeField] private Image emberFillImage;
+        [SerializeField] private Text hpBarValueText;
+        [SerializeField] private Text emberBarValueText;
+        [SerializeField] private Text vitalsText;
+        [SerializeField] private Text potionText;
+        [SerializeField] private Text[] skillKeyLabels;
+        [SerializeField] private Image[] skillSlotBackgrounds;
+        [SerializeField] private Image[] skillSlotIcons;
+        [SerializeField] private Image[] skillCooldownFills;
+        [SerializeField] private Text[] skillCooldownTexts;
+        [SerializeField] private Text[] skillCostTexts;
+
+        [Header("Dark Fantasy Portrait & Currencies (Optional)")]
+        [SerializeField] private Image portraitImage;
+        [SerializeField] private Text levelBadgeText;
+        [SerializeField] private Text portraitNameText;
+        [SerializeField] private Text currencyText;
+        [SerializeField] private Text potionKeyLabel;
+        [SerializeField] private Sprite[] classPortraits;       // [0]=AshWarden, [1]=FlameWeaver, [2]=Hellblade
+        [SerializeField] private Sprite[] ashWardenSkillIcons;  // 5 slots
+        [SerializeField] private Sprite[] flameWeaverSkillIcons;
+        [SerializeField] private Sprite[] hellbladeSkillIcons;
+
+        [Header("Dynamic 4/5-Skill Layout (Optional)")]
+        [SerializeField] private RectTransform vitalsBoxRect;
+        [SerializeField] private RectTransform potionSlotRect;
+        [SerializeField] private RectTransform emberCurrencyIconRect;
+        [SerializeField] private RectTransform currencyTextRect;
+        [SerializeField] private RectTransform hpBgRect;
+        [SerializeField] private RectTransform hpTrailRect;
+        [SerializeField] private RectTransform hpFillRect;
+        [SerializeField] private RectTransform shieldFillRect;
+        [SerializeField] private RectTransform hpValueRect;
+        [SerializeField] private RectTransform emberBgRect;
+        [SerializeField] private RectTransform emberFillRect;
+        [SerializeField] private RectTransform emberValueRect;
+        [SerializeField] private RectTransform[] hpTickRects;
+
+        [Header("Zone, PvP & Party")]
+        [SerializeField] private Text zoneTimerText;
+        [SerializeField] private Text pvpBadgeText;
+        [SerializeField] private Text partyRosterText;
+
+        [Header("Boss Bar")]
+        [SerializeField] private GameObject bossBarRoot;
+        [SerializeField] private Image bossHpFillImage;
+        [SerializeField] private Image bossPoiseFillImage;
+        [SerializeField] private Text bossTitleText;
+
+        [Header("Chat Box (All / Zone / Party / Whisper)")]
+        [SerializeField] private Text chatLogText;
+        [SerializeField] private InputField chatInputField;
+        [SerializeField] private Text activeChannelLabel;
+
+        [Header("Dependencies")]
+        [SerializeField] private ZoneRouter zoneRouter;
+        [SerializeField] private PvPFlagController pvpController;
+        [SerializeField] private MultiChannelChatManager chatManager;
+        [SerializeField] private SettingsManager settingsManager;
+        [SerializeField] private NetworkPlayerAvatar playerAvatar;
+        [SerializeField] private OptionalPartyManager partyManager;
+
+        [SerializeField] private float trailLerpSpeed = 1.8f;
+
+        private static Sprite fallbackSolidSprite;
+        private readonly List<ChatMessageData> cachedMessages = new List<ChatMessageData>(64);
+        private SkillSlotSnapshot[] lastSkillSlots;
+        private CharacterClassType activeClassType = CharacterClassType.AshWarden;
+        private int lastVisibleSkillCount = -1;
+        private float targetHpNorm = 1f;
+        private float trailHpNorm = 1f;
+        private ChatChannel activeChannel = ChatChannel.All;
+        private bool wasChatFocusedLastFrame;
+        private int lastSubmitFrame = -1;
+
+        public void Configure(
+            Image hpFill,
+            Image hpTrail,
+            Image shieldFill,
+            Image emberFill,
+            Text vitals,
+            Text potions,
+            Text[] skillKeys,
+            Text zoneTimer,
+            Text pvpBadge,
+            Text partyRoster,
+            GameObject bossRoot,
+            Image bossHp,
+            Image bossPoise,
+            Text bossTitle,
+            Text chatLog,
+            InputField chatInput,
+            Text channelLabel,
+            ZoneRouter router,
+            PvPFlagController pvp,
+            MultiChannelChatManager chat,
+            SettingsManager settings,
+            NetworkPlayerAvatar avatar,
+            OptionalPartyManager party)
+        {
+            hpFillImage = hpFill;
+            hpDelayedTrailImage = hpTrail;
+            shieldFillImage = shieldFill;
+            emberFillImage = emberFill;
+            vitalsText = vitals;
+            potionText = potions;
+            skillKeyLabels = skillKeys;
+            zoneTimerText = zoneTimer;
+            pvpBadgeText = pvpBadge;
+            partyRosterText = partyRoster;
+            bossBarRoot = bossRoot;
+            bossHpFillImage = bossHp;
+            bossPoiseFillImage = bossPoise;
+            bossTitleText = bossTitle;
+            chatLogText = chatLog;
+            if (chatInputField != null && chatInputField != chatInput)
+                chatInputField.onSubmit.RemoveListener(HandleChatSubmit);
+
+            chatInputField = chatInput;
+            if (isActiveAndEnabled)
+                BindChatSubmitListener();
+
+            activeChannelLabel = channelLabel;
+            zoneRouter = router;
+            pvpController = pvp;
+            chatManager = chat;
+            settingsManager = settings;
+            playerAvatar = avatar;
+            partyManager = party;
+        }
+
+        public void ConfigureBarValueLabels(Text hpBarValue, Text emberBarValue)
+        {
+            hpBarValueText = hpBarValue;
+            emberBarValueText = emberBarValue;
+        }
+
+        public void ConfigureSkillSlotVisuals(Image[] backgrounds, Image[] cooldownFills, Text[] cooldownTexts, Text[] costTexts = null)
+        {
+            skillSlotBackgrounds = backgrounds;
+            skillCooldownFills = cooldownFills;
+            skillCooldownTexts = cooldownTexts;
+            skillCostTexts = costTexts;
+        }
+
+        public void ConfigureDarkFantasyVisuals(
+            Image portrait,
+            Text levelBadge,
+            Text portraitName,
+            Text currency,
+            Text potionKey,
+            Image[] slotIcons,
+            Sprite[] portraits,
+            Sprite[] ashWardenIcons,
+            Sprite[] flameWeaverIcons,
+            Sprite[] hellbladeIcons)
+        {
+            portraitImage = portrait;
+            levelBadgeText = levelBadge;
+            portraitNameText = portraitName;
+            currencyText = currency;
+            potionKeyLabel = potionKey;
+            skillSlotIcons = slotIcons;
+            classPortraits = portraits;
+            ashWardenSkillIcons = ashWardenIcons;
+            flameWeaverSkillIcons = flameWeaverIcons;
+            hellbladeSkillIcons = hellbladeIcons;
+        }
+
+        public void ConfigureDynamicSkillBarLayout(
+            RectTransform vitalsBox,
+            RectTransform potionSlot,
+            RectTransform emberIcon,
+            RectTransform currencyRt,
+            RectTransform hpBg,
+            RectTransform hpTrail,
+            RectTransform hpFill,
+            RectTransform shieldFill,
+            RectTransform hpValue,
+            RectTransform emberBg,
+            RectTransform emberFill,
+            RectTransform emberValue,
+            RectTransform[] hpTicks)
+        {
+            vitalsBoxRect = vitalsBox;
+            potionSlotRect = potionSlot;
+            emberCurrencyIconRect = emberIcon;
+            currencyTextRect = currencyRt;
+            hpBgRect = hpBg;
+            hpTrailRect = hpTrail;
+            hpFillRect = hpFill;
+            shieldFillRect = shieldFill;
+            hpValueRect = hpValue;
+            emberBgRect = emberBg;
+            emberFillRect = emberFill;
+            emberValueRect = emberValue;
+            hpTickRects = hpTicks;
+        }
+
+        private void Awake()
+        {
+            EnsureSolidBarSprites();
+        }
+
+        private void OnEnable()
+        {
+            M3EventBus.PlayerVitalsUpdated += HandlePlayerVitals;
+            M3EventBus.BossStatusUpdated += HandleBossStatus;
+            M3EventBus.ChatMessageReceived += HandleChatMessage;
+            M3EventBus.PartyUpdated += HandlePartyUpdated;
+            M3EventBus.PvPStateChanged += HandlePvPState;
+            M3EventBus.ZoneChanged += HandleZoneChanged;
+            M3EventBus.SkillSlotsUpdated += HandleSkillSlots;
+            if (settingsManager != null)
+                settingsManager.SettingsChanged += RefreshSkillKeyLabels;
+            BindChatSubmitListener();
+        }
+
+        private void OnDisable()
+        {
+            M3EventBus.PlayerVitalsUpdated -= HandlePlayerVitals;
+            M3EventBus.BossStatusUpdated -= HandleBossStatus;
+            M3EventBus.ChatMessageReceived -= HandleChatMessage;
+            M3EventBus.PartyUpdated -= HandlePartyUpdated;
+            M3EventBus.PvPStateChanged -= HandlePvPState;
+            M3EventBus.ZoneChanged -= HandleZoneChanged;
+            M3EventBus.SkillSlotsUpdated -= HandleSkillSlots;
+            if (settingsManager != null)
+                settingsManager.SettingsChanged -= RefreshSkillKeyLabels;
+            if (chatInputField != null)
+                chatInputField.onSubmit.RemoveListener(HandleChatSubmit);
+        }
+
+        private void Start()
+        {
+            if (bossBarRoot != null)
+                bossBarRoot.SetActive(false);
+
+            RefreshSkillKeyLabels();
+            RefreshChannelLabel();
+            RefreshZoneAndPvP();
+        }
+
+        private void Update()
+        {
+            if (hpDelayedTrailImage != null)
+            {
+                if (trailHpNorm < targetHpNorm)
+                    trailHpNorm = targetHpNorm;
+                else
+                    trailHpNorm = Mathf.MoveTowards(trailHpNorm, targetHpNorm, trailLerpSpeed * Time.deltaTime);
+
+                hpDelayedTrailImage.fillAmount = trailHpNorm;
+            }
+
+            RefreshZoneAndPvP();
+            HandleChatShortcuts();
+        }
+
+        private void BindChatSubmitListener()
+        {
+            if (chatInputField == null)
+                return;
+
+            chatInputField.onSubmit.RemoveListener(HandleChatSubmit);
+            chatInputField.onSubmit.AddListener(HandleChatSubmit);
+        }
+
+        private void HandleChatSubmit(string _)
+        {
+            lastSubmitFrame = Time.frameCount;
+            SendChatFromInput();
+
+            if (EventSystem.current != null && chatInputField != null &&
+                EventSystem.current.currentSelectedGameObject == chatInputField.gameObject)
+            {
+                EventSystem.current.SetSelectedGameObject(null);
+            }
+        }
+
+        private void HandleChatShortcuts()
+        {
+            if (chatInputField == null || !chatInputField.gameObject.activeInHierarchy)
+                return;
+
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.tabKey.wasPressedThisFrame && !IsAnotherInputFieldSelected())
+            {
+                int nextChannel = ((int)activeChannel + 1) % 4;
+                SetChatChannel(nextChannel);
+            }
+
+            bool focusedNow = chatInputField.isFocused;
+            if (!focusedNow &&
+                !wasChatFocusedLastFrame &&
+                Time.frameCount != lastSubmitFrame &&
+                WasEnterPressedThisFrame() &&
+                !IsAnotherInputFieldSelected())
+            {
+                chatInputField.ActivateInputField();
+                focusedNow = true;
+            }
+
+            wasChatFocusedLastFrame = focusedNow;
+        }
+
+        private static bool WasEnterPressedThisFrame()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null)
+                return false;
+
+            return keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame;
+        }
+
+        private bool IsAnotherInputFieldSelected()
+        {
+            if (EventSystem.current == null)
+                return false;
+
+            GameObject selected = EventSystem.current.currentSelectedGameObject;
+            if (selected == null || (chatInputField != null && selected == chatInputField.gameObject))
+                return false;
+
+            return selected.TryGetComponent<InputField>(out _);
+        }
+
+        public void SetChatChannel(int channelIndex)
+        {
+            if (System.Enum.IsDefined(typeof(ChatChannel), channelIndex))
+                activeChannel = (ChatChannel)channelIndex;
+            RefreshChannelLabel();
+            RebuildChatLog();
+        }
+
+        public void SendChatFromInput()
+        {
+            if (chatInputField == null || chatManager == null)
+                return;
+
+            string text = chatInputField.text;
+            if (string.IsNullOrWhiteSpace(text))
+                return;
+
+            string sender = playerAvatar != null ? playerAvatar.DisplayName : "Ashborn";
+            ulong clientId = CoreInterfaceBridge.GetLocalClientIdOrDefault();
+            chatManager.SubmitRawInput(text, activeChannel, sender, clientId);
+            chatInputField.text = string.Empty;
+        }
+
+        private void HandlePlayerVitals(PlayerVitalsSnapshot snap)
+        {
+            activeClassType = snap.ClassType;
+            ApplyClassPortraitAndIcons(snap.ClassType);
+
+            targetHpNorm = snap.MaxHP > 0 ? Mathf.Clamp01((float)snap.CurrentHP / snap.MaxHP) : 0f;
+            if (hpFillImage != null)
+                hpFillImage.fillAmount = targetHpNorm;
+
+            if (shieldFillImage != null)
+            {
+                bool hasShield = snap.Shield > 0.5f;
+                if (shieldFillImage.gameObject.activeSelf != hasShield)
+                    shieldFillImage.gameObject.SetActive(hasShield);
+                shieldFillImage.fillAmount = hasShield && snap.MaxHP > 0 ? Mathf.Clamp01(snap.Shield / snap.MaxHP) : 0f;
+            }
+
+            if (emberFillImage != null)
+                emberFillImage.fillAmount = snap.MaxEmber > 0f ? Mathf.Clamp01(snap.Ember / snap.MaxEmber) : 0f;
+
+            if (hpBarValueText != null)
+            {
+                hpBarValueText.text = snap.Shield >= 1f
+                    ? $"{snap.CurrentHP} / {snap.MaxHP}  (+{snap.Shield:0})"
+                    : $"{snap.CurrentHP} / {snap.MaxHP}";
+            }
+
+            if (emberBarValueText != null)
+                emberBarValueText.text = $"{snap.Ember:0} / {snap.MaxEmber:0}";
+
+            if (levelBadgeText != null)
+                levelBadgeText.text = $"{snap.Level}";
+
+            if (portraitNameText != null)
+                portraitNameText.text = snap.DisplayName;
+
+            if (currencyText != null)
+                currencyText.text = $"{snap.UnbankedEmber} Ember  ·  {snap.EmberSparks} Sparks";
+
+            if (vitalsText != null)
+            {
+                if (portraitImage != null)
+                {
+                    vitalsText.text = $"{ScreenFlowController.FormatClassName(snap.ClassType)}  ·  {ScreenFlowController.FormatFactionName(snap.Faction)}";
+                }
+                else
+                {
+                    vitalsText.text = hpBarValueText != null && emberBarValueText != null
+                        ? $"{snap.DisplayName} (Lv.{snap.Level})  [{snap.ClassType} | {snap.Faction}]\n" +
+                          $"Unbanked Ember: {snap.UnbankedEmber}  |  Sparks: {snap.EmberSparks}"
+                        : $"{snap.DisplayName} [{snap.ClassType} | {snap.Faction}]\n" +
+                          $"HP {snap.CurrentHP}/{snap.MaxHP}  Shield {snap.Shield:0}  Ember {snap.Ember:0}/{snap.MaxEmber:0}  Unbanked Ember: {snap.UnbankedEmber}";
+                }
+            }
+
+            if (potionText != null)
+                potionText.text = potionKeyLabel != null ? $"{snap.PotionCharges}/3" : $"Potions: {snap.PotionCharges}/3";
+        }
+
+        private void HandleBossStatus(BossStatusSnapshot boss)
+        {
+            if (bossBarRoot != null)
+                bossBarRoot.SetActive(boss.IsActive);
+
+            if (!boss.IsActive)
+                return;
+
+            if (bossHpFillImage != null)
+                bossHpFillImage.fillAmount = boss.MaxHP > 0 ? Mathf.Clamp01((float)boss.CurrentHP / boss.MaxHP) : 0f;
+
+            if (bossPoiseFillImage != null)
+                bossPoiseFillImage.fillAmount = boss.MaxPoise > 0f ? Mathf.Clamp01(boss.CurrentPoise / boss.MaxPoise) : 0f;
+
+            if (bossTitleText != null)
+            {
+                string staggerTag = boss.IsStaggered ? "  [STAGGERED +30% DMG]" : string.Empty;
+                bossTitleText.text = $"{boss.BossName} — HP {boss.CurrentHP}/{boss.MaxHP} | Poise {boss.CurrentPoise:0}/{boss.MaxPoise:0}{staggerTag}";
+            }
+        }
+
+        private void HandleChatMessage(ChatMessageData msg)
+        {
+            cachedMessages.Add(msg);
+            if (cachedMessages.Count > 50)
+                cachedMessages.RemoveAt(0);
+            RebuildChatLog();
+        }
+
+        private void HandlePartyUpdated(IReadOnlyList<PartyMemberInfo> members)
+        {
+            if (partyRosterText == null)
+                return;
+
+            if (members == null || members.Count == 0)
+            {
+                partyRosterText.text = "Party: Solo";
+                return;
+            }
+
+            StringBuilder sb = new StringBuilder();
+            sb.Append($"Party ({members.Count}/4): ");
+            for (int i = 0; i < members.Count; i++)
+            {
+                if (i > 0) sb.Append(" | ");
+                string lead = members[i].IsLeader ? "*" : string.Empty;
+                sb.Append($"{lead}{members[i].DisplayName} ({members[i].CurrentHP}/{members[i].MaxHP})");
+            }
+            partyRosterText.text = sb.ToString();
+        }
+
+        private void HandlePvPState(ulong clientId, bool enabled, float progress) => RefreshZoneAndPvP();
+        private void HandleZoneChanged(ZoneId zone) => RefreshZoneAndPvP();
+
+        private void RefreshZoneAndPvP()
+        {
+            if (zoneTimerText != null && zoneRouter != null)
+            {
+                string riftPart = zoneRouter.IsRiftActive ? $" | Rift: {zoneRouter.FormattedRiftTimer}" : string.Empty;
+                zoneTimerText.text = $"{ZoneRouter.GetDisplayName(zoneRouter.CurrentZone)}{riftPart}";
+            }
+
+            if (pvpBadgeText != null && pvpController != null)
+            {
+                ZoneId zone = zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders;
+                if (!PvPFlagController.CanFlagInZone(zone))
+                    pvpBadgeText.text = "PvP: SAFE";
+                else if (pvpController.IsAwaitingRespawn)
+                    pvpBadgeText.text = $"RESPAWNING: {pvpController.OutpostRespawnRemaining:0.0}s";
+                else if (pvpController.IsChanneling)
+                    pvpBadgeText.text = $"PvP CHANNELING: {pvpController.ChannelSecondsRemaining:0.0}s";
+                else
+                    pvpBadgeText.text = pvpController.IsPvPEnabled ? "PvP: ON" : "PvP: OFF";
+            }
+        }
+
+        private void RefreshSkillKeyLabels()
+        {
+            if (potionKeyLabel != null)
+            {
+                Key pKey = settingsManager != null ? settingsManager.State.GetKey("Potion") : Key.Digit1;
+                bool showDual = pKey == Key.Digit1 && (settingsManager == null || !settingsManager.State.IsKeyUsed(Key.F, "Potion"));
+                potionKeyLabel.text = showDual ? "1/F" : pKey == Key.Digit1 ? "1" : pKey.ToString();
+            }
+
+            if (lastSkillSlots != null)
+            {
+                HandleSkillSlots(lastSkillSlots);
+                return;
+            }
+
+            if (skillKeyLabels == null || skillKeyLabels.Length < 5)
+                return;
+
+            string q = settingsManager != null ? settingsManager.State.GetKey("Skill1").ToString() : "Q";
+            string e = settingsManager != null ? settingsManager.State.GetKey("Skill2").ToString() : "E";
+            string r = settingsManager != null ? settingsManager.State.GetKey("Hybrid").ToString() : "R";
+
+            bool iconMode = skillSlotIcons != null && skillSlotIcons.Length >= 5 && skillSlotIcons[0] != null;
+            if (iconMode)
+            {
+                if (skillKeyLabels[0] != null) skillKeyLabels[0].text = "LMB";
+                if (skillKeyLabels[1] != null) skillKeyLabels[1].text = "RMB";
+                if (skillKeyLabels[2] != null) skillKeyLabels[2].text = q;
+                if (skillKeyLabels[3] != null) skillKeyLabels[3].text = e;
+                if (skillKeyLabels[4] != null) skillKeyLabels[4].text = r;
+                return;
+            }
+
+            if (skillKeyLabels[0] != null) skillKeyLabels[0].text = "LMB\nPrimary";
+            if (skillKeyLabels[1] != null) skillKeyLabels[1].text = "RMB\nCore";
+            if (skillKeyLabels[2] != null) skillKeyLabels[2].text = $"{q}\nSkill 1";
+            if (skillKeyLabels[3] != null) skillKeyLabels[3].text = $"{e}\nSkill 2";
+            if (skillKeyLabels[4] != null) skillKeyLabels[4].text = $"{r}\nUltimate";
+        }
+
+        private void HandleSkillSlots(SkillSlotSnapshot[] slots)
+        {
+            if (slots == null)
+                return;
+
+            lastSkillSlots = slots;
+            if (skillKeyLabels == null)
+                return;
+
+            ApplyClassPortraitAndIcons(activeClassType);
+            bool hasFifthSlot = slots.Length >= 5 && !string.IsNullOrEmpty(slots[4].SkillName);
+            ApplyDynamicSkillSlotCount(hasFifthSlot ? 5 : 4);
+
+            for (int i = 0; i < slots.Length && i < skillKeyLabels.Length; i++)
+            {
+                SkillSlotSnapshot slot = slots[i];
+                int idx = slot.SlotIndex >= 0 && slot.SlotIndex < skillKeyLabels.Length ? slot.SlotIndex : i;
+                string keyLabel = GetSlotKeyLabel(idx);
+
+                bool empty = string.IsNullOrEmpty(slot.SkillName);
+                bool onCooldown = !empty && slot.IsUnlocked && slot.CooldownRemaining > 0.05f;
+                bool ready = !empty && slot.IsUnlocked && !onCooldown && slot.HasEnoughEmber;
+
+                Image iconImg = skillSlotIcons != null && idx < skillSlotIcons.Length ? skillSlotIcons[idx] : null;
+                bool iconHudMode = skillSlotIcons != null && skillSlotIcons.Length >= 5 && skillSlotIcons[0] != null;
+                bool hasIconSprite = iconHudMode || (iconImg != null && iconImg.sprite != null);
+
+                if (iconImg != null)
+                {
+                    iconImg.enabled = !empty;
+                    if (empty)
+                        iconImg.color = new Color(0.18f, 0.18f, 0.22f, 0.5f);
+                    else if (!slot.IsUnlocked)
+                        iconImg.color = new Color(0.32f, 0.32f, 0.36f, 0.85f);
+                    else if (onCooldown)
+                        iconImg.color = new Color(0.45f, 0.46f, 0.52f, 1f);
+                    else if (!slot.HasEnoughEmber)
+                        iconImg.color = new Color(0.50f, 0.54f, 0.72f, 1f);
+                    else
+                        iconImg.color = Color.white;
+                }
+
+                if (skillKeyLabels[idx] != null)
+                {
+                    if (hasIconSprite)
+                    {
+                        skillKeyLabels[idx].text = keyLabel;
+                        skillKeyLabels[idx].color = empty || !slot.IsUnlocked
+                            ? new Color(0.55f, 0.55f, 0.60f, 1f)
+                            : new Color(0.96f, 0.94f, 0.86f, 1f);
+                    }
+                    else if (empty)
+                    {
+                        skillKeyLabels[idx].text = $"{keyLabel}\n—";
+                        skillKeyLabels[idx].color = new Color(0.55f, 0.55f, 0.60f, 1f);
+                    }
+                    else if (!slot.IsUnlocked)
+                    {
+                        skillKeyLabels[idx].text = $"{keyLabel}\nLv.15";
+                        skillKeyLabels[idx].color = new Color(0.55f, 0.55f, 0.60f, 1f);
+                    }
+                    else if (onCooldown)
+                    {
+                        skillKeyLabels[idx].text = $"{keyLabel}\n{slot.SkillName}";
+                        skillKeyLabels[idx].color = new Color(0.62f, 0.64f, 0.70f, 0.75f);
+                    }
+                    else if (!slot.HasEnoughEmber)
+                    {
+                        skillKeyLabels[idx].text = $"{keyLabel}\n{slot.SkillName}";
+                        skillKeyLabels[idx].color = new Color(0.95f, 0.56f, 0.30f, 1f);
+                    }
+                    else
+                    {
+                        skillKeyLabels[idx].text = $"{keyLabel}\n{slot.SkillName}";
+                        skillKeyLabels[idx].color = new Color(0.95f, 0.95f, 0.96f, 1f);
+                    }
+                }
+
+                if (skillCostTexts != null && idx < skillCostTexts.Length && skillCostTexts[idx] != null)
+                {
+                    bool showCost = !empty && slot.IsUnlocked && slot.EmberCost > 0f;
+                    skillCostTexts[idx].text = showCost ? $"{slot.EmberCost:0}" : string.Empty;
+                    skillCostTexts[idx].color = slot.HasEnoughEmber
+                        ? new Color(0.98f, 0.78f, 0.32f, 1f)
+                        : new Color(0.95f, 0.42f, 0.32f, 1f);
+                }
+
+                if (skillSlotBackgrounds != null && idx < skillSlotBackgrounds.Length && skillSlotBackgrounds[idx] != null)
+                {
+                    if (empty || !slot.IsUnlocked)
+                        skillSlotBackgrounds[idx].color = new Color(0.08f, 0.08f, 0.11f, 0.92f);
+                    else if (onCooldown)
+                        skillSlotBackgrounds[idx].color = new Color(0.11f, 0.12f, 0.16f, 1f);
+                    else if (!slot.HasEnoughEmber)
+                        skillSlotBackgrounds[idx].color = new Color(0.14f, 0.13f, 0.20f, 1f);
+                    else if (ready)
+                        skillSlotBackgrounds[idx].color = new Color(0.18f, 0.16f, 0.14f, 1f);
+                }
+
+                if (skillCooldownFills != null && idx < skillCooldownFills.Length && skillCooldownFills[idx] != null)
+                {
+                    skillCooldownFills[idx].fillAmount = onCooldown && slot.CooldownDuration > 0.01f
+                        ? Mathf.Clamp01(slot.CooldownRemaining / slot.CooldownDuration)
+                        : 0f;
+                }
+
+                if (skillCooldownTexts != null && idx < skillCooldownTexts.Length && skillCooldownTexts[idx] != null)
+                {
+                    if (onCooldown)
+                    {
+                        skillCooldownTexts[idx].text = slot.CooldownRemaining >= 1f
+                            ? $"{Mathf.CeilToInt(slot.CooldownRemaining)}"
+                            : $"{slot.CooldownRemaining:0.0}";
+                        skillCooldownTexts[idx].fontSize = 18;
+                    }
+                    else if (hasIconSprite && empty)
+                    {
+                        skillCooldownTexts[idx].text = "—";
+                        skillCooldownTexts[idx].fontSize = 15;
+                    }
+                    else if (hasIconSprite && !slot.IsUnlocked)
+                    {
+                        skillCooldownTexts[idx].text = "Lv.15";
+                        skillCooldownTexts[idx].fontSize = 13;
+                    }
+                    else
+                    {
+                        skillCooldownTexts[idx].text = string.Empty;
+                    }
+                }
+            }
+        }
+
+        private void ApplyDynamicSkillSlotCount(int visibleCount)
+        {
+            if (vitalsBoxRect == null || lastVisibleSkillCount == visibleCount)
+                return;
+
+            lastVisibleSkillCount = visibleCount;
+            bool showFifth = visibleCount >= 5;
+
+            if (skillSlotBackgrounds != null && skillSlotBackgrounds.Length >= 5 && skillSlotBackgrounds[4] != null)
+                skillSlotBackgrounds[4].gameObject.SetActive(showFifth);
+
+            float barWidth = showFifth ? 434f : 362f;
+            float barCenterX = 137f + barWidth * 0.5f;
+            float boxWidth = showFifth ? 596f : 524f;
+
+            vitalsBoxRect.sizeDelta = new Vector2(boxWidth, vitalsBoxRect.sizeDelta.y);
+
+            if (potionSlotRect != null)
+                potionSlotRect.anchoredPosition = new Vector2(showFifth ? 543f : 471f, potionSlotRect.anchoredPosition.y);
+
+            if (emberCurrencyIconRect != null)
+                emberCurrencyIconRect.anchoredPosition = new Vector2(showFifth ? 440f : 368f, emberCurrencyIconRect.anchoredPosition.y);
+
+            if (currencyTextRect != null)
+                currencyTextRect.anchoredPosition = new Vector2(showFifth ? 514f : 442f, currencyTextRect.anchoredPosition.y);
+
+            ResizeBarGroup(hpBgRect, hpTrailRect, hpFillRect, shieldFillRect, hpValueRect, barCenterX, barWidth);
+            ResizeBarGroup(emberBgRect, null, emberFillRect, null, emberValueRect, barCenterX, barWidth);
+
+            if (hpTickRects != null)
+            {
+                float innerWidth = barWidth - 4f;
+                for (int i = 0; i < hpTickRects.Length; i++)
+                {
+                    if (hpTickRects[i] == null) continue;
+                    float x = barCenterX - innerWidth * 0.5f + innerWidth * ((i + 1) * 0.25f);
+                    hpTickRects[i].anchoredPosition = new Vector2(x, hpTickRects[i].anchoredPosition.y);
+                }
+            }
+        }
+
+        private static void ResizeBarGroup(
+            RectTransform bg,
+            RectTransform trail,
+            RectTransform fill,
+            RectTransform shield,
+            RectTransform valueLabel,
+            float centerX,
+            float width)
+        {
+            if (bg != null)
+            {
+                bg.anchoredPosition = new Vector2(centerX, bg.anchoredPosition.y);
+                bg.sizeDelta = new Vector2(width, bg.sizeDelta.y);
+            }
+            if (trail != null)
+            {
+                trail.anchoredPosition = new Vector2(centerX, trail.anchoredPosition.y);
+                trail.sizeDelta = new Vector2(width - 4f, trail.sizeDelta.y);
+            }
+            if (fill != null)
+            {
+                fill.anchoredPosition = new Vector2(centerX, fill.anchoredPosition.y);
+                fill.sizeDelta = new Vector2(width - 4f, fill.sizeDelta.y);
+            }
+            if (shield != null)
+            {
+                shield.anchoredPosition = new Vector2(centerX, shield.anchoredPosition.y);
+                shield.sizeDelta = new Vector2(width - 4f, shield.sizeDelta.y);
+            }
+            if (valueLabel != null)
+            {
+                valueLabel.anchoredPosition = new Vector2(centerX, valueLabel.anchoredPosition.y);
+                valueLabel.sizeDelta = new Vector2(width - 10f, valueLabel.sizeDelta.y);
+            }
+        }
+
+        private void ApplyClassPortraitAndIcons(CharacterClassType classType)
+        {
+            int classIdx = classType switch
+            {
+                CharacterClassType.FlameWeaver => 1,
+                CharacterClassType.Hellblade => 2,
+                _ => 0
+            };
+
+            if (portraitImage != null && classPortraits != null && classIdx < classPortraits.Length && classPortraits[classIdx] != null)
+                portraitImage.sprite = classPortraits[classIdx];
+
+            Sprite[] icons = classIdx switch
+            {
+                1 => flameWeaverSkillIcons,
+                2 => hellbladeSkillIcons,
+                _ => ashWardenSkillIcons
+            };
+
+            if (skillSlotIcons != null && icons != null)
+            {
+                for (int i = 0; i < skillSlotIcons.Length && i < icons.Length; i++)
+                {
+                    if (skillSlotIcons[i] != null)
+                        skillSlotIcons[i].sprite = icons[i];
+                }
+            }
+        }
+
+        private string GetSlotKeyLabel(int index)
+        {
+            return index switch
+            {
+                0 => "LMB",
+                1 => "RMB",
+                2 => settingsManager != null ? settingsManager.State.GetKey("Skill1").ToString() : "Q",
+                3 => settingsManager != null ? settingsManager.State.GetKey("Skill2").ToString() : "E",
+                4 => settingsManager != null ? settingsManager.State.GetKey("Hybrid").ToString() : "R",
+                _ => $"S{index}"
+            };
+        }
+
+        private void RefreshChannelLabel()
+        {
+            if (activeChannelLabel != null)
+                activeChannelLabel.text = $"Channel: {activeChannel}";
+        }
+
+        private void RebuildChatLog()
+        {
+            if (chatLogText == null)
+                return;
+
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < cachedMessages.Count; i++)
+            {
+                ChatMessageData msg = cachedMessages[i];
+                if (activeChannel != ChatChannel.All && msg.Channel != activeChannel && msg.SenderName != "System")
+                    continue;
+
+                string targetPart = msg.Channel == ChatChannel.Whisper && !string.IsNullOrEmpty(msg.TargetName)
+                    ? $" -> {msg.TargetName}"
+                    : string.Empty;
+                sb.AppendLine($"[{msg.Channel}] {msg.SenderName}{targetPart}: {msg.Body}");
+            }
+            chatLogText.text = sb.ToString();
+        }
+
+        private void EnsureSolidBarSprites()
+        {
+            Sprite solid = GetFallbackSolidSprite();
+            EnsureBarSprite(hpDelayedTrailImage, solid);
+            EnsureBarSprite(hpFillImage, solid);
+            EnsureBarSprite(shieldFillImage, solid);
+            EnsureBarSprite(emberFillImage, solid);
+            EnsureBarSprite(bossHpFillImage, solid);
+            EnsureBarSprite(bossPoiseFillImage, solid);
+            if (skillCooldownFills != null)
+            {
+                for (int i = 0; i < skillCooldownFills.Length; i++)
+                    EnsureBarSprite(skillCooldownFills[i], solid);
+            }
+        }
+
+        private static void EnsureBarSprite(Image img, Sprite solid)
+        {
+            if (img != null && img.sprite == null)
+                img.sprite = solid;
+        }
+
+        private static Sprite GetFallbackSolidSprite()
+        {
+            if (fallbackSolidSprite != null)
+                return fallbackSolidSprite;
+
+            var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var pixels = new Color[16];
+            for (int i = 0; i < pixels.Length; i++)
+                pixels[i] = Color.white;
+            tex.SetPixels(pixels);
+            tex.Apply();
+            fallbackSolidSprite = Sprite.Create(tex, new Rect(0f, 0f, 4f, 4f), new Vector2(0.5f, 0.5f));
+            return fallbackSolidSprite;
+        }
+    }
+}
