@@ -40,6 +40,7 @@ namespace Eldoria.Integration
         [SerializeField] private M2MapModeController mapModeController;
         [SerializeField] private WorldOverlayUI worldOverlay;
         [SerializeField] private RemoteAllyVisualController remoteAllies;
+        [SerializeField] private FloatingDamageNumbersController floatingDamageNumbers;
 
         private PlayerCombatant combatant;
         private PlayerController controller;
@@ -104,7 +105,8 @@ namespace Eldoria.Integration
             RectTransform bubbleRect,
             GameObject dock,
             WorldOverlayUI overlay,
-            RemoteAllyVisualController allies = null)
+            RemoteAllyVisualController allies = null,
+            FloatingDamageNumbersController floatingNumbers = null)
         {
             m2Bootstrap = bootstrap;
             mapModeController = mapMode;
@@ -118,6 +120,7 @@ namespace Eldoria.Integration
             quickTestDock = dock;
             worldOverlay = overlay;
             remoteAllies = allies;
+            floatingDamageNumbers = floatingNumbers;
             if (screenFlow != null)
                 screenFlow.ExternalModalBlockingCheck = () => worldOverlay != null && worldOverlay.IsBlockingCombatInput;
         }
@@ -180,6 +183,9 @@ namespace Eldoria.Integration
                 remoteAllies.UpdateContext(controller.BodySprite, combatant.transform.position, worldVisible);
             }
 
+            if (floatingDamageNumbers != null)
+                floatingDamageNumbers.SetWorldVisible(worldVisible);
+
             if (!worldVisible)
                 return;
 
@@ -235,6 +241,11 @@ namespace Eldoria.Integration
             if (remoteAllies == null)
                 remoteAllies = GetComponent<RemoteAllyVisualController>();
 
+            if (floatingDamageNumbers == null)
+                floatingDamageNumbers = GetComponent<FloatingDamageNumbersController>();
+            if (floatingDamageNumbers == null)
+                floatingDamageNumbers = gameObject.AddComponent<FloatingDamageNumbersController>();
+
             if (screenFlow != null && screenFlow.ExternalModalBlockingCheck == null)
                 screenFlow.ExternalModalBlockingCheck = () => worldOverlay != null && worldOverlay.IsBlockingCombatInput;
 
@@ -251,7 +262,10 @@ namespace Eldoria.Integration
                 caster.SkillHit += HandleSkillHit;
             }
             if (combatant != null)
+            {
                 combatant.Damaged += HandlePlayerDamaged;
+                combatant.Healed += HandlePlayerHealed;
+            }
 
             if (zoneRouter != null)
                 lastSyncedZone = zoneRouter.CurrentZone;
@@ -297,7 +311,10 @@ namespace Eldoria.Integration
                 caster.SkillHit -= HandleSkillHit;
             }
             if (combatant != null)
+            {
                 combatant.Damaged -= HandlePlayerDamaged;
+                combatant.Healed -= HandlePlayerHealed;
+            }
         }
 
         private void ApplySelectedClassOnEnterCombat(NetworkPlayerAvatar activeAvatar)
@@ -353,6 +370,7 @@ namespace Eldoria.Integration
 
             if (mapModeController.CurrentMode != targetMode)
             {
+                floatingDamageNumbers?.ClearAll();
                 switch (targetMode)
                 {
                     case SandboxMapMode.ForgottenCryptDungeon:
@@ -709,6 +727,9 @@ namespace Eldoria.Integration
 
         private void HandleSkillHit(SkillDefinition skill, HitResult hit)
         {
+            if (floatingDamageNumbers != null)
+                floatingDamageNumbers.ShowSkillHit(hit);
+
             if (audioMix == null)
                 return;
 
@@ -717,10 +738,19 @@ namespace Eldoria.Integration
 
         private void HandlePlayerDamaged(int finalDamage, bool isCrit)
         {
+            if (floatingDamageNumbers != null && combatant != null)
+                floatingDamageNumbers.ShowPlayerDamaged(combatant.transform.position, finalDamage, isCrit);
+
             if (audioMix == null)
                 return;
 
             audioMix.PlaySfx(isCrit ? AudioCueId.SfxCritHit : AudioCueId.SfxHitImpact);
+        }
+
+        private void HandlePlayerHealed(float amount)
+        {
+            if (floatingDamageNumbers != null && combatant != null)
+                floatingDamageNumbers.ShowPlayerHealed(combatant.transform.position, amount);
         }
 
         private static bool IsTypingInInputField()
