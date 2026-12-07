@@ -33,6 +33,7 @@ namespace Eldoria.UI
 
         [Header("Dark Fantasy Portrait & Currencies (Optional)")]
         [SerializeField] private Image portraitImage;
+        [SerializeField] private Image xpFillImage;
         [SerializeField] private Text levelBadgeText;
         [SerializeField] private Text portraitNameText;
         [SerializeField] private Text currencyText;
@@ -174,9 +175,11 @@ namespace Eldoria.UI
             Sprite[] portraits,
             Sprite[] ashWardenIcons,
             Sprite[] flameWeaverIcons,
-            Sprite[] hellbladeIcons)
+            Sprite[] hellbladeIcons,
+            Image xpFill = null)
         {
             portraitImage = portrait;
+            xpFillImage = xpFill;
             levelBadgeText = levelBadge;
             portraitNameText = portraitName;
             currencyText = currency;
@@ -399,8 +402,17 @@ namespace Eldoria.UI
             if (emberBarValueText != null)
                 emberBarValueText.text = $"{snap.Ember:0} / {snap.MaxEmber:0}";
 
+            float xpNorm = ComputeXpFillNormalized(snap.Level, snap.CurrentXP, snap.XpToNextLevel, out bool isMaxLevel);
+            if (xpFillImage != null)
+            {
+                xpFillImage.fillAmount = xpNorm;
+                xpFillImage.color = isMaxLevel
+                    ? new Color(0.95f, 0.76f, 0.28f, 1f)
+                    : new Color(0.64f, 0.30f, 0.90f, 1f);
+            }
+
             if (levelBadgeText != null)
-                levelBadgeText.text = $"{snap.Level}";
+                levelBadgeText.text = $"{Mathf.Max(1, snap.Level)}";
 
             if (portraitNameText != null)
                 portraitNameText.text = snap.DisplayName;
@@ -412,7 +424,13 @@ namespace Eldoria.UI
             {
                 if (portraitImage != null)
                 {
-                    vitalsText.text = $"{ScreenFlowController.FormatClassName(snap.ClassType)}  ·  {ScreenFlowController.FormatFactionName(snap.Faction)}";
+                    string classFaction = $"{ScreenFlowController.FormatClassName(snap.ClassType)}  ·  {ScreenFlowController.FormatFactionName(snap.Faction)}";
+                    if (isMaxLevel)
+                        vitalsText.text = $"{classFaction}  ·  MAX LV";
+                    else if (snap.XpToNextLevel > 0)
+                        vitalsText.text = $"{classFaction}  ·  XP {Mathf.FloorToInt(xpNorm * 100f)}%";
+                    else
+                        vitalsText.text = classFaction;
                 }
                 else
                 {
@@ -689,19 +707,19 @@ namespace Eldoria.UI
                 skillSlotBackgrounds[4].gameObject.SetActive(showFifth);
 
             float barWidth = showFifth ? 434f : 362f;
-            float barCenterX = 137f + barWidth * 0.5f;
-            float boxWidth = showFifth ? 596f : 524f;
+            float barCenterX = 145f + barWidth * 0.5f;
+            float boxWidth = showFifth ? 604f : 532f;
 
             vitalsBoxRect.sizeDelta = new Vector2(boxWidth, vitalsBoxRect.sizeDelta.y);
 
             if (potionSlotRect != null)
-                potionSlotRect.anchoredPosition = new Vector2(showFifth ? 543f : 471f, potionSlotRect.anchoredPosition.y);
+                potionSlotRect.anchoredPosition = new Vector2(showFifth ? 551f : 479f, potionSlotRect.anchoredPosition.y);
 
             if (emberCurrencyIconRect != null)
-                emberCurrencyIconRect.anchoredPosition = new Vector2(showFifth ? 440f : 368f, emberCurrencyIconRect.anchoredPosition.y);
+                emberCurrencyIconRect.anchoredPosition = new Vector2(showFifth ? 448f : 376f, emberCurrencyIconRect.anchoredPosition.y);
 
             if (currencyTextRect != null)
-                currencyTextRect.anchoredPosition = new Vector2(showFifth ? 514f : 442f, currencyTextRect.anchoredPosition.y);
+                currencyTextRect.anchoredPosition = new Vector2(showFifth ? 522f : 450f, currencyTextRect.anchoredPosition.y);
 
             ResizeBarGroup(hpBgRect, hpTrailRect, hpFillRect, shieldFillRect, hpValueRect, barCenterX, barWidth);
             ResizeBarGroup(emberBgRect, null, emberFillRect, null, emberValueRect, barCenterX, barWidth);
@@ -716,6 +734,16 @@ namespace Eldoria.UI
                     hpTickRects[i].anchoredPosition = new Vector2(x, hpTickRects[i].anchoredPosition.y);
                 }
             }
+        }
+
+        public static float ComputeXpFillNormalized(int level, int currentXp, int xpToNextLevel, out bool isMaxLevel)
+        {
+            isMaxLevel = level >= 20 || (level > 1 && xpToNextLevel <= 0);
+            if (isMaxLevel)
+                return 1f;
+            if (xpToNextLevel <= 0)
+                return 0f;
+            return Mathf.Clamp01((float)Mathf.Max(0, currentXp) / xpToNextLevel);
         }
 
         private static void ResizeBarGroup(

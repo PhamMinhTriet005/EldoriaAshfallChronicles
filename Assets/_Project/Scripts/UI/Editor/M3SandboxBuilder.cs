@@ -22,6 +22,7 @@ namespace Eldoria.UI.Editor
     {
         private const string ScenePath = "Assets/Scenes/Sandboxes/Sandbox_M3_NetUI.unity";
         private const string PrefabPath = "Assets/_Project/Prefabs/UI_Network/M3_SandboxSystem.prefab";
+        private const string AvatarPrefabPath = "Assets/_Project/Prefabs/UI_Network/M3_PlayerAvatar.prefab";
 
         private static readonly Color BgDark = new Color(0.03f, 0.04f, 0.06f, 0.96f);
         private static readonly Color PanelCard = new Color(0.07f, 0.08f, 0.12f, 0.97f);
@@ -65,6 +66,10 @@ namespace Eldoria.UI.Editor
                 NetworkTransport = transport,
                 EnableSceneManagement = false
             };
+
+            GameObject playerAvatarPrefab = BuildAndRegisterPlayerAvatarPrefab(netMgr);
+            if (playerAvatarPrefab != null)
+                netMgr.NetworkConfig.PlayerPrefab = playerAvatarPrefab;
 #endif
 
             GameObject chatRelayGo = new GameObject("M3_ChatRelay");
@@ -73,10 +78,8 @@ namespace Eldoria.UI.Editor
 #endif
             var chat = chatRelayGo.AddComponent<MultiChannelChatManager>();
 
+            // Scene fallback avatar (kept without NetworkObject so NGO only spawns PlayerPrefab per connected client)
             GameObject avatarGo = new GameObject("M3_PlayerAvatar");
-#if ELDORIA_NGO
-            avatarGo.AddComponent<NetworkObject>();
-#endif
             var avatar = avatarGo.AddComponent<NetworkPlayerAvatar>();
             var chatBubble = avatarGo.AddComponent<FloatingChatBubble>();
 
@@ -469,13 +472,14 @@ namespace Eldoria.UI.Editor
             Sprite potionOrbSprite = LoadFirstSprite("Assets/_Project/Art/Items/World/PotionOrb.png");
             Sprite unstableEmberSprite = LoadFirstSprite("Assets/_Project/Art/Items/World/UnstableEmber.png");
 
-            GameObject vitalsBox = CreateRectPanel(panel, "VitalsBox", frameBg, null, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 14f), new Vector2(596f, 168f));
+            GameObject vitalsBox = CreateRectPanel(panel, "VitalsBox", frameBg, null, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 14f), new Vector2(604f, 168f));
             RectTransform vitalsBoxRt = vitalsBox.GetComponent<RectTransform>();
             vitalsBoxRt.pivot = new Vector2(0f, 0f);
             vitalsBoxRt.anchoredPosition = new Vector2(16f, 14f);
+            vitalsBoxRt.localScale = new Vector3(1.1f, 1.1f, 1f);
             AddFrameOutline(vitalsBox, bronzeTrim, 1.5f);
 
-            // Portrait + Level Badge + Name (Left)
+            // Portrait + Vertical XP Bar + Level Badge + Name (Left)
             GameObject portraitFrame = CreateRectPanel(vitalsBox, "PortraitFrame", slotWell, null, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(64f, 12f), new Vector2(104f, 104f));
             AddFrameOutline(portraitFrame, goldTrim, 1.6f);
             GameObject portraitImgGo = CreateRectPanel(portraitFrame, "PortraitImage", Color.white, classPortraits[0], new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(96f, 96f));
@@ -483,6 +487,22 @@ namespace Eldoria.UI.Editor
             portraitImg.type = Image.Type.Simple;
             portraitImg.preserveAspect = true;
             portraitImg.raycastTarget = false;
+
+            GameObject xpBgGo = CreateRectPanel(vitalsBox, "XpBar_Bg", new Color(0.05f, 0.05f, 0.07f, 0.96f), barSprite, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(126f, 12f), new Vector2(12f, 104f));
+            AddFrameOutline(xpBgGo, new Color(0.56f, 0.42f, 0.18f, 0.95f), 1.1f);
+            GameObject xpFillGo = CreateRectPanel(vitalsBox, "XpFill", new Color(0.64f, 0.30f, 0.90f, 1f), barSprite, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(126f, 12f), new Vector2(8f, 100f));
+            Image xpFill = xpFillGo.GetComponent<Image>();
+            xpFill.type = Image.Type.Filled;
+            xpFill.fillMethod = Image.FillMethod.Vertical;
+            xpFill.fillOrigin = (int)Image.OriginVertical.Bottom;
+            xpFill.fillAmount = 0f;
+            xpFill.raycastTarget = false;
+            for (int t = 1; t <= 3; t++)
+            {
+                float ty = -38f + t * 25f;
+                GameObject tick = CreateRectPanel(vitalsBox, $"XpTick_{t}", new Color(0.04f, 0.04f, 0.06f, 0.65f), barSprite, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(126f, ty), new Vector2(8f, 1f));
+                tick.GetComponent<Image>().raycastTarget = false;
+            }
 
             GameObject lvlBadgeGo = CreateRectPanel(vitalsBox, "LevelBadge", new Color(0.07f, 0.08f, 0.11f, 0.98f), null, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(100f, -30f), new Vector2(32f, 20f));
             AddFrameOutline(lvlBadgeGo, goldTrim, 1.2f);
@@ -495,21 +515,21 @@ namespace Eldoria.UI.Editor
             portraitNameText.raycastTarget = false;
 
             // Header Info + Currencies (Top-Right inside VitalsBox)
-            Text vitalsText = CreateLabel(vitalsBox, "VitalsText", "Ash-Warden  ·  Ashes Order", 12, new Color(0.78f, 0.80f, 0.86f, 1f), boldFont, new Vector2(232f, 64f), new Vector2(190f, 20f));
+            Text vitalsText = CreateLabel(vitalsBox, "VitalsText", "Ash-Warden  ·  Ashes Order", 11, new Color(0.78f, 0.80f, 0.86f, 1f), boldFont, new Vector2(253f, 64f), new Vector2(216f, 20f));
             AnchorLeftCenter(vitalsText.rectTransform);
             vitalsText.alignment = TextAnchor.MiddleLeft;
 
             RectTransform emberBadgeRt = null;
             if (unstableEmberSprite != null)
             {
-                GameObject emberBadgeGo = CreateRectPanel(vitalsBox, "EmberCurrencyIcon", Color.white, unstableEmberSprite, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(440f, 64f), new Vector2(16f, 16f));
+                GameObject emberBadgeGo = CreateRectPanel(vitalsBox, "EmberCurrencyIcon", Color.white, unstableEmberSprite, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(448f, 64f), new Vector2(16f, 16f));
                 emberBadgeRt = emberBadgeGo.GetComponent<RectTransform>();
                 Image emberBadgeImg = emberBadgeGo.GetComponent<Image>();
                 emberBadgeImg.type = Image.Type.Simple;
                 emberBadgeImg.preserveAspect = true;
                 emberBadgeImg.raycastTarget = false;
             }
-            Text currencyText = CreateLabel(vitalsBox, "CurrencyText", "0 Ember  ·  0 Sparks", 11, AccentGold, boldFont, new Vector2(514f, 64f), new Vector2(124f, 20f));
+            Text currencyText = CreateLabel(vitalsBox, "CurrencyText", "0 Ember  ·  0 Sparks", 11, AccentGold, boldFont, new Vector2(522f, 64f), new Vector2(124f, 20f));
             AnchorLeftCenter(currencyText.rectTransform);
             currencyText.alignment = TextAnchor.MiddleLeft;
 
@@ -522,7 +542,7 @@ namespace Eldoria.UI.Editor
             Text[] skillCostTexts = new Text[5];
             for (int i = 0; i < 5; i++)
             {
-                GameObject slot = CreateRectPanel(vitalsBox, $"SkillSlot_{i}", slotWell, null, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(169f + i * 72f, 20f), new Vector2(64f, 64f));
+                GameObject slot = CreateRectPanel(vitalsBox, $"SkillSlot_{i}", slotWell, null, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(177f + i * 72f, 20f), new Vector2(64f, 64f));
                 AddFrameOutline(slot, bronzeTrim, 1.3f);
                 skillBgs[i] = slot.GetComponent<Image>();
 
@@ -559,7 +579,7 @@ namespace Eldoria.UI.Editor
             }
 
             // Potion Slot (Spell-style slot right of Skills)
-            GameObject potionSlot = CreateRectPanel(vitalsBox, "PotionSlot", slotWell, null, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(543f, 20f), new Vector2(56f, 56f));
+            GameObject potionSlot = CreateRectPanel(vitalsBox, "PotionSlot", slotWell, null, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(551f, 20f), new Vector2(56f, 56f));
             AddFrameOutline(potionSlot, bronzeTrim, 1.3f);
             if (potionOrbSprite != null)
             {
@@ -583,7 +603,7 @@ namespace Eldoria.UI.Editor
             potionText.alignment = TextAnchor.LowerRight;
 
             // HP + Shield + Ember Bars (Bottom Rows spanning exact width under Skills + Potion)
-            Image hpTrail = CreateFilledBar(vitalsBox, "HpDelayedTrail", new Color(0.95f, 0.85f, 0.45f, 0.9f), barSprite, new Vector2(354f, -28f), new Vector2(434f, 22f), true);
+            Image hpTrail = CreateFilledBar(vitalsBox, "HpDelayedTrail", new Color(0.95f, 0.85f, 0.45f, 0.9f), barSprite, new Vector2(362f, -28f), new Vector2(434f, 22f), true);
             Transform hpBgTr = vitalsBox.transform.Find("HpDelayedTrail_Bg");
             RectTransform hpBgRt = hpBgTr != null ? hpBgTr.GetComponent<RectTransform>() : null;
             if (hpBgRt != null)
@@ -593,19 +613,19 @@ namespace Eldoria.UI.Editor
             }
             AnchorLeftCenter(hpTrail.rectTransform);
 
-            Image hpFill = CreateFilledBar(vitalsBox, "HpFill", new Color(0.76f, 0.15f, 0.17f, 1f), barSprite, new Vector2(354f, -28f), new Vector2(434f, 22f), false);
+            Image hpFill = CreateFilledBar(vitalsBox, "HpFill", new Color(0.76f, 0.15f, 0.17f, 1f), barSprite, new Vector2(362f, -28f), new Vector2(434f, 22f), false);
             AnchorLeftCenter(hpFill.rectTransform);
-            RectTransform[] hpTicks = AddBarSegmentTicks(vitalsBox, 354f, -28f, 430f, 18f, barSprite);
+            RectTransform[] hpTicks = AddBarSegmentTicks(vitalsBox, 362f, -28f, 430f, 18f, barSprite);
 
-            Image shieldFill = CreateFilledBar(vitalsBox, "ShieldFill", new Color(0.35f, 0.82f, 1f, 0.95f), barSprite, new Vector2(354f, -35f), new Vector2(434f, 8f), false);
+            Image shieldFill = CreateFilledBar(vitalsBox, "ShieldFill", new Color(0.35f, 0.82f, 1f, 0.95f), barSprite, new Vector2(362f, -35f), new Vector2(434f, 8f), false);
             AnchorLeftCenter(shieldFill.rectTransform);
             shieldFill.rectTransform.sizeDelta = new Vector2(430f, 4f);
             shieldFill.fillAmount = 0f;
             shieldFill.gameObject.SetActive(false);
-            Text hpBarValue = CreateBarOverlayLabel(vitalsBox, "HpBarValue", "220 / 220", 13, boldFont, new Vector2(354f, -28f), new Vector2(424f, 22f));
+            Text hpBarValue = CreateBarOverlayLabel(vitalsBox, "HpBarValue", "220 / 220", 13, boldFont, new Vector2(362f, -28f), new Vector2(424f, 22f));
             AnchorLeftCenter(hpBarValue.rectTransform);
 
-            Image emberFill = CreateFilledBar(vitalsBox, "EmberFill", new Color(0.94f, 0.50f, 0.10f, 1f), barSprite, new Vector2(354f, -54f), new Vector2(434f, 18f));
+            Image emberFill = CreateFilledBar(vitalsBox, "EmberFill", new Color(0.94f, 0.50f, 0.10f, 1f), barSprite, new Vector2(362f, -54f), new Vector2(434f, 18f));
             Transform emberBgTr = vitalsBox.transform.Find("EmberFill_Bg");
             RectTransform emberBgRt = emberBgTr != null ? emberBgTr.GetComponent<RectTransform>() : null;
             if (emberBgRt != null)
@@ -615,7 +635,7 @@ namespace Eldoria.UI.Editor
             }
             AnchorLeftCenter(emberFill.rectTransform);
             emberFill.fillAmount = 0f;
-            Text emberBarValue = CreateBarOverlayLabel(vitalsBox, "EmberBarValue", "0 / 100", 12, boldFont, new Vector2(354f, -54f), new Vector2(424f, 18f));
+            Text emberBarValue = CreateBarOverlayLabel(vitalsBox, "EmberBarValue", "0 / 100", 12, boldFont, new Vector2(362f, -54f), new Vector2(424f, 18f));
             AnchorLeftCenter(emberBarValue.rectTransform);
 
             // Bottom-Right 4-Tab Chat Box
@@ -656,7 +676,7 @@ namespace Eldoria.UI.Editor
             hud.ConfigureSkillSlotVisuals(skillBgs, skillCdFills, skillCdTexts, skillCostTexts);
             hud.ConfigureDarkFantasyVisuals(
                 portraitImg, levelBadgeText, portraitNameText, currencyText, potionKeyLabel,
-                skillIcons, classPortraits, ashWardenIcons, flameWeaverIcons, hellbladeIcons);
+                skillIcons, classPortraits, ashWardenIcons, flameWeaverIcons, hellbladeIcons, xpFill);
             hud.ConfigureDynamicSkillBarLayout(
                 vitalsBoxRt,
                 potionSlot.GetComponent<RectTransform>(),
@@ -1189,5 +1209,33 @@ namespace Eldoria.UI.Editor
             if (existing != null)
                 Object.DestroyImmediate(existing);
         }
+
+#if ELDORIA_NGO
+        private static GameObject BuildAndRegisterPlayerAvatarPrefab(NetworkManager netMgr)
+        {
+            GameObject temp = new GameObject("M3_PlayerAvatar");
+            temp.AddComponent<NetworkObject>();
+            temp.AddComponent<NetworkPlayerAvatar>();
+            PrefabUtility.SaveAsPrefabAsset(temp, AvatarPrefabPath);
+            Object.DestroyImmediate(temp);
+
+            GameObject prefabAsset = AssetDatabase.LoadAssetAtPath<GameObject>(AvatarPrefabPath);
+            NetworkPrefabsList defaultList = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>("Assets/DefaultNetworkPrefabs.asset");
+            if (defaultList != null && prefabAsset != null)
+            {
+                if (!defaultList.Contains(prefabAsset))
+                {
+                    defaultList.Add(new NetworkPrefab { Prefab = prefabAsset });
+                    EditorUtility.SetDirty(defaultList);
+                    AssetDatabase.SaveAssets();
+                }
+
+                if (netMgr != null && !netMgr.NetworkConfig.Prefabs.NetworkPrefabsLists.Contains(defaultList))
+                    netMgr.NetworkConfig.Prefabs.NetworkPrefabsLists.Add(defaultList);
+            }
+
+            return prefabAsset;
+        }
+#endif
     }
 }

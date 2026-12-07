@@ -22,11 +22,15 @@ namespace Eldoria.Network
         [SerializeField] private float moveSpeed = 5f;
         [SerializeField] private bool allowKeyboardMovement = true;
 
+        public static NetworkPlayerAvatar LocalInstance { get; private set; }
+
         [Header("Offline Backing State")]
         [SerializeField] private string displayName = "Ashborn";
         [SerializeField] private CharacterClassType classType = CharacterClassType.AshWarden;
         [SerializeField] private FactionType faction = FactionType.AshesOrder;
         [SerializeField] private int level = 1;
+        [SerializeField] private int currentXp;
+        [SerializeField] private int xpToNextLevel = 100;
         [SerializeField] private int currentHp = 220;
         [SerializeField] private int maxHp = 220;
         [SerializeField] private float shield;
@@ -38,6 +42,14 @@ namespace Eldoria.Network
         [SerializeField] private ZoneId currentZone = ZoneId.SanctuaryOfCinders;
         [SerializeField] private int unbankedEmber = 350;
         [SerializeField] private int emberSparks;
+        [SerializeField] private bool facingLeft;
+
+        private Vector3 lastSentPos;
+        private bool lastSentFacingLeft;
+        private int lastSentLevel = -1;
+        private int lastSentHp = -1;
+        private int lastSentMaxHp = -1;
+        private float lastStateSyncTime;
 
 #if ELDORIA_NGO
         private readonly NetworkVariable<FixedString64Bytes> netDisplayName = new NetworkVariable<FixedString64Bytes>("Ashborn");
@@ -45,14 +57,20 @@ namespace Eldoria.Network
         private readonly NetworkVariable<FactionType> netFaction = new NetworkVariable<FactionType>(FactionType.AshesOrder);
         private readonly NetworkVariable<ZoneId> netZone = new NetworkVariable<ZoneId>(ZoneId.SanctuaryOfCinders);
         private readonly NetworkVariable<bool> netPvPEnabled = new NetworkVariable<bool>(false);
+        private readonly NetworkVariable<int> netLevel = new NetworkVariable<int>(1);
         private readonly NetworkVariable<int> netCurrentHp = new NetworkVariable<int>(220);
         private readonly NetworkVariable<int> netMaxHp = new NetworkVariable<int>(220);
         private readonly NetworkVariable<float> netEmber = new NetworkVariable<float>(0f);
         private readonly NetworkVariable<int> netUnbankedEmber = new NetworkVariable<int>(350);
+        private readonly NetworkVariable<Vector3> netPosition = new NetworkVariable<Vector3>(Vector3.zero);
+        private readonly NetworkVariable<bool> netFacingLeft = new NetworkVariable<bool>(false);
 
         public override void OnNetworkSpawn()
         {
             base.OnNetworkSpawn();
+            if (IsOwner)
+                LocalInstance = this;
+
             if (IsServer)
             {
                 netDisplayName.Value = displayName;
@@ -60,10 +78,17 @@ namespace Eldoria.Network
                 netFaction.Value = faction;
                 netZone.Value = currentZone;
                 netPvPEnabled.Value = pvpEnabled;
+                netLevel.Value = level;
                 netCurrentHp.Value = currentHp;
                 netMaxHp.Value = maxHp;
                 netEmber.Value = ember;
                 netUnbankedEmber.Value = unbankedEmber;
+                netPosition.Value = transform.position;
+                netFacingLeft.Value = facingLeft;
+            }
+            else
+            {
+                transform.position = netPosition.Value;
             }
 
             netDisplayName.OnValueChanged += (_, __) => PublishSnapshotIfLocal();
@@ -71,12 +96,20 @@ namespace Eldoria.Network
             netFaction.OnValueChanged += (_, __) => PublishSnapshotIfLocal();
             netZone.OnValueChanged += (_, __) => PublishSnapshotIfLocal();
             netPvPEnabled.OnValueChanged += (_, __) => PublishSnapshotIfLocal();
+            netLevel.OnValueChanged += (_, __) => PublishSnapshotIfLocal();
             netCurrentHp.OnValueChanged += (_, __) => PublishSnapshotIfLocal();
             netMaxHp.OnValueChanged += (_, __) => PublishSnapshotIfLocal();
             netEmber.OnValueChanged += (_, __) => PublishSnapshotIfLocal();
             netUnbankedEmber.OnValueChanged += (_, __) => PublishSnapshotIfLocal();
 
             PublishSnapshotIfLocal();
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            if (LocalInstance == this)
+                LocalInstance = null;
+            base.OnNetworkDespawn();
         }
 #endif
 
@@ -129,6 +162,38 @@ namespace Eldoria.Network
             maxHp;
 #endif
 
+        public int Level =>
+#if ELDORIA_NGO
+            IsSpawned ? netLevel.Value : level;
+#else
+            level;
+#endif
+
+        public bool FacingLeft =>
+#if ELDORIA_NGO
+            IsSpawned ? netFacingLeft.Value : facingLeft;
+#else
+            facingLeft;
+#endif
+
+        public bool IsRemoteProxy =>
+#if ELDORIA_NGO
+            IsSpawned && !IsOwner;
+#else
+            false;
+#endif
+
+        public bool IsNetworkSpawned =>
+#if ELDORIA_NGO
+            IsSpawned;
+#else
+            false;
+#endif
+
+        public ulong NetworkOwnerClientId => ResolveClientId();
+
+        public void SetAllowKeyboardMovement(bool allowed) => allowKeyboardMovement = allowed;
+
         public int UnbankedEmber
         {
             get =>
@@ -159,11 +224,39 @@ namespace Eldoria.Network
 
         private void Start()
         {
+            if (LocalInstance == null && IsLocalAuthority())
+                LocalInstance = this;
             PublishSnapshotIfLocal();
         }
 
+#if ELDORIA_NGO
+        public override void OnDestroy()
+        {
+            if (LocalInstance == this)
+                LocalInstance = null;
+            base.OnDestroy();
+        }
+#else
+        private void OnDestroy()
+        {
+            if (LocalInstance == this)
+                LocalInstance = null;
+        }
+#endif
+
         private void Update()
         {
+#if ELDORIA_NGO
+            if (IsSpawned && !IsOwner)
+            {
+                Vector3 targetPos = netPosition.Value;
+                if ((transform.position - targetPos).sqrMagnitude > 64f)
+                    transform.position = targetPos;
+                else
+                    transform.position = Vector3.Lerp(transform.position, targetPos, Mathf.Clamp01(Time.deltaTime * 16f));
+                return;
+            }
+#endif
             if (!allowKeyboardMovement || !IsLocalAuthority())
                 return;
 
@@ -180,6 +273,8 @@ namespace Eldoria.Network
             {
                 Vector3 delta = (Vector3)(move.normalized * moveSpeed * Time.deltaTime);
                 transform.position += delta;
+                if (Mathf.Abs(move.x) > 0.05f)
+                    facingLeft = move.x < 0f;
             }
         }
 
@@ -188,6 +283,12 @@ namespace Eldoria.Network
             displayName = string.IsNullOrWhiteSpace(playerName) ? "Ashborn" : playerName.Trim();
             classType = selectedClass;
             faction = selectedFaction;
+            if (selectedClass == CharacterClassType.Hellblade && level < 15)
+            {
+                level = 15;
+                currentXp = 0;
+                xpToNextLevel = 1500;
+            }
 
             maxHp = selectedClass switch
             {
@@ -210,7 +311,7 @@ namespace Eldoria.Network
             if (IsSpawned)
             {
                 if (IsServer)
-                    ApplyServerSelection(displayName, classType, faction, maxHp, currentHp, ember);
+                    ApplyServerSelection(displayName, classType, faction, level, maxHp, currentHp, ember);
                 else if (IsOwner)
                     ApplySelectionServerRpc(displayName, classType, faction);
             }
@@ -257,18 +358,73 @@ namespace Eldoria.Network
             UnbankedEmber += amount;
         }
 
+        public void SetProgression(int newLevel, int newCurrentXp, int newXpToNext)
+        {
+            level = Mathf.Clamp(newLevel, 1, 20);
+            currentXp = Mathf.Max(0, newCurrentXp);
+            xpToNextLevel = Mathf.Max(0, newXpToNext);
+            PublishSnapshotIfLocal();
+        }
+
         public void SetZoneAndPvP(ZoneId zone, bool isPvP)
         {
             currentZone = zone;
             pvpEnabled = zone != ZoneId.SanctuaryOfCinders && isPvP;
 #if ELDORIA_NGO
-            if (IsSpawned && IsServer)
+            if (IsSpawned)
             {
-                netZone.Value = currentZone;
-                netPvPEnabled.Value = pvpEnabled;
+                if (IsServer)
+                {
+                    netZone.Value = currentZone;
+                    netPvPEnabled.Value = pvpEnabled;
+                }
+                else if (IsOwner)
+                {
+                    SetZoneAndPvPServerRpc(currentZone, pvpEnabled);
+                }
             }
 #endif
             PublishSnapshotIfLocal();
+        }
+
+        public void SyncRuntimeStateToNetwork(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur, float emberMax)
+        {
+            if (!IsLocalAuthority())
+                return;
+
+            transform.position = worldPos;
+            facingLeft = isFacingLeft;
+            level = Mathf.Clamp(newLevel, 1, 20);
+            currentHp = Mathf.Max(0, hp);
+            maxHp = Mathf.Max(1, hpMax);
+            ember = Mathf.Max(0f, emberCur);
+            maxEmber = Mathf.Max(1f, emberMax);
+
+#if ELDORIA_NGO
+            if (!IsSpawned)
+                return;
+
+            bool moved = (worldPos - lastSentPos).sqrMagnitude > 0.0025f;
+            bool statsChanged = level != lastSentLevel || currentHp != lastSentHp || maxHp != lastSentMaxHp || facingLeft != lastSentFacingLeft;
+            if (!statsChanged && (!moved || Time.unscaledTime - lastStateSyncTime < 0.05f))
+                return;
+
+            lastSentPos = worldPos;
+            lastSentFacingLeft = facingLeft;
+            lastSentLevel = level;
+            lastSentHp = currentHp;
+            lastSentMaxHp = maxHp;
+            lastStateSyncTime = Time.unscaledTime;
+
+            if (IsServer)
+            {
+                ApplyServerRuntimeState(worldPos, facingLeft, level, currentHp, maxHp, ember);
+            }
+            else if (IsOwner)
+            {
+                SyncRuntimeStateServerRpc(worldPos, facingLeft, level, currentHp, maxHp, ember);
+            }
+#endif
         }
 
         public PlayerVitalsSnapshot ToSnapshot()
@@ -279,7 +435,9 @@ namespace Eldoria.Network
                 DisplayName = DisplayName,
                 ClassType = ClassType,
                 Faction = Faction,
-                Level = level,
+                Level = Level,
+                CurrentXP = currentXp,
+                XpToNextLevel = xpToNextLevel,
                 CurrentHP = CurrentHP,
                 MaxHP = MaxHP,
                 Shield = shield,
@@ -337,14 +495,39 @@ namespace Eldoria.Network
                 CharacterClassType.Hellblade => 140f,
                 _ => 100f
             };
-            ApplyServerSelection(newName, newClass, newFaction, hp, hp, maxE * 0.5f);
+            int lvl = newClass == CharacterClassType.Hellblade ? Mathf.Max(15, netLevel.Value) : Mathf.Max(1, netLevel.Value);
+            ApplyServerSelection(newName, newClass, newFaction, lvl, hp, hp, maxE * 0.5f);
         }
 
-        private void ApplyServerSelection(FixedString64Bytes newName, CharacterClassType newClass, FactionType newFaction, int hpMax, int hpCur, float emberCur)
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void SetZoneAndPvPServerRpc(ZoneId zone, bool isPvP)
+        {
+            netZone.Value = zone;
+            netPvPEnabled.Value = zone != ZoneId.SanctuaryOfCinders && isPvP;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void SyncRuntimeStateServerRpc(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur)
+        {
+            ApplyServerRuntimeState(worldPos, isFacingLeft, newLevel, hp, hpMax, emberCur);
+        }
+
+        private void ApplyServerRuntimeState(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur)
+        {
+            netPosition.Value = worldPos;
+            netFacingLeft.Value = isFacingLeft;
+            netLevel.Value = Mathf.Clamp(newLevel, 1, 20);
+            netMaxHp.Value = Mathf.Max(1, hpMax);
+            netCurrentHp.Value = Mathf.Clamp(hp, 0, netMaxHp.Value);
+            netEmber.Value = Mathf.Max(0f, emberCur);
+        }
+
+        private void ApplyServerSelection(FixedString64Bytes newName, CharacterClassType newClass, FactionType newFaction, int lvl, int hpMax, int hpCur, float emberCur)
         {
             netDisplayName.Value = newName;
             netClassType.Value = newClass;
             netFaction.Value = newFaction;
+            netLevel.Value = lvl;
             netMaxHp.Value = hpMax;
             netCurrentHp.Value = hpCur;
             netEmber.Value = emberCur;

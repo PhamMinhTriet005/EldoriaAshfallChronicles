@@ -1,0 +1,26 @@
+{
+    "name": "Eldoria.Integration",
+    "rootNamespace": "Eldoria.Integration",
+    "references": [
+        "Eldoria.Core",
+        "Eldoria.PhysicsSystems",
+        "Eldoria.Gameplay",
+        "Eldoria.Combat",
+        "Eldoria.AI",
+        "Eldoria.Network",
+        "Eldoria.Audio",
+        "Eldoria.UI",
+        "Unity.Netcode.Runtime",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

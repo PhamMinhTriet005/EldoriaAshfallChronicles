@@ -1,0 +1,574 @@
+using System.Collections.Generic;
+using System.Linq;
+using Eldoria.AI;
+using Eldoria.AI.Dungeon;
+using Eldoria.Combat;
+using Eldoria.Combat.Inventory;
+using Eldoria.Combat.Loot;
+using Eldoria.Core;
+using Eldoria.Gameplay;
+using Eldoria.Network;
+using Eldoria.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace Eldoria.Integration
+{
+    /// <summary>
+    /// Local-only world & M2 gameplay overlay paired with M3 HUD:
+    /// draws Hub portal labels, Elite affix tags, [G] interact prompts, Loot popup,
+    /// [I] Bag/Forge window, Extraction summary, and manages [F4] M3 Test Dock visibility.
+    /// </summary>
+    public sealed class WorldOverlayUI : MonoBehaviour
+    {
+        [SerializeField] private ScreenFlowController screenFlow;
+        [SerializeField] private SettingsOverlayUI settingsOverlay;
+        [SerializeField] private GameObject quickTestDock;
+        [SerializeField] private M2DungeonBootstrap m2Bootstrap;
+        [SerializeField] private M2MapModeController mapModeController;
+        [SerializeField] private InventoryBagOverlayUI bagOverlay;
+
+        private bool userPrefersDockVisible = true;
+        private string bannerText = string.Empty;
+        private float bannerTimer;
+        private Vector2 lootScroll;
+        private int hoveredLootIndex = -1;
+        private static Texture2D darkPanelTex;
+        private static Texture2D slotDarkTex;
+        private static Texture2D slotHoverTex;
+        private static Texture2D bronzeBorderTex;
+        private static Texture2D goldBorderTex;
+
+        private PlayerCombatant player;
+        private PlayerProgression progression;
+        private PlayerInventory inventory;
+        private PlayerWallet wallet;
+        private EquipmentStatBridge statBridge;
+
+        private RectTransform dockRect;
+
+        private GUIStyle headerStyle;
+        private GUIStyle smallStyle;
+        private GUIStyle centeredLabelStyle;
+        private GUIStyle eliteTagStyle;
+        private GUIStyle darkWindowStyle;
+        private GUIStyle darkBoxStyle;
+        private GUIStyle darkButtonStyle;
+
+        public bool IsBlockingCombatInput =>
+            (bagOverlay != null && bagOverlay.IsOpen) ||
+            M2LootPopupState.IsOpen ||
+            (DungeonRunManager.Active != null && DungeonRunManager.Active.ExtractionModalOpen);
+
+        public void Configure(
+            ScreenFlowController flow,
+            SettingsOverlayUI settings,
+            GameObject dock,
+            M2DungeonBootstrap bootstrap,
+            M2MapModeController mapMode,
+            InventoryBagOverlayUI bag = null)
+        {
+            screenFlow = flow;
+            settingsOverlay = settings;
+            quickTestDock = dock;
+            m2Bootstrap = bootstrap;
+            mapModeController = mapMode;
+            bagOverlay = bag != null ? bag : EnsureBagOverlay();
+            if (bagOverlay != null)
+                bagOverlay.Configure(screenFlow);
+        }
+
+        public void ToggleDockPreference()
+        {
+            userPrefersDockVisible = !userPrefersDockVisible;
+            SyncDockVisibility();
+        }
+
+        private void OnEnable()
+        {
+            CombatEvents.StatusBanner += OnStatusBanner;
+            WorldLootDrop.OnInteractIntercept = OnWorldLootInteract;
+            EnsureBagOverlay();
+            if (bagOverlay != null)
+            {
+                bagOverlay.VisibilityChanged += OnBagVisibilityChanged;
+                bagOverlay.Configure(screenFlow);
+            }
+        }
+
+        private void OnDisable()
+        {
+            CombatEvents.StatusBanner -= OnStatusBanner;
+            if (WorldLootDrop.OnInteractIntercept == OnWorldLootInteract)
+                WorldLootDrop.OnInteractIntercept = null;
+            if (bagOverlay != null)
+                bagOverlay.VisibilityChanged -= OnBagVisibilityChanged;
+        }
+
+        private void OnBagVisibilityChanged(bool open) => SyncDockVisibility();
+
+        private InventoryBagOverlayUI EnsureBagOverlay()
+        {
+            if (bagOverlay != null)
+                return bagOverlay;
+            bagOverlay = GetComponent<InventoryBagOverlayUI>();
+            if (bagOverlay == null)
+                bagOverlay = gameObject.AddComponent<InventoryBagOverlayUI>();
+            return bagOverlay;
+        }
+
+        private static bool OnWorldLootInteract(WorldLootDrop drop)
+        {
+            if (drop == null) return false;
+            return M2LootPopupState.OpenForNearbyDrops(drop.transform.position, 2.8f);
+        }
+
+        private void OnStatusBanner(string msg)
+        {
+            bannerText = msg;
+            bannerTimer = 4.0f;
+        }
+
+        private void Update()
+        {
+            if (bannerTimer > 0f) bannerTimer -= Time.deltaTime;
+
+            bool inCombat = screenFlow == null || screenFlow.CurrentScreen == GameScreenId.Combat;
+            if (!inCombat)
+            {
+                bagOverlay?.SetOpen(false);
+                M2LootPopupState.Close();
+                return;
+            }
+
+            RefreshPlayerRefs();
+            SyncDockVisibility();
+
+            Keyboard kb = Keyboard.current;
+            if (kb == null) return;
+
+            bool typingInUi = IsTypingInInputField();
+            bool settingsOpen = settingsOverlay != null && settingsOverlay.IsOpen;
+            if (typingInUi || settingsOpen) return;
+
+            if (M2LootPopupState.IsOpen)
+            {
+                if (kb.escapeKey.wasPressedThisFrame ||
+                    (player != null && Vector2.Distance(player.transform.position, M2LootPopupState.AnchorPosition) > 4.5f))
+                {
+                    M2LootPopupState.Close();
+                }
+                else if (kb.eKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
+                {
+                    M2LootPopupState.TakeAll(inventory, wallet, player);
+                }
+            }
+
+            if (kb.iKey.wasPressedThisFrame)
+            {
+                EnsureBagOverlay()?.Toggle();
+                SyncDockVisibility();
+            }
+        }
+
+        private void SyncDockVisibility()
+        {
+            if (quickTestDock == null) return;
+            bool bagOpen = bagOverlay != null && bagOverlay.IsOpen;
+            bool shouldShow = userPrefersDockVisible && !bagOpen;
+            if (quickTestDock.activeSelf != shouldShow)
+                quickTestDock.SetActive(shouldShow);
+        }
+
+        private void RefreshPlayerRefs()
+        {
+            if (m2Bootstrap == null) m2Bootstrap = FindAnyObjectByType<M2DungeonBootstrap>();
+            if (mapModeController == null && m2Bootstrap != null)
+                mapModeController = m2Bootstrap.GetComponent<M2MapModeController>();
+
+            if (player == null && m2Bootstrap != null && m2Bootstrap.PlayerCombatant != null)
+            {
+                player = m2Bootstrap.PlayerCombatant;
+                progression = player.GetComponent<PlayerProgression>();
+                inventory = player.GetComponent<PlayerInventory>();
+                wallet = player.GetComponent<PlayerWallet>();
+                statBridge = player.GetComponent<EquipmentStatBridge>();
+                EnsureBagOverlay()?.BindPlayer(player, inventory, wallet, progression, statBridge);
+            }
+        }
+
+        private void OnGUI()
+        {
+            bool inCombat = screenFlow == null || screenFlow.CurrentScreen == GameScreenId.Combat;
+            if (!inCombat || (settingsOverlay != null && settingsOverlay.IsOpen))
+                return;
+
+            RefreshPlayerRefs();
+            EnsureStyles();
+
+            DrawBanner();
+            if (bagOverlay != null && bagOverlay.IsOpen)
+                return;
+
+            DrawHubPortalLabels();
+            DrawEliteAffixTags();
+            DrawInteractPrompt();
+            DrawShortcutStrip();
+
+            if (M2LootPopupState.IsOpen) DrawLootPopup();
+            if (DungeonRunManager.Active != null && DungeonRunManager.Active.ExtractionModalOpen) DrawExtractionModal();
+        }
+
+        private void EnsureStyles()
+        {
+            EnsureThemeTextures();
+
+            if (headerStyle == null)
+            {
+                headerStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, richText = true };
+                headerStyle.normal.textColor = new Color(0.94f, 0.92f, 0.88f, 1f);
+            }
+            if (smallStyle == null)
+            {
+                smallStyle = new GUIStyle(GUI.skin.label) { fontSize = 12, richText = true, wordWrap = true };
+                smallStyle.normal.textColor = new Color(0.92f, 0.90f, 0.86f, 1f);
+            }
+            if (centeredLabelStyle == null)
+            {
+                centeredLabelStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 12,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    richText = true
+                };
+                centeredLabelStyle.normal.textColor = new Color(0.94f, 0.92f, 0.88f, 1f);
+            }
+            if (eliteTagStyle == null)
+                eliteTagStyle = new GUIStyle(GUI.skin.label) { fontSize = 11, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, richText = true };
+
+            if (darkWindowStyle == null)
+            {
+                darkWindowStyle = new GUIStyle(GUI.skin.box);
+                darkWindowStyle.normal.background = darkPanelTex;
+                darkWindowStyle.normal.textColor = new Color(0.90f, 0.71f, 0.30f, 1f);
+                darkWindowStyle.fontSize = 13;
+                darkWindowStyle.fontStyle = FontStyle.Bold;
+                darkWindowStyle.alignment = TextAnchor.UpperCenter;
+                darkWindowStyle.padding = new RectOffset(12, 12, 24, 12);
+            }
+
+            if (darkBoxStyle == null)
+            {
+                darkBoxStyle = new GUIStyle(GUI.skin.box);
+                darkBoxStyle.normal.background = slotDarkTex;
+                darkBoxStyle.normal.textColor = new Color(0.92f, 0.90f, 0.86f, 1f);
+                darkBoxStyle.padding = new RectOffset(8, 8, 6, 6);
+            }
+
+            if (darkButtonStyle == null)
+            {
+                darkButtonStyle = new GUIStyle(GUI.skin.button);
+                darkButtonStyle.normal.background = slotDarkTex;
+                darkButtonStyle.hover.background = slotHoverTex;
+                darkButtonStyle.active.background = slotHoverTex;
+                darkButtonStyle.normal.textColor = new Color(0.94f, 0.92f, 0.88f, 1f);
+                darkButtonStyle.hover.textColor = new Color(0.95f, 0.78f, 0.38f, 1f);
+                darkButtonStyle.active.textColor = Color.white;
+                darkButtonStyle.fontSize = 12;
+                darkButtonStyle.fontStyle = FontStyle.Bold;
+                darkButtonStyle.alignment = TextAnchor.MiddleCenter;
+                darkButtonStyle.richText = true;
+            }
+        }
+
+        private void EnsureHudAnchors()
+        {
+            if (quickTestDock != null && dockRect == null)
+                dockRect = quickTestDock.GetComponent<RectTransform>();
+        }
+
+        private void DrawShortcutStrip()
+        {
+            if (quickTestDock == null || !userPrefersDockVisible || (bagOverlay != null && bagOverlay.IsOpen))
+                return;
+
+            EnsureHudAnchors();
+            Rect strip;
+            if (dockRect != null)
+            {
+                Vector3[] corners = new Vector3[4];
+                dockRect.GetWorldCorners(corners);
+                float w = Mathf.Max(220f, corners[2].x - corners[1].x);
+                float h = 42f;
+                float x = corners[1].x;
+                float y = Mathf.Max(8f, (Screen.height - corners[1].y) - h - 6f);
+                strip = new Rect(x, y, w, h);
+            }
+            else
+            {
+                strip = new Rect(Screen.width - 284f, 160f, 268f, 42f);
+            }
+
+            DrawObsidianBox(strip, null, goldBorder: false);
+            GUI.Label(
+                new Rect(strip.x + 8f, strip.y + 4f, strip.width - 16f, strip.height - 8f),
+                "<color=#D6C8AC><size=10>[F1-F3] Class · [F4] Dock · [F5] Reset\n[F8] LvUp · [F9] Realm · [F10] +Bot · [G] Interact</size></color>",
+                smallStyle);
+        }
+
+        private void DrawHubPortalLabels()
+        {
+            if (mapModeController == null || mapModeController.CurrentMode != SandboxMapMode.EntranceHub) return;
+            Camera cam = Camera.main;
+            if (cam == null) return;
+
+            DrawWorldPortalLabel(cam, M2EntranceHubBuilder.LeftPortalPosition + new Vector2(0f, 1.55f),
+                "<color=#FF8866><b>FORGOTTEN CRYPT</b></color>\n<color=#E8DFD0>(5-Zone Dungeon)</color>");
+            DrawWorldPortalLabel(cam, M2EntranceHubBuilder.RightPortalPosition + new Vector2(0f, 1.55f),
+                "<color=#66D9FF><b>CONTESTED FRONTIER</b></color>\n<color=#E8DFD0>(Open Map · Ignis-Vahl)</color>");
+        }
+
+        private void DrawWorldPortalLabel(Camera cam, Vector2 worldPos, string labelText)
+        {
+            Vector3 sp = cam.WorldToScreenPoint(new Vector3(worldPos.x, worldPos.y, 0f));
+            if (sp.z <= 0f) return;
+            float guiY = Screen.height - sp.y;
+            Rect box = new Rect(sp.x - 105f, guiY - 24f, 210f, 44f);
+            DrawObsidianBox(box, null, goldBorder: false);
+            GUI.Label(new Rect(box.x + 8f, box.y + 4f, box.width - 16f, box.height - 8f), labelText, centeredLabelStyle);
+        }
+
+        private void DrawEliteAffixTags()
+        {
+            Camera cam = Camera.main;
+            if (cam == null) return;
+
+            CorruptedEliteDecorator[] elites = FindObjectsByType<CorruptedEliteDecorator>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < elites.Length; i++)
+            {
+                CorruptedEliteDecorator elite = elites[i];
+                if (elite == null || elite.Affixes == null || elite.Affixes.Count == 0) continue;
+                EnemyBase enemy = elite.GetComponent<EnemyBase>();
+                if (enemy == null || enemy.IsDead) continue;
+
+                string richTag = CorruptedEliteDecorator.FormatAffixRichTag(elite.Affixes);
+                if (string.IsNullOrEmpty(richTag)) continue;
+
+                Vector3 worldPos = enemy.transform.position + new Vector3(0f, 0.72f * enemy.transform.localScale.y, 0f);
+                Vector3 sp = cam.WorldToScreenPoint(worldPos);
+                if (sp.z <= 0f) continue;
+
+                float guiY = Screen.height - sp.y;
+                Rect box = new Rect(sp.x - 80f, guiY - 10f, 160f, 20f);
+                DrawObsidianBox(box, null, goldBorder: false);
+                GUI.Label(box, richTag, eliteTagStyle);
+            }
+        }
+
+        private void DrawInteractPrompt()
+        {
+            if (player == null) return;
+            Collider2D[] hits = Physics2D.OverlapCircleAll(player.transform.position, 1.8f);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                IInteractable inter = hits[i].GetComponentInParent<IInteractable>();
+                if (inter == null || !inter.CanInteract(player.ClientId)) continue;
+
+                string text = inter.InteractPrompt;
+                if (inter is WorldLootDrop)
+                {
+                    int count = M2LootPopupState.CountNearbyDrops(player.transform.position, 2.8f);
+                    if (count > 1) text = $"[G] Open Loot Pile ({count} items)";
+                }
+
+                Rect promptRect = new Rect((Screen.width - 440f) * 0.5f, Screen.height - 95f, 440f, 32f);
+                DrawObsidianBox(promptRect, text, goldBorder: true);
+                return;
+            }
+        }
+
+        private void DrawBanner()
+        {
+            if (bannerTimer <= 0f || string.IsNullOrEmpty(bannerText)) return;
+            Rect bannerRect = new Rect((Screen.width - 620f) * 0.5f, 152f, 620f, 34f);
+            DrawObsidianBox(bannerRect, bannerText, goldBorder: true);
+        }
+
+        private void DrawLootPopup()
+        {
+            EnsureThemeTextures();
+
+            const float w = 360f;
+            const float h = 340f;
+            float x = Mathf.Clamp(Screen.width * 0.55f, 16f, Mathf.Max(16f, Screen.width - w - 16f));
+            float y = Mathf.Clamp((Screen.height - h) * 0.5f, 20f, Mathf.Max(20f, Screen.height - h - 20f));
+            Rect panel = new Rect(x, y, w, h);
+
+            GUI.DrawTexture(panel, darkPanelTex);
+            DrawFrameBorder(panel, goldBorderTex, 1.5f);
+            GUILayout.BeginArea(panel, darkWindowStyle);
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"<color=#F4C430><b>{M2LootPopupState.Title}</b></color>", headerStyle);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label($"<b>{M2LootPopupState.Entries.Count}</b> item(s)", smallStyle);
+            GUILayout.EndHorizontal();
+
+            lootScroll = GUILayout.BeginScrollView(lootScroll, GUILayout.Height(196f));
+            List<LootPopupEntry> entries = M2LootPopupState.Entries;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                LootPopupEntry entry = entries[i];
+                if (entry == null) continue;
+
+                GUILayout.BeginHorizontal(darkBoxStyle, GUILayout.Height(36f));
+                Rect iconRect = GUILayoutUtility.GetRect(28f, 28f, GUILayout.Width(28f), GUILayout.Height(28f));
+                Sprite sp = entry.Item != null && entry.Item.CachedIcon != null
+                    ? entry.Item.CachedIcon
+                    : ItemIconRegistry.GetIcon(entry.IconKey);
+                DrawSpriteOrSwatch(iconRect, sp, entry.RarityColor);
+
+                string hex = ColorUtility.ToHtmlStringRGB(entry.RarityColor);
+                if (GUILayout.Button(
+                        $"<color=#{hex}><b>{entry.DisplayLabel}</b></color>\n<size=10><color=#BBBBBB>{entry.Subtitle}</color></size>",
+                        smallStyle, GUILayout.Height(32f)))
+                {
+                    M2LootPopupState.TakeEntry(i, inventory, wallet, player);
+                    GUILayout.EndHorizontal();
+                    break;
+                }
+
+                if (Event.current.type == EventType.Repaint && GUILayoutUtility.GetLastRect().Contains(Event.current.mousePosition))
+                    hoveredLootIndex = i;
+
+                GUILayout.EndHorizontal();
+            }
+            GUILayout.EndScrollView();
+
+            int previewIdx = (hoveredLootIndex >= 0 && hoveredLootIndex < entries.Count) ? hoveredLootIndex : 0;
+            string preview = entries.Count > 0 && entries[previewIdx] != null ? entries[previewIdx].QuickStats : string.Empty;
+            GUILayout.Box(
+                string.IsNullOrEmpty(preview) ? "Click an item row to loot it, or press [E]/[Space] to Loot All." : preview,
+                darkBoxStyle, GUILayout.Height(46f));
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Loot All [E / Space]", darkButtonStyle, GUILayout.Height(30f)))
+                M2LootPopupState.TakeAll(inventory, wallet, player);
+            if (GUILayout.Button("Close [Esc]", darkButtonStyle, GUILayout.Height(30f), GUILayout.Width(105f)))
+                M2LootPopupState.Close();
+            GUILayout.EndHorizontal();
+
+            GUILayout.EndArea();
+        }
+
+        private void DrawExtractionModal()
+        {
+            DungeonRunManager run = DungeonRunManager.Active;
+            if (run == null) return;
+
+            EnsureThemeTextures();
+            Rect modal = new Rect((Screen.width - 440f) * 0.5f, (Screen.height - 310f) * 0.5f, 440f, 310f);
+            GUI.DrawTexture(modal, darkPanelTex);
+            DrawFrameBorder(modal, goldBorderTex, 1.5f);
+            GUILayout.BeginArea(modal, "FORGOTTEN CRYPT SUMMARY", darkWindowStyle);
+            GUILayout.Label($"<b>Run Status:</b> {run.RunState}", headerStyle);
+            GUILayout.Label($"<b>Enemies Defeated:</b> {run.EnemiesDefeated}", smallStyle);
+            GUILayout.Label($"<b>XP Earned:</b> {run.XpEarnedThisRun}", smallStyle);
+            if (wallet != null)
+            {
+                GUILayout.Label(
+                    $"<b>Current Currencies:</b> {wallet.AshShards} Ash Shards | {wallet.UnstableEmber} Unstable Ember | {wallet.EmberSparks} Ember Sparks",
+                    smallStyle);
+            }
+
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Restart Forgotten Crypt", darkButtonStyle, GUILayout.Height(28f)))
+            {
+                run.ExtractionModalOpen = false;
+                m2Bootstrap?.ResetFullDungeon();
+            }
+            if (GUILayout.Button("Enter Contested Frontier", darkButtonStyle, GUILayout.Height(28f)))
+            {
+                run.ExtractionModalOpen = false;
+                mapModeController?.SwitchToOpenMap();
+            }
+            if (GUILayout.Button("Return to Sanctuary", darkButtonStyle, GUILayout.Height(28f)))
+            {
+                run.ExtractionModalOpen = false;
+                mapModeController?.SwitchToHub();
+            }
+            if (GUILayout.Button("Close", darkButtonStyle, GUILayout.Height(28f)))
+            {
+                run.ExtractionModalOpen = false;
+            }
+            GUILayout.EndArea();
+        }
+
+        private void DrawObsidianBox(Rect rect, string centeredText, bool goldBorder)
+        {
+            EnsureThemeTextures();
+            GUI.DrawTexture(rect, darkPanelTex);
+            DrawFrameBorder(rect, goldBorder ? goldBorderTex : bronzeBorderTex, 1.3f);
+            if (!string.IsNullOrEmpty(centeredText))
+                GUI.Label(rect, centeredText, centeredLabelStyle);
+        }
+
+        private static void DrawFrameBorder(Rect rect, Texture2D borderTex, float thickness)
+        {
+            if (borderTex == null) return;
+            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, thickness), borderTex);
+            GUI.DrawTexture(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), borderTex);
+            GUI.DrawTexture(new Rect(rect.x, rect.y, thickness, rect.height), borderTex);
+            GUI.DrawTexture(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), borderTex);
+        }
+
+        private static void EnsureThemeTextures()
+        {
+            if (darkPanelTex == null)
+                darkPanelTex = MakeSolidTex(new Color(0.06f, 0.07f, 0.10f, 0.95f));
+            if (slotDarkTex == null)
+                slotDarkTex = MakeSolidTex(new Color(0.11f, 0.13f, 0.18f, 0.98f));
+            if (slotHoverTex == null)
+                slotHoverTex = MakeSolidTex(new Color(0.19f, 0.21f, 0.28f, 1f));
+            if (bronzeBorderTex == null)
+                bronzeBorderTex = MakeSolidTex(new Color(0.66f, 0.49f, 0.22f, 1f));
+            if (goldBorderTex == null)
+                goldBorderTex = MakeSolidTex(new Color(0.86f, 0.67f, 0.30f, 1f));
+        }
+
+        private static Texture2D MakeSolidTex(Color color)
+        {
+            var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            tex.SetPixel(0, 0, color);
+            tex.Apply();
+            return tex;
+        }
+
+        private static void DrawSpriteOrSwatch(Rect rect, Sprite sp, Color fallbackColor)
+        {
+            if (sp == null || sp.texture == null)
+            {
+                GUI.color = fallbackColor;
+                GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 4f, rect.width - 8f, rect.height - 8f), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                return;
+            }
+
+            Texture2D tex = sp.texture;
+            Rect r = sp.textureRect;
+            Rect uv = new Rect(r.x / tex.width, r.y / tex.height, r.width / tex.width, r.height / tex.height);
+            GUI.DrawTextureWithTexCoords(rect, tex, uv, alphaBlend: true);
+        }
+
+        private static bool IsTypingInInputField()
+        {
+            if (EventSystem.current == null || EventSystem.current.currentSelectedGameObject == null)
+                return false;
+
+            return EventSystem.current.currentSelectedGameObject.TryGetComponent<InputField>(out var field) && field.isFocused;
+        }
+    }
+}

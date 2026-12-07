@@ -1,0 +1,693 @@
+using System;
+using Eldoria.AI;
+using Eldoria.AI.Dungeon;
+using Eldoria.AI.Sandbox;
+using Eldoria.Audio;
+using Eldoria.Combat;
+using Eldoria.Combat.Inventory;
+using Eldoria.Core;
+using Eldoria.Gameplay;
+using Eldoria.Network;
+using Eldoria.PhysicsSystems;
+using Eldoria.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace Eldoria.Integration
+{
+    /// <summary>
+    /// Production 3-in-1 integration bridge connecting:
+    /// - M3 (5-Screen Flow, Combat HUD 1.1x + XP bar, Chat, Settings, AudioMixManager, ZoneRouter, NGO)
+    /// - M2 (M2DungeonBootstrap, M2MapModeController, 5-Zone Dungeon, Contested Frontier, Loot/Wallet/Progression)
+    /// - M1 (PlayerCombatant, PlayerController, SkillCaster, class visuals & combat SFX)
+    /// </summary>
+    public sealed class WorldHudBridge : MonoBehaviour
+    {
+        [Header("M3 References")]
+        [SerializeField] private ScreenFlowController screenFlow;
+        [SerializeField] private ZoneRouter zoneRouter;
+        [SerializeField] private PvPFlagController pvpController;
+        [SerializeField] private SettingsOverlayUI settingsOverlay;
+        [SerializeField] private NetworkPlayerAvatar m3Avatar;
+        [SerializeField] private AudioMixManager audioMix;
+        [SerializeField] private RectTransform floatingBubbleRect;
+        [SerializeField] private GameObject quickTestDock;
+
+        [Header("M2 & Integration References (auto-discovered if null)")]
+        [SerializeField] private M2DungeonBootstrap m2Bootstrap;
+        [SerializeField] private M2MapModeController mapModeController;
+        [SerializeField] private WorldOverlayUI worldOverlay;
+        [SerializeField] private RemoteAllyVisualController remoteAllies;
+
+        private PlayerCombatant combatant;
+        private PlayerController controller;
+        private SkillCaster caster;
+        private PlayerWallet wallet;
+        private PlayerProgression progression;
+        private M2SandboxUI m2SandboxUi;
+
+        private bool bound;
+        private bool wasCombatScreen;
+        private bool wasHubScreen;
+        private bool wasBossActive;
+        private bool wasBossStaggered;
+        private string lastBossWarning = string.Empty;
+
+        private ZoneId lastSyncedZone = ZoneId.SanctuaryOfCinders;
+        private SandboxMapMode lastSyncedMapMode = SandboxMapMode.EntranceHub;
+        private CharacterClassType? lastAppliedAvatarClass;
+
+        private int lastHp = -1;
+        private int lastMaxHp = -1;
+        private float lastShield = -1f;
+        private float lastEmber = -1f;
+        private float lastMaxEmber = -1f;
+        private int lastPotions = -1;
+        private int lastLevel = -1;
+        private int lastCurrentXp = -1;
+        private int lastXpToNext = -1;
+        private int lastUnstableEmber = -1;
+        private int lastSparks = -1;
+        private int lastSyncedAvatarUnbanked;
+        private int lastSyncedAvatarSparks;
+        private CharacterClassType lastClassType;
+
+        private int lastBossHp = -1;
+        private float lastBossPoise = -1f;
+        private int lastBossPhase = -1;
+        private string lastBossName = string.Empty;
+
+        private readonly SkillSlotSnapshot[] skillSlots = new SkillSlotSnapshot[5];
+        private readonly int[] lastSkillCdTenths = new int[5];
+        private readonly bool[] lastSkillUnlocked = new bool[5];
+        private readonly bool[] lastSkillEnoughEmber = new bool[5];
+        private readonly string[] lastSkillNames = new string[5];
+
+        public void Configure(
+            M2DungeonBootstrap bootstrap,
+            M2MapModeController mapMode,
+            ScreenFlowController flow,
+            ZoneRouter router,
+            PvPFlagController pvp,
+            SettingsOverlayUI settings,
+            NetworkPlayerAvatar avatar,
+            AudioMixManager audio,
+            RectTransform bubbleRect,
+            GameObject dock,
+            WorldOverlayUI overlay,
+            RemoteAllyVisualController allies = null)
+        {
+            m2Bootstrap = bootstrap;
+            mapModeController = mapMode;
+            screenFlow = flow;
+            zoneRouter = router;
+            pvpController = pvp;
+            settingsOverlay = settings;
+            m3Avatar = avatar;
+            audioMix = audio;
+            floatingBubbleRect = bubbleRect;
+            quickTestDock = dock;
+            worldOverlay = overlay;
+            remoteAllies = allies;
+            if (screenFlow != null)
+                screenFlow.ExternalModalBlockingCheck = () => worldOverlay != null && worldOverlay.IsBlockingCombatInput;
+        }
+
+        private void OnDestroy()
+        {
+            UnhookCombatEvents();
+        }
+
+        private void Update()
+        {
+            if (!bound)
+                TryBindM2Entities();
+
+            SuppressDuplicateM2Hud();
+
+            NetworkPlayerAvatar activeAvatar = ResolveActiveAvatar();
+            if (activeAvatar != null)
+                activeAvatar.SetAllowKeyboardMovement(false);
+
+            if (!bound || combatant == null || controller == null)
+                return;
+
+            GameScreenId currentScreen = screenFlow != null ? screenFlow.CurrentScreen : GameScreenId.Combat;
+            bool inCombat = currentScreen == GameScreenId.Combat;
+            bool inHubMenu = currentScreen == GameScreenId.Hub;
+            bool worldVisible = inCombat || inHubMenu;
+            bool typingInUi = IsTypingInInputField();
+            bool settingsOpen = settingsOverlay != null && settingsOverlay.IsOpen;
+            bool overlayBlocking = worldOverlay != null && worldOverlay.IsBlockingCombatInput;
+
+            controller.ReadLocalInput = inCombat && !typingInUi && !settingsOpen && !overlayBlocking;
+            combatant.PvPEnabled = pvpController != null && pvpController.IsPvPEnabled;
+            if (activeAvatar != null)
+                combatant.ClientId = activeAvatar.NetworkOwnerClientId;
+
+            if (inHubMenu && !wasHubScreen)
+            {
+                ApplySelectedClassOnEnterCombat(activeAvatar);
+                SyncZoneToMapMode(forceDungeonReset: false);
+                PushCombatantVitals(activeAvatar, force: true);
+                PushSkillSlots(force: true);
+            }
+            wasHubScreen = inHubMenu;
+
+            if (inCombat && !wasCombatScreen)
+            {
+                ApplySelectedClassOnEnterCombat(activeAvatar);
+                SyncZoneToMapMode(forceDungeonReset: true);
+                PushCombatantVitals(activeAvatar, force: true);
+                PushSkillSlots(force: true);
+            }
+            wasCombatScreen = inCombat;
+
+            if (remoteAllies != null)
+            {
+                remoteAllies.UpdateContext(controller.BodySprite, combatant.transform.position, worldVisible);
+            }
+
+            if (!worldVisible)
+                return;
+
+            SyncZoneAndMapModeTwoWay(activeAvatar);
+            if (inCombat)
+                HandleIntegrationHotkeys(activeAvatar, typingInUi, settingsOpen);
+            PushCombatantVitals(activeAvatar, force: false);
+            PushSkillSlots(force: false);
+            PushActiveBossStatus();
+            UpdateFloatingBubblePosition();
+
+            if (activeAvatar != null)
+            {
+                bool facingLeft = controller.BodySprite != null && controller.BodySprite.flipX;
+                activeAvatar.SyncRuntimeStateToNetwork(
+                    combatant.transform.position,
+                    facingLeft,
+                    combatant.Level,
+                    combatant.CurrentHP,
+                    combatant.MaxHP,
+                    combatant.Ember,
+                    combatant.MaxEmber);
+            }
+        }
+
+        private NetworkPlayerAvatar ResolveActiveAvatar()
+        {
+            if (NetworkPlayerAvatar.LocalInstance != null && NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+                return NetworkPlayerAvatar.LocalInstance;
+            return m3Avatar;
+        }
+
+        private void TryBindM2Entities()
+        {
+            if (m2Bootstrap == null)
+                m2Bootstrap = FindAnyObjectByType<M2DungeonBootstrap>();
+
+            if (m2Bootstrap == null || m2Bootstrap.PlayerCombatant == null)
+                return;
+
+            if (mapModeController == null)
+                mapModeController = m2Bootstrap.GetComponent<M2MapModeController>();
+
+            if (worldOverlay == null)
+                worldOverlay = GetComponent<WorldOverlayUI>();
+
+            if (remoteAllies == null)
+                remoteAllies = GetComponent<RemoteAllyVisualController>();
+
+            if (screenFlow != null && screenFlow.ExternalModalBlockingCheck == null)
+                screenFlow.ExternalModalBlockingCheck = () => worldOverlay != null && worldOverlay.IsBlockingCombatInput;
+
+            combatant = m2Bootstrap.PlayerCombatant;
+            controller = combatant.GetComponent<PlayerController>();
+            caster = combatant.GetComponent<SkillCaster>();
+            wallet = combatant.GetComponent<PlayerWallet>();
+            progression = combatant.GetComponent<PlayerProgression>();
+
+            if (caster != null)
+            {
+                caster.SkillStarted += HandleSkillStarted;
+                caster.SkillHit += HandleSkillHit;
+            }
+            if (combatant != null)
+                combatant.Damaged += HandlePlayerDamaged;
+
+            if (zoneRouter != null)
+                lastSyncedZone = zoneRouter.CurrentZone;
+            if (mapModeController != null)
+                lastSyncedMapMode = mapModeController.CurrentMode;
+
+            NetworkPlayerAvatar activeAvatar = ResolveActiveAvatar();
+            if (wallet != null)
+            {
+                if (activeAvatar != null)
+                {
+                    if (activeAvatar.UnbankedEmber > 0 && wallet.UnstableEmber == 0)
+                        wallet.Add(CurrencyType.UnstableEmber, activeAvatar.UnbankedEmber);
+                    if (activeAvatar.EmberSparks > 0 && wallet.EmberSparks == 0)
+                        wallet.Add(CurrencyType.EmberSparks, activeAvatar.EmberSparks);
+
+                    activeAvatar.UnbankedEmber = wallet.UnstableEmber;
+                    activeAvatar.EmberSparks = wallet.EmberSparks;
+                }
+                lastSyncedAvatarUnbanked = wallet.UnstableEmber;
+                lastSyncedAvatarSparks = wallet.EmberSparks;
+            }
+
+            bound = true;
+            wasCombatScreen = false;
+            wasHubScreen = false;
+        }
+
+        private void SuppressDuplicateM2Hud()
+        {
+            if (m2SandboxUi == null)
+                m2SandboxUi = FindAnyObjectByType<M2SandboxUI>(FindObjectsInactive.Include);
+
+            if (m2SandboxUi != null && m2SandboxUi.enabled)
+                m2SandboxUi.enabled = false;
+        }
+
+        private void UnhookCombatEvents()
+        {
+            if (caster != null)
+            {
+                caster.SkillStarted -= HandleSkillStarted;
+                caster.SkillHit -= HandleSkillHit;
+            }
+            if (combatant != null)
+                combatant.Damaged -= HandlePlayerDamaged;
+        }
+
+        private void ApplySelectedClassOnEnterCombat(NetworkPlayerAvatar activeAvatar)
+        {
+            if (combatant == null || activeAvatar == null)
+                return;
+
+            if (lastAppliedAvatarClass == activeAvatar.ClassType)
+                return;
+
+            int targetLevel = activeAvatar.ClassType == CharacterClassType.Hellblade
+                ? Mathf.Max(15, combatant.Level)
+                : Mathf.Max(1, combatant.Level);
+
+            combatant.ApplyClass(activeAvatar.ClassType, targetLevel);
+            lastAppliedAvatarClass = activeAvatar.ClassType;
+            lastHp = -1;
+        }
+
+        private void SyncZoneAndMapModeTwoWay(NetworkPlayerAvatar activeAvatar)
+        {
+            if (zoneRouter == null || mapModeController == null)
+                return;
+
+            if (zoneRouter.CurrentZone != lastSyncedZone)
+            {
+                SyncZoneToMapMode(forceDungeonReset: false);
+                return;
+            }
+
+            if (mapModeController.CurrentMode != lastSyncedMapMode)
+            {
+                lastSyncedMapMode = mapModeController.CurrentMode;
+                ZoneId mappedZone = MapModeToZone(mapModeController.CurrentMode);
+                if (zoneRouter.CurrentZone != mappedZone)
+                {
+                    zoneRouter.TravelToZone(mappedZone);
+                    pvpController?.SetCurrentZone(mappedZone);
+                    activeAvatar?.SetZoneAndPvP(mappedZone, pvpController != null && pvpController.IsPvPEnabled);
+                }
+                lastSyncedZone = mappedZone;
+            }
+        }
+
+        private void SyncZoneToMapMode(bool forceDungeonReset)
+        {
+            if (zoneRouter == null || mapModeController == null)
+                return;
+
+            ZoneId targetZone = zoneRouter.CurrentZone;
+            SandboxMapMode targetMode = ZoneToMapMode(targetZone);
+            lastSyncedZone = targetZone;
+
+            if (mapModeController.CurrentMode != targetMode)
+            {
+                switch (targetMode)
+                {
+                    case SandboxMapMode.ForgottenCryptDungeon:
+                        if (forceDungeonReset)
+                            m2Bootstrap?.ResetFullDungeon();
+                        mapModeController.SwitchToDungeon();
+                        break;
+                    case SandboxMapMode.ContestedFrontierOpenMap:
+                        mapModeController.SwitchToOpenMap();
+                        break;
+                    default:
+                        mapModeController.SwitchToHub();
+                        break;
+                }
+            }
+
+            lastSyncedMapMode = mapModeController.CurrentMode;
+        }
+
+        private static SandboxMapMode ZoneToMapMode(ZoneId zone)
+        {
+            return zone switch
+            {
+                ZoneId.ForgottenCrypt => SandboxMapMode.ForgottenCryptDungeon,
+                ZoneId.ContestedFrontier => SandboxMapMode.ContestedFrontierOpenMap,
+                _ => SandboxMapMode.EntranceHub
+            };
+        }
+
+        private static ZoneId MapModeToZone(SandboxMapMode mode)
+        {
+            return mode switch
+            {
+                SandboxMapMode.ForgottenCryptDungeon => ZoneId.ForgottenCrypt,
+                SandboxMapMode.ContestedFrontierOpenMap => ZoneId.ContestedFrontier,
+                _ => ZoneId.SanctuaryOfCinders
+            };
+        }
+
+        private void HandleIntegrationHotkeys(NetworkPlayerAvatar activeAvatar, bool typingInUi, bool settingsOpen)
+        {
+            if (typingInUi || settingsOpen)
+                return;
+
+            Keyboard kb = Keyboard.current;
+            if (kb == null)
+                return;
+
+            if (kb.f1Key.wasPressedThisFrame)
+                SwitchClassFromHotkey(activeAvatar, CharacterClassType.AshWarden, Mathf.Max(1, combatant.Level));
+            else if (kb.f2Key.wasPressedThisFrame)
+                SwitchClassFromHotkey(activeAvatar, CharacterClassType.FlameWeaver, Mathf.Max(1, combatant.Level));
+            else if (kb.f3Key.wasPressedThisFrame)
+                SwitchClassFromHotkey(activeAvatar, CharacterClassType.Hellblade, Mathf.Max(15, combatant.Level));
+
+            if (kb.f4Key.wasPressedThisFrame && quickTestDock != null)
+            {
+                if (worldOverlay != null)
+                    worldOverlay.ToggleDockPreference();
+                else
+                    quickTestDock.SetActive(!quickTestDock.activeSelf);
+            }
+
+            if (kb.f5Key.wasPressedThisFrame)
+                m2Bootstrap?.ResetFullDungeon();
+        }
+
+        private void SwitchClassFromHotkey(NetworkPlayerAvatar activeAvatar, CharacterClassType classType, int level)
+        {
+            if (combatant == null)
+                return;
+
+            combatant.ApplyClass(classType, level);
+            lastAppliedAvatarClass = classType;
+            if (activeAvatar != null)
+                activeAvatar.ApplyLocalSelection(activeAvatar.DisplayName, classType, activeAvatar.Faction);
+            PushCombatantVitals(activeAvatar, force: true);
+            PushSkillSlots(force: true);
+        }
+
+        private void PushSkillSlots(bool force)
+        {
+            if (combatant == null || caster == null || combatant.Class == null)
+                return;
+
+            bool changed = force;
+            for (int i = 0; i < 5; i++)
+            {
+                SkillSlot slot = (SkillSlot)i;
+                SkillDefinition def = combatant.Class.GetSkill(slot);
+                string skillName = def != null ? def.DisplayName : string.Empty;
+                float cdRem = def != null ? caster.CooldownRemaining(slot) : 0f;
+                float cdDur = def != null ? def.Cooldown : 0f;
+                float emberCost = def != null ? def.EmberCost : 0f;
+                bool unlocked = def != null && caster.IsSlotUnlocked(slot);
+                bool hasEmber = def != null && combatant.Ember + 1e-4f >= emberCost;
+                int tenths = cdRem > 0.01f ? Mathf.CeilToInt(cdRem * 10f) : 0;
+
+                if (tenths != lastSkillCdTenths[i]
+                    || unlocked != lastSkillUnlocked[i]
+                    || hasEmber != lastSkillEnoughEmber[i]
+                    || !string.Equals(skillName, lastSkillNames[i], StringComparison.Ordinal))
+                {
+                    changed = true;
+                }
+
+                lastSkillCdTenths[i] = tenths;
+                lastSkillUnlocked[i] = unlocked;
+                lastSkillEnoughEmber[i] = hasEmber;
+                lastSkillNames[i] = skillName;
+
+                skillSlots[i] = new SkillSlotSnapshot
+                {
+                    SlotIndex = i,
+                    SkillName = skillName,
+                    CooldownRemaining = cdRem,
+                    CooldownDuration = cdDur,
+                    EmberCost = emberCost,
+                    IsUnlocked = unlocked,
+                    HasEnoughEmber = hasEmber
+                };
+            }
+
+            if (changed)
+                M3EventBus.RaiseSkillSlots(skillSlots);
+        }
+
+        private void SyncCurrencyTwoWay(NetworkPlayerAvatar activeAvatar)
+        {
+            if (activeAvatar == null || wallet == null)
+                return;
+
+            if (activeAvatar.UnbankedEmber != lastSyncedAvatarUnbanked)
+            {
+                int delta = activeAvatar.UnbankedEmber - lastSyncedAvatarUnbanked;
+                if (delta > 0)
+                    wallet.Add(CurrencyType.UnstableEmber, delta);
+                else if (delta < 0)
+                    wallet.TrySpend(CurrencyType.UnstableEmber, Mathf.Min(-delta, wallet.UnstableEmber));
+
+                activeAvatar.UnbankedEmber = wallet.UnstableEmber;
+                lastSyncedAvatarUnbanked = wallet.UnstableEmber;
+            }
+            else if (wallet.UnstableEmber != lastSyncedAvatarUnbanked)
+            {
+                activeAvatar.UnbankedEmber = wallet.UnstableEmber;
+                lastSyncedAvatarUnbanked = wallet.UnstableEmber;
+            }
+
+            if (activeAvatar.EmberSparks != lastSyncedAvatarSparks)
+            {
+                int delta = activeAvatar.EmberSparks - lastSyncedAvatarSparks;
+                if (delta > 0)
+                    wallet.Add(CurrencyType.EmberSparks, delta);
+                else if (delta < 0)
+                    wallet.TrySpend(CurrencyType.EmberSparks, Mathf.Min(-delta, wallet.EmberSparks));
+
+                activeAvatar.EmberSparks = wallet.EmberSparks;
+                lastSyncedAvatarSparks = wallet.EmberSparks;
+            }
+            else if (wallet.EmberSparks != lastSyncedAvatarSparks)
+            {
+                activeAvatar.EmberSparks = wallet.EmberSparks;
+                lastSyncedAvatarSparks = wallet.EmberSparks;
+            }
+        }
+
+        private void PushCombatantVitals(NetworkPlayerAvatar activeAvatar, bool force)
+        {
+            if (combatant == null)
+                return;
+
+            SyncCurrencyTwoWay(activeAvatar);
+
+            int unstable = wallet != null ? wallet.UnstableEmber : (activeAvatar != null ? activeAvatar.UnbankedEmber : 0);
+            int sparks = wallet != null ? wallet.EmberSparks : (activeAvatar != null ? activeAvatar.EmberSparks : 0);
+            int curXp = progression != null ? progression.CurrentXP : 0;
+            int nextXp = progression != null ? progression.XpToNextLevel : 0;
+
+            bool changed = force
+                || combatant.CurrentHP != lastHp
+                || combatant.MaxHP != lastMaxHp
+                || !Mathf.Approximately(combatant.Shield, lastShield)
+                || !Mathf.Approximately(combatant.Ember, lastEmber)
+                || !Mathf.Approximately(combatant.MaxEmber, lastMaxEmber)
+                || combatant.PotionCharges != lastPotions
+                || combatant.Level != lastLevel
+                || curXp != lastCurrentXp
+                || nextXp != lastXpToNext
+                || combatant.ClassType != lastClassType
+                || unstable != lastUnstableEmber
+                || sparks != lastSparks;
+
+            if (!changed)
+                return;
+
+            lastHp = combatant.CurrentHP;
+            lastMaxHp = combatant.MaxHP;
+            lastShield = combatant.Shield;
+            lastEmber = combatant.Ember;
+            lastMaxEmber = combatant.MaxEmber;
+            lastPotions = combatant.PotionCharges;
+            lastLevel = combatant.Level;
+            lastCurrentXp = curXp;
+            lastXpToNext = nextXp;
+            lastClassType = combatant.ClassType;
+            lastUnstableEmber = unstable;
+            lastSparks = sparks;
+
+            PlayerVitalsSnapshot snap = activeAvatar != null ? activeAvatar.ToSnapshot() : new PlayerVitalsSnapshot();
+            snap.ClassType = combatant.ClassType;
+            snap.Level = combatant.Level;
+            snap.CurrentXP = curXp;
+            snap.XpToNextLevel = nextXp;
+            snap.CurrentHP = combatant.CurrentHP;
+            snap.MaxHP = combatant.MaxHP;
+            snap.Shield = combatant.Shield;
+            snap.Ember = combatant.Ember;
+            snap.MaxEmber = combatant.MaxEmber;
+            snap.PotionCharges = combatant.PotionCharges;
+            snap.IsDead = combatant.IsDead;
+            snap.UnbankedEmber = unstable;
+            snap.EmberSparks = sparks;
+
+            M3EventBus.RaisePlayerVitals(snap);
+        }
+
+        private void PushActiveBossStatus()
+        {
+            IBossHudSource activeBoss = FindBestActiveBoss();
+            if (activeBoss == null || activeBoss.IsDead)
+            {
+                if (wasBossActive)
+                {
+                    wasBossActive = false;
+                    wasBossStaggered = false;
+                    lastBossWarning = string.Empty;
+                    M3EventBus.RaiseBossStatus(new BossStatusSnapshot { IsActive = false });
+                }
+                return;
+            }
+
+            string warning = activeBoss.ActiveWarningText ?? string.Empty;
+            if (!string.IsNullOrEmpty(warning) && !string.Equals(warning, lastBossWarning, StringComparison.Ordinal))
+                M3EventBus.RaiseBossAlert(warning);
+            else if (activeBoss.IsStaggered && !wasBossStaggered)
+                M3EventBus.RaiseBossAlert($"{activeBoss.BossName} Staggered! (+30% DMG)");
+
+            lastBossWarning = warning;
+            wasBossStaggered = activeBoss.IsStaggered;
+
+            string displayTitle = $"{activeBoss.BossName} (Phase {activeBoss.Phase})";
+            if (!string.IsNullOrEmpty(activeBoss.StatusSubtitle))
+                displayTitle += $" · {activeBoss.StatusSubtitle}";
+
+            bool changed = !wasBossActive
+                || activeBoss.CurrentHP != lastBossHp
+                || !Mathf.Approximately(activeBoss.CurrentPoise, lastBossPoise)
+                || activeBoss.Phase != lastBossPhase
+                || !string.Equals(displayTitle, lastBossName, StringComparison.Ordinal);
+
+            wasBossActive = true;
+            if (!changed)
+                return;
+
+            lastBossHp = activeBoss.CurrentHP;
+            lastBossPoise = activeBoss.CurrentPoise;
+            lastBossPhase = activeBoss.Phase;
+            lastBossName = displayTitle;
+
+            M3EventBus.RaiseBossStatus(new BossStatusSnapshot
+            {
+                BossName = displayTitle,
+                CurrentHP = activeBoss.CurrentHP,
+                MaxHP = activeBoss.MaxHP,
+                CurrentPoise = activeBoss.CurrentPoise,
+                MaxPoise = activeBoss.MaxPoise,
+                IsStaggered = activeBoss.IsStaggered,
+                IsActive = true
+            });
+        }
+
+        private IBossHudSource FindBestActiveBoss()
+        {
+            EnemyBase[] enemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Exclude);
+            IBossHudSource best = null;
+            float bestDist = float.MaxValue;
+            Vector2 playerPos = combatant != null ? (Vector2)combatant.transform.position : Vector2.zero;
+
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                if (!(enemies[i] is IBossHudSource hudBoss) || hudBoss.IsDead)
+                    continue;
+
+                float dist = combatant != null ? Vector2.Distance(playerPos, hudBoss.Transform.position) : 0f;
+                bool engaged = hudBoss.CurrentHP < hudBoss.MaxHP;
+                if (hudBoss is IgnisVahlAI && !engaged && dist > 26f)
+                    continue;
+
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = hudBoss;
+                }
+            }
+
+            return best;
+        }
+
+        private void UpdateFloatingBubblePosition()
+        {
+            if (floatingBubbleRect == null || combatant == null || Camera.main == null)
+                return;
+
+            Vector3 screenPos = Camera.main.WorldToScreenPoint(combatant.transform.position + Vector3.up * 1.4f);
+            if (screenPos.z >= 0f)
+                floatingBubbleRect.position = screenPos;
+        }
+
+        private void HandleSkillStarted(SkillDefinition skill)
+        {
+            if (audioMix == null || skill == null)
+                return;
+
+            AudioCueId cue = skill.DamageType == DamageType.Fire || skill.DamageType == DamageType.Arcane
+                ? AudioCueId.SfxFireCast
+                : AudioCueId.SfxMeleeSwing;
+            audioMix.PlaySfx(cue);
+        }
+
+        private void HandleSkillHit(SkillDefinition skill, HitResult hit)
+        {
+            if (audioMix == null)
+                return;
+
+            audioMix.PlaySfx(AudioCueId.SfxHitImpact);
+        }
+
+        private void HandlePlayerDamaged(int finalDamage, bool isCrit)
+        {
+            if (audioMix == null)
+                return;
+
+            audioMix.PlaySfx(isCrit ? AudioCueId.SfxCritHit : AudioCueId.SfxHitImpact);
+        }
+
+        private static bool IsTypingInInputField()
+        {
+            if (EventSystem.current == null || EventSystem.current.currentSelectedGameObject == null)
+                return false;
+
+            return EventSystem.current.currentSelectedGameObject.TryGetComponent<InputField>(out var field) && field.isFocused;
+        }
+    }
+}
