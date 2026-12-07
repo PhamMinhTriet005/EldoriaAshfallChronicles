@@ -382,6 +382,9 @@ namespace Eldoria.UI
             pendingClientJoin = false;
             try
             {
+                if (!HasValidPlayerName())
+                    return;
+
                 string address = ReadAddress();
                 if (sessionController != null)
                 {
@@ -409,7 +412,17 @@ namespace Eldoria.UI
             pendingClientJoin = false;
             try
             {
-                string target = ReadAddress();
+                if (!HasValidPlayerName())
+                    return;
+
+                string rawInput = serverAddressInput != null ? serverAddressInput.text.Trim() : string.Empty;
+                if (string.IsNullOrWhiteSpace(rawInput))
+                {
+                    HandleSessionStatus("Enter a 6-char Room Code");
+                    return;
+                }
+
+                string target = rawInput;
                 if (sessionController == null)
                 {
                     HandleSessionStatus("Unable to connect");
@@ -511,6 +524,16 @@ namespace Eldoria.UI
             cachedHostLanIp = string.Empty;
             sessionController?.Shutdown();
             ShowScreen(GameScreenId.Login);
+        }
+
+        private bool HasValidPlayerName()
+        {
+            if (playerNameInput == null || !string.IsNullOrWhiteSpace(playerNameInput.text))
+                return true;
+
+            HandleSessionStatus("Please enter your character name");
+            playerNameInput.ActivateInputField();
+            return false;
         }
 
         private string ReadAddress()

@@ -352,5 +352,39 @@ namespace Eldoria.M3.Tests
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void MultiChannelChat_DeliversSanitizedMessages_AndRoutesSlashCommands()
+        {
+            var go = new GameObject("ChatManagerTest");
+            try
+            {
+                var chat = go.AddComponent<MultiChannelChatManager>();
+                ChatMessageData lastMsg = default;
+                int received = 0;
+                System.Action<ChatMessageData> handler = msg =>
+                {
+                    lastMsg = msg;
+                    received++;
+                };
+                M3EventBus.ChatMessageReceived += handler;
+                try
+                {
+                    chat.SubmitRawInput("/p dm rush boss", ChatChannel.All, "Phu", 1);
+                    Assert.That(received, Is.EqualTo(1));
+                    Assert.That(lastMsg.Channel, Is.EqualTo(ChatChannel.Party));
+                    Assert.That(lastMsg.SenderName, Is.EqualTo("Phu"));
+                    Assert.That(lastMsg.Body, Is.EqualTo("*** rush boss"));
+                }
+                finally
+                {
+                    M3EventBus.ChatMessageReceived -= handler;
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

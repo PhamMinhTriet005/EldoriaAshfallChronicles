@@ -73,9 +73,6 @@ namespace Eldoria.UI.Editor
 #endif
 
             GameObject chatRelayGo = new GameObject("M3_ChatRelay");
-#if ELDORIA_NGO
-            chatRelayGo.AddComponent<NetworkObject>();
-#endif
             var chat = chatRelayGo.AddComponent<MultiChannelChatManager>();
 
             // Scene fallback avatar (kept without NetworkObject so NGO only spawns PlayerPrefab per connected client)
@@ -175,12 +172,12 @@ namespace Eldoria.UI.Editor
 
             Text nameHdr = CreateLabel(card, "Lbl_Name", "CHARACTER NAME", 11, AccentGold, boldFont, new Vector2(0f, 130f), new Vector2(540f, 18f));
             nameHdr.alignment = TextAnchor.MiddleLeft;
-            nameInput = CreateInputField(card, "Input_PlayerName", "Ashborn", "Character name...", font, null, new Vector2(0f, 94f), new Vector2(540f, 44f));
+            nameInput = CreateInputField(card, "Input_PlayerName", "", "Enter your character name...", font, null, new Vector2(0f, 94f), new Vector2(540f, 44f));
             AddFrameOutline(nameInput.gameObject, BronzeTrim, 1.2f);
 
-            Text ipHdr = CreateLabel(card, "Lbl_Ip", "JOIN CODE OR IP", 11, AccentGold, boldFont, new Vector2(0f, 42f), new Vector2(540f, 18f));
+            Text ipHdr = CreateLabel(card, "Lbl_Ip", "ROOM CODE", 11, AccentGold, boldFont, new Vector2(0f, 42f), new Vector2(540f, 18f));
             ipHdr.alignment = TextAnchor.MiddleLeft;
-            addrInput = CreateInputField(card, "Input_Address", "127.0.0.1", "Enter 6-char Join Code or Host IP...", font, null, new Vector2(0f, 6f), new Vector2(540f, 44f));
+            addrInput = CreateInputField(card, "Input_Address", "", "Enter 6-char Room Code...", font, null, new Vector2(0f, 6f), new Vector2(540f, 44f));
             AddFrameOutline(addrInput.gameObject, BronzeTrim, 1.2f);
 
             CreateDividerLine(card, -36f, 560f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
@@ -350,7 +347,7 @@ namespace Eldoria.UI.Editor
 
             GameObject hostIpBar = CreateRectPanel(card, "HostIpBar", new Color(0.05f, 0.06f, 0.09f, 0.95f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 178f), new Vector2(380f, 32f));
             AddFrameOutline(hostIpBar, BronzeTrim, 1.1f);
-            Text hostIpText = CreateLabel(hostIpBar, "HostIpText", "ROOM CODE:  127.0.0.1", 12, AccentGold, boldFont, new Vector2(-42f, 0f), new Vector2(272f, 24f));
+            Text hostIpText = CreateLabel(hostIpBar, "HostIpText", "ROOM CODE:  ------", 12, AccentGold, boldFont, new Vector2(-42f, 0f), new Vector2(272f, 24f));
             hostIpText.alignment = TextAnchor.MiddleLeft;
             Button copyIpBtn = CreateButton(hostIpBar, "Btn_CopyHostIp", "Copy", BtnSecondary, boldFont, null, new Vector2(140f, 0f), new Vector2(80f, 24f));
             AddFrameOutline(copyIpBtn.gameObject, GoldTrim, 1f);

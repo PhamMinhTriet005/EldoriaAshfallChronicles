@@ -8,6 +8,8 @@
         "Eldoria.PhysicsSystems",
         "Eldoria.Gameplay",
         "Eldoria.AI",
+        "Eldoria.Combat",
+        "Eldoria.Network",
         "Eldoria.Integration",
         "UnityEngine.UI"
     ],

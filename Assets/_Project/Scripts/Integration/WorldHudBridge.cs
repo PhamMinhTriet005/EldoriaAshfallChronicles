@@ -41,6 +41,7 @@ namespace Eldoria.Integration
         [SerializeField] private WorldOverlayUI worldOverlay;
         [SerializeField] private RemoteAllyVisualController remoteAllies;
         [SerializeField] private FloatingDamageNumbersController floatingDamageNumbers;
+        [SerializeField] private NetworkEnemySyncController enemySync;
 
         private PlayerCombatant combatant;
         private PlayerController controller;
@@ -106,7 +107,8 @@ namespace Eldoria.Integration
             GameObject dock,
             WorldOverlayUI overlay,
             RemoteAllyVisualController allies = null,
-            FloatingDamageNumbersController floatingNumbers = null)
+            FloatingDamageNumbersController floatingNumbers = null,
+            NetworkEnemySyncController enemySyncCtrl = null)
         {
             m2Bootstrap = bootstrap;
             mapModeController = mapMode;
@@ -121,6 +123,9 @@ namespace Eldoria.Integration
             worldOverlay = overlay;
             remoteAllies = allies;
             floatingDamageNumbers = floatingNumbers;
+            enemySync = enemySyncCtrl;
+            if (enemySync != null)
+                enemySync.Configure(zoneRouter);
             if (screenFlow != null)
                 screenFlow.ExternalModalBlockingCheck = () => worldOverlay != null && worldOverlay.IsBlockingCombatInput;
         }
@@ -245,6 +250,12 @@ namespace Eldoria.Integration
                 floatingDamageNumbers = GetComponent<FloatingDamageNumbersController>();
             if (floatingDamageNumbers == null)
                 floatingDamageNumbers = gameObject.AddComponent<FloatingDamageNumbersController>();
+
+            if (enemySync == null)
+                enemySync = GetComponent<NetworkEnemySyncController>();
+            if (enemySync == null)
+                enemySync = gameObject.AddComponent<NetworkEnemySyncController>();
+            enemySync.Configure(zoneRouter);
 
             if (screenFlow != null && screenFlow.ExternalModalBlockingCheck == null)
                 screenFlow.ExternalModalBlockingCheck = () => worldOverlay != null && worldOverlay.IsBlockingCombatInput;
@@ -700,6 +711,9 @@ namespace Eldoria.Integration
                     best = hudBoss;
                 }
             }
+
+            if (best == null && enemySync != null)
+                best = enemySync.FindBestBossProxy(playerPos);
 
             return best;
         }

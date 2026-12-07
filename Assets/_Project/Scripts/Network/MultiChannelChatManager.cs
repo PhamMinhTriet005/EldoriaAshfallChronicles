@@ -2,22 +2,14 @@ using System;
 using System.Collections.Generic;
 using Eldoria.Core;
 using UnityEngine;
-#if ELDORIA_NGO
-using Unity.Collections;
-using Unity.Netcode;
-#endif
 
 namespace Eldoria.Network
 {
     /// <summary>
     /// Handles 4-channel chat (All, Zone, Party, Whisper), slash commands (/w, /p, /z, /all, /mute, /unmute),
-    /// profanity masking via <see cref="ProfanityFilterTrie"/>, and NGO RPC broadcast.
+    /// profanity masking via <see cref="ProfanityFilterTrie"/>, and NGO RPC routing via <see cref="NetworkPlayerAvatar"/>.
     /// </summary>
-#if ELDORIA_NGO
-    public sealed class MultiChannelChatManager : NetworkBehaviour
-#else
     public sealed class MultiChannelChatManager : MonoBehaviour
-#endif
     {
         public const int MaxHistoryCount = 60;
 
@@ -26,6 +18,16 @@ namespace Eldoria.Network
 
         public ProfanityFilterTrie Filter => filter;
         public IReadOnlyList<ChatMessageData> History => history;
+
+        private void OnEnable()
+        {
+            NetworkPlayerAvatar.NetworkChatReceived += HandleNetworkChat;
+        }
+
+        private void OnDisable()
+        {
+            NetworkPlayerAvatar.NetworkChatReceived -= HandleNetworkChat;
+        }
 
         public void SubmitRawInput(string rawText, ChatChannel activeChannel, string senderName, ulong senderClientId)
         {
@@ -71,13 +73,13 @@ namespace Eldoria.Network
             string sanitized = filter.Sanitize(body);
             string safeSender = string.IsNullOrWhiteSpace(senderName) ? "Ashborn" : senderName.Trim();
 
-#if ELDORIA_NGO
-            if (IsSpawned)
+            NetworkPlayerAvatar localAvatar = NetworkPlayerAvatar.LocalInstance;
+            if (localAvatar != null && localAvatar.IsNetworkSpawned)
             {
-                SubmitChatServerRpc((byte)resolvedChannel, senderClientId, safeSender, targetName, sanitized);
+                localAvatar.SubmitChatMessage(resolvedChannel, senderClientId, safeSender, targetName, sanitized);
                 return;
             }
-#endif
+
             DeliverLocally(new ChatMessageData
             {
                 Channel = resolvedChannel,
@@ -87,6 +89,12 @@ namespace Eldoria.Network
                 Body = sanitized,
                 TimestampUtcSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             });
+        }
+
+        private void HandleNetworkChat(ChatMessageData msg)
+        {
+            msg.Body = filter.Sanitize(msg.Body);
+            DeliverLocally(msg);
         }
 
         private bool TryHandleMuteCommand(string trimmed)
@@ -133,28 +141,5 @@ namespace Eldoria.Network
             history.Add(msg);
             M3EventBus.RaiseChatMessage(msg);
         }
-
-#if ELDORIA_NGO
-        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-        private void SubmitChatServerRpc(byte channelByte, ulong senderId, FixedString64Bytes senderName, FixedString64Bytes targetName, FixedString128Bytes rawBody)
-        {
-            string cleanBody = filter.Sanitize(rawBody.ToString());
-            BroadcastChatClientRpc(channelByte, senderId, senderName, targetName, cleanBody);
-        }
-
-        [Rpc(SendTo.Everyone)]
-        private void BroadcastChatClientRpc(byte channelByte, ulong senderId, FixedString64Bytes senderName, FixedString64Bytes targetName, FixedString128Bytes cleanBody)
-        {
-            DeliverLocally(new ChatMessageData
-            {
-                Channel = (ChatChannel)channelByte,
-                SenderClientId = senderId,
-                SenderName = senderName.ToString(),
-                TargetName = targetName.ToString(),
-                Body = cleanBody.ToString(),
-                TimestampUtcSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
-            });
-        }
-#endif
     }
 }

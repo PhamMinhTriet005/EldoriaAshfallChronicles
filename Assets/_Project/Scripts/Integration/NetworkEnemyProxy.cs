@@ -1,0 +1,385 @@
+using Eldoria.AI;
+using Eldoria.AI.Dungeon;
+using Eldoria.Combat;
+using Eldoria.Core;
+using Eldoria.Network;
+using Eldoria.PhysicsSystems;
+using UnityEngine;
+
+namespace Eldoria.Integration
+{
+    /// <summary>
+    /// Client-side networked enemy/boss proxy spawned from Host's authoritative EnemyBase state.
+    /// Renders pixel-art sprites, HP/Poise bars, and exposes IDamageable/IPoiseBreakable hurtbox
+    /// so Client attacks hit immediately and forward authoritative damage to Host via RPC.
+    /// </summary>
+    public sealed class NetworkEnemyProxy : MonoBehaviour, IDamageable, IPoiseBreakable, IKnockbackable, IBossHudSource
+    {
+        private static Sprite fallbackSquare;
+        private static Sprite whitePixel;
+
+        private CircleCollider2D hurtbox;
+        private SpriteRenderer spriteRenderer;
+        private Transform barRoot;
+        private SpriteRenderer hpFill;
+        private SpriteRenderer poiseFill;
+        private GameObject poiseBg;
+        private float barWidth = 1.0f;
+
+        private ZoneEnemyArchetype archetype;
+        private Vector2 targetPosition;
+        private Vector2 lastPosition;
+        private float hitFlashTimer;
+        private float walkAnimTimer;
+        private Color baseColor = Color.white;
+        private M2VisualAssets.DirectionalFrames walkFrames;
+        private bool hasWalkFrames;
+
+        public int EnemyId { get; private set; }
+        public byte ZoneByte { get; private set; }
+        public bool IsElite { get; private set; }
+        public bool IsBoss => archetype == ZoneEnemyArchetype.WardenMalakor || archetype == ZoneEnemyArchetype.IgnisVahl;
+        public string BossName => archetype == ZoneEnemyArchetype.IgnisVahl ? "Ignis-Vahl, Primordial Behemoth" : "Warden Malakor";
+        public int Phase { get; private set; } = 1;
+        public int CurrentHP { get; private set; } = 1;
+        public int MaxHP { get; private set; } = 1;
+        public bool IsDead => CurrentHP <= 0;
+        public FactionType Faction => FactionType.Neutral;
+        public float CurrentPoise { get; private set; }
+        public float MaxPoise { get; private set; }
+        public bool IsStaggered { get; private set; }
+        public float Mass => IsBoss ? float.PositiveInfinity : (IsElite ? 2.5f : 1f);
+        public float Tenacity => 0f;
+        public string ActiveWarningText => string.Empty;
+        public string StatusSubtitle => IsStaggered ? "STAGGERED (+30% DMG)" : (Phase >= 2 ? "Phase 2" : string.Empty);
+        public Transform Transform => transform;
+
+        public void Initialize(NetworkEnemyState state, Sprite archetypeSprite = null)
+        {
+            EnemyId = state.EnemyId;
+            archetype = (ZoneEnemyArchetype)Mathf.Clamp(state.ArchetypeByte, 0, (int)ZoneEnemyArchetype.IgnisVahl);
+            ZoneByte = state.ZoneByte;
+            IsElite = state.IsElite;
+
+            gameObject.name = $"NetEnemy_{archetype}_{EnemyId}";
+            int enemyLayer = PhysicsLayers.EnemyLayer;
+            if (enemyLayer >= 0)
+                gameObject.layer = enemyLayer;
+
+            transform.position = state.Position;
+            targetPosition = state.Position;
+            lastPosition = state.Position;
+            transform.localScale = IsElite && !IsBoss ? Vector3.one * 1.3f : Vector3.one;
+
+            hurtbox = GetComponent<CircleCollider2D>();
+            if (hurtbox == null)
+                hurtbox = gameObject.AddComponent<CircleCollider2D>();
+            hurtbox.isTrigger = false;
+            hurtbox.radius = archetype == ZoneEnemyArchetype.IgnisVahl
+                ? 0.85f
+                : (archetype == ZoneEnemyArchetype.WardenMalakor ? 0.7f : 0.38f);
+
+            spriteRenderer = GetComponent<SpriteRenderer>();
+            if (spriteRenderer == null)
+                spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
+            int order = archetype == ZoneEnemyArchetype.IgnisVahl ? 10 : (archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6);
+            M2VisualHelper.ApplySpriteSorting(spriteRenderer, order);
+
+            ApplyArchetypeVisuals(archetypeSprite);
+            EnsureHealthBar(state.MaxPoise > 0f);
+            ApplySnapshot(state, snapPosition: true);
+        }
+
+        public void ApplySnapshot(NetworkEnemyState state, bool snapPosition = false)
+        {
+            ZoneByte = state.ZoneByte;
+            CurrentHP = Mathf.Max(0, state.CurrentHp);
+            MaxHP = Mathf.Max(1, state.MaxHp);
+            CurrentPoise = Mathf.Max(0f, state.CurrentPoise);
+            MaxPoise = Mathf.Max(0f, state.MaxPoise);
+            IsStaggered = state.IsStaggered;
+            Phase = Mathf.Max(1, state.Phase);
+
+            if (IsElite != state.IsElite)
+            {
+                IsElite = state.IsElite;
+                transform.localScale = IsElite && !IsBoss ? Vector3.one * 1.3f : Vector3.one;
+                if (IsElite && !IsBoss)
+                    baseColor = new Color(1f, 0.78f, 0.55f, 1f);
+            }
+
+            targetPosition = state.Position;
+            if (snapPosition || Vector2.Distance(transform.position, targetPosition) > 4.0f)
+            {
+                transform.position = targetPosition;
+                lastPosition = targetPosition;
+            }
+
+            if (spriteRenderer != null)
+                spriteRenderer.flipX = state.FacingLeft;
+
+            if (hurtbox != null)
+                hurtbox.enabled = !IsDead;
+        }
+
+        public void ReceiveDamageServer(DamagePayload payload, out int finalDamage, out bool isCrit)
+        {
+            finalDamage = 0;
+            isCrit = false;
+            if (IsDead)
+                return;
+
+            float approxArmor = IsBoss ? 45f : (IsElite ? 25f : 10f);
+            finalDamage = CombatFormulas.ResolveDamage(payload, approxArmor, 0f, IsStaggered, out isCrit);
+            if (finalDamage <= 0)
+                return;
+
+            hitFlashTimer = 0.07f;
+            if (spriteRenderer != null)
+                spriteRenderer.color = Color.white;
+
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
+            if (local != null && local.IsNetworkSpawned)
+            {
+                local.SubmitEnemyHit(new NetworkEnemyHitRequest
+                {
+                    EnemyId = EnemyId,
+                    AttackerClientId = payload.AttackerClientId,
+                    AttackerFactionByte = (byte)payload.AttackerFaction,
+                    AttackerLevel = (byte)Mathf.Clamp(payload.AttackerLevel, 1, 20),
+                    WeaponDamage = payload.WeaponDamage,
+                    PrimaryAttribute = payload.PrimaryAttribute,
+                    SkillMultiplier = payload.SkillMultiplier,
+                    CritChance = payload.CritChance,
+                    CritDamageBonus = payload.CritDamageBonus,
+                    PoiseDamage = payload.PoiseDamage,
+                    DamageTypeByte = (byte)payload.Type,
+                    IsPvP = payload.IsPvP,
+                    HitOrigin = payload.HitOrigin,
+                    KnockbackImpulse = 0f
+                });
+            }
+        }
+
+        public void AddPoiseDamageServer(float poiseDamage)
+        {
+            // PoiseDamage is already included in NetworkEnemyHitRequest sent by ReceiveDamageServer.
+        }
+
+        public void ApplyKnockbackServer(Vector2 sourcePoint, float impulse)
+        {
+            // Knockback is applied authoritatively on Host.
+        }
+
+        private void Update()
+        {
+            Vector2 cur = transform.position;
+            Vector2 next = Vector2.Lerp(cur, targetPosition, Mathf.Clamp01(Time.deltaTime * 16f));
+            Vector2 delta = next - cur;
+            transform.position = next;
+
+            if (hitFlashTimer > 0f)
+            {
+                hitFlashTimer -= Time.deltaTime;
+                if (spriteRenderer != null && hitFlashTimer <= 0f)
+                    spriteRenderer.color = IsStaggered ? Color.magenta : baseColor;
+            }
+            else if (spriteRenderer != null)
+            {
+                spriteRenderer.color = IsStaggered ? Color.magenta : baseColor;
+            }
+
+            UpdateAnimation(delta);
+            UpdateHealthBar();
+            lastPosition = next;
+        }
+
+        private void UpdateAnimation(Vector2 delta)
+        {
+            if (spriteRenderer == null || M2VisualAssets.Active == null)
+                return;
+
+            bool moving = delta.sqrMagnitude > 0.00004f;
+            if (archetype == ZoneEnemyArchetype.WardenMalakor)
+            {
+                Sprite[] seq = moving ? M2VisualAssets.Active.MalakorWalkFrames : M2VisualAssets.Active.MalakorIdleFrames;
+                if (seq != null && seq.Length > 0)
+                {
+                    walkAnimTimer += Time.deltaTime * 8f;
+                    spriteRenderer.sprite = seq[(int)walkAnimTimer % seq.Length];
+                }
+                return;
+            }
+
+            if (archetype == ZoneEnemyArchetype.IgnisVahl)
+            {
+                Sprite[] seq = M2VisualAssets.Active.IgnisIdleFrames;
+                if (seq != null && seq.Length > 0)
+                {
+                    walkAnimTimer += Time.deltaTime * 8f;
+                    spriteRenderer.sprite = seq[(int)walkAnimTimer % seq.Length];
+                }
+                return;
+            }
+
+            if (!hasWalkFrames)
+                return;
+
+            Sprite[] frames = walkFrames.Down;
+            if (moving && Mathf.Abs(delta.x) > Mathf.Abs(delta.y))
+                frames = delta.x < 0f && walkFrames.Left != null && walkFrames.Left.Length > 0 ? walkFrames.Left : walkFrames.Right;
+            else if (moving && delta.y > 0f && walkFrames.Up != null && walkFrames.Up.Length > 0)
+                frames = walkFrames.Up;
+
+            if (frames != null && frames.Length > 0)
+            {
+                walkAnimTimer = moving ? walkAnimTimer + Time.deltaTime * 8f : 0f;
+                Sprite s = frames[(int)walkAnimTimer % frames.Length];
+                if (s != null)
+                    spriteRenderer.sprite = s;
+            }
+        }
+
+        private void ApplyArchetypeVisuals(Sprite archetypeSprite)
+        {
+            if (spriteRenderer == null)
+                return;
+
+            M2VisualAssets assets = M2VisualAssets.Active;
+            if (assets != null)
+            {
+                if (archetype == ZoneEnemyArchetype.WardenMalakor && assets.MalakorIdleFrames != null && assets.MalakorIdleFrames.Length > 0)
+                {
+                    spriteRenderer.sprite = assets.MalakorIdleFrames[0];
+                    baseColor = Color.white;
+                    spriteRenderer.color = baseColor;
+                    return;
+                }
+
+                if (archetype == ZoneEnemyArchetype.IgnisVahl && assets.IgnisIdleFrames != null && assets.IgnisIdleFrames.Length > 0)
+                {
+                    spriteRenderer.sprite = assets.IgnisIdleFrames[0];
+                    baseColor = Color.white;
+                    spriteRenderer.color = baseColor;
+                    return;
+                }
+
+                if (assets.TryGetWalkFrames((int)archetype, out walkFrames))
+                {
+                    hasWalkFrames = (walkFrames.Down != null && walkFrames.Down.Length > 0)
+                        || (walkFrames.Left != null && walkFrames.Left.Length > 0)
+                        || (walkFrames.Right != null && walkFrames.Right.Length > 0)
+                        || (walkFrames.Up != null && walkFrames.Up.Length > 0);
+                    if (hasWalkFrames && walkFrames.Down != null && walkFrames.Down.Length > 0 && walkFrames.Down[0] != null)
+                    {
+                        spriteRenderer.sprite = walkFrames.Down[0];
+                        baseColor = IsElite ? new Color(1f, 0.78f, 0.55f, 1f) : Color.white;
+                        spriteRenderer.color = baseColor;
+                        return;
+                    }
+                }
+            }
+
+            if (archetypeSprite != null)
+            {
+                spriteRenderer.sprite = archetypeSprite;
+                baseColor = IsElite ? new Color(1f, 0.78f, 0.55f, 1f) : Color.white;
+                spriteRenderer.color = baseColor;
+                return;
+            }
+
+            if (fallbackSquare == null)
+            {
+                var tex = new Texture2D(16, 16, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+                var px = new Color[16 * 16];
+                for (int i = 0; i < px.Length; i++) px[i] = Color.white;
+                tex.SetPixels(px);
+                tex.Apply();
+                fallbackSquare = Sprite.Create(tex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.5f), 16f);
+            }
+
+            spriteRenderer.sprite = fallbackSquare;
+            baseColor = archetype switch
+            {
+                ZoneEnemyArchetype.CryptSkitterer => new Color(0.85f, 0.25f, 0.25f),
+                ZoneEnemyArchetype.EmberSlime => new Color32(0xFF, 0x6B, 0x1A, 0xFF),
+                ZoneEnemyArchetype.IronBoundSentinel => new Color(0.45f, 0.65f, 0.90f),
+                ZoneEnemyArchetype.CinderArcher => new Color(0.95f, 0.52f, 0.18f),
+                ZoneEnemyArchetype.AshPriest => new Color(0.68f, 0.35f, 0.92f),
+                ZoneEnemyArchetype.WardenMalakor => new Color32(0xD9, 0x1E, 0x36, 0xFF),
+                ZoneEnemyArchetype.IgnisVahl => new Color32(0xFF, 0x4D, 0x1A, 0xFF),
+                _ => new Color(0.75f, 0.72f, 0.68f)
+            };
+            spriteRenderer.color = baseColor;
+        }
+
+        private void EnsureHealthBar(bool showPoise)
+        {
+            if (barRoot != null)
+                return;
+
+            barWidth = IsBoss ? 1.8f : 1.0f;
+            float yOffset = IsBoss ? 1.3f : 0.8f;
+
+            var rootGo = new GameObject("ProxyHealthBar");
+            barRoot = rootGo.transform;
+            barRoot.SetParent(transform, false);
+            barRoot.localPosition = new Vector3(0f, yOffset, 0f);
+
+            CreateBar(barRoot, "HpBg", new Vector3(barWidth + 0.06f, 0.14f, 1f), new Color(0.1f, 0.1f, 0.12f, 0.85f), 20);
+            hpFill = CreateBar(barRoot, "HpFill", new Vector3(barWidth, 0.09f, 1f), new Color32(0xD9, 0x1E, 0x36, 0xFF), 21);
+
+            if (showPoise || IsBoss)
+            {
+                poiseBg = CreateBar(barRoot, "PoiseBg", new Vector3(barWidth + 0.06f, 0.09f, 1f), new Color(0.1f, 0.1f, 0.12f, 0.85f), 20).gameObject;
+                poiseBg.transform.localPosition = new Vector3(0f, -0.12f, 0f);
+                poiseFill = CreateBar(poiseBg.transform, "PoiseFill", new Vector3(barWidth, 0.06f, 1f), new Color32(0xF4, 0xC4, 0x30, 0xFF), 21);
+            }
+        }
+
+        private void UpdateHealthBar()
+        {
+            if (barRoot == null || hpFill == null)
+                return;
+
+            float hpRatio = MaxHP > 0 ? Mathf.Clamp01((float)CurrentHP / MaxHP) : 0f;
+            hpFill.transform.localScale = new Vector3(barWidth * hpRatio, 0.09f, 1f);
+            hpFill.transform.localPosition = new Vector3(-barWidth * (1f - hpRatio) * 0.5f, 0f, 0f);
+
+            if (poiseBg != null && poiseFill != null)
+            {
+                bool hasPoise = MaxPoise > 0f;
+                if (poiseBg.activeSelf != hasPoise)
+                    poiseBg.SetActive(hasPoise);
+                if (hasPoise)
+                {
+                    float pRatio = IsStaggered ? 1f : Mathf.Clamp01(CurrentPoise / MaxPoise);
+                    poiseFill.transform.localScale = new Vector3(pRatio, 0.65f, 1f);
+                    poiseFill.color = IsStaggered ? Color.magenta : new Color32(0xF4, 0xC4, 0x30, 0xFF);
+                }
+            }
+        }
+
+        private static SpriteRenderer CreateBar(Transform parent, string name, Vector3 scale, Color color, int order)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localScale = scale;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = GetWhitePixel();
+            sr.color = color;
+            M2VisualHelper.ApplySpriteSorting(sr, order);
+            return sr;
+        }
+
+        private static Sprite GetWhitePixel()
+        {
+            if (whitePixel != null) return whitePixel;
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            tex.SetPixels(new[] { Color.white, Color.white, Color.white, Color.white });
+            tex.Apply();
+            whitePixel = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 2f);
+            return whitePixel;
+        }
+    }
+}
