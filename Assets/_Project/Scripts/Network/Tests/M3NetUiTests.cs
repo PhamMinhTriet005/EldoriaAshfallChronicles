@@ -304,5 +304,53 @@ namespace Eldoria.M3.Tests
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void NetworkSession_ClassifiesIpVsRelayJoinCode_AndNormalizesCode()
+        {
+            Assert.IsTrue(NetworkSessionController.IsLikelyIpAddress("127.0.0.1"));
+            Assert.IsTrue(NetworkSessionController.IsLikelyIpAddress("192.168.1.42"));
+            Assert.IsTrue(NetworkSessionController.IsLikelyIpAddress("192.168.1.42:7777"));
+            Assert.IsTrue(NetworkSessionController.IsLikelyIpAddress("localhost"));
+            Assert.IsTrue(NetworkSessionController.IsLikelyIpAddress("  "));
+
+            Assert.IsFalse(NetworkSessionController.IsLikelyIpAddress("K7M9PQ"));
+            Assert.IsFalse(NetworkSessionController.IsLikelyIpAddress("ab12cd"));
+            Assert.IsFalse(NetworkSessionController.IsLikelyIpAddress("ab-12 cd"));
+
+            Assert.That(NetworkSessionController.NormalizeJoinCode(" ab12-cd "), Is.EqualTo("AB12CD"));
+            Assert.That(NetworkSessionController.NormalizeJoinCode("   "), Is.EqualTo(string.Empty));
+
+            Assert.IsTrue(NetworkSessionController.TryParseAddressAndPort("192.168.0.15:8888", 7777, out string host, out ushort port));
+            Assert.That(host, Is.EqualTo("192.168.0.15"));
+            Assert.That(port, Is.EqualTo(8888));
+
+            Assert.IsFalse(NetworkSessionController.TryParseAddressAndPort("", 7777, out string defHost, out ushort defPort));
+            Assert.That(defHost, Is.EqualTo(NetworkSessionController.DefaultAddress));
+            Assert.That(defPort, Is.EqualTo(7777));
+        }
+
+        [Test]
+        public void NetworkSession_StartHostFallback_ExposesRoomCodeAndResetsOnShutdown()
+        {
+            var go = new GameObject("SessionFallbackTest");
+            try
+            {
+                var session = go.AddComponent<NetworkSessionController>();
+                Assert.IsTrue(session.StartHost());
+                Assert.IsFalse(session.IsUsingRelay);
+                Assert.That(session.ActiveJoinCode, Is.EqualTo(string.Empty));
+                Assert.IsFalse(string.IsNullOrEmpty(session.ActiveRoomCode));
+
+                session.Shutdown();
+                Assert.IsFalse(session.IsConnected);
+                Assert.IsFalse(session.IsUsingRelay);
+                Assert.That(session.ActiveJoinCode, Is.EqualTo(string.Empty));
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

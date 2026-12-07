@@ -67,6 +67,7 @@ namespace Eldoria.Integration.Editor
             var bagOverlay = integrationRoot.AddComponent<InventoryBagOverlayUI>();
             var overlay = integrationRoot.AddComponent<WorldOverlayUI>();
             var remoteAllies = integrationRoot.AddComponent<RemoteAllyVisualController>();
+            var floatingNumbers = integrationRoot.AddComponent<FloatingDamageNumbersController>();
             var bridge = integrationRoot.AddComponent<WorldHudBridge>();
 
             var bootstrap = Object.FindFirstObjectByType<M2DungeonBootstrap>(FindObjectsInactive.Include);
@@ -97,7 +98,7 @@ namespace Eldoria.Integration.Editor
             overlay.Configure(flow, settings, quickTestDock, bootstrap, mapMode, bagOverlay);
             bridge.Configure(
                 bootstrap, mapMode, flow, router, pvp, settings, avatar, audio,
-                bubbleRect, quickTestDock, overlay, remoteAllies);
+                bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers);
 
             EditorSceneManager.SaveScene(mainScene, IntegratedScenePath);
             Debug.Log("[IntegrationSceneBuilder] Built Eldoria_Integrated.unity (M1 + M2 + M3 + Bag + LAN Co-op) cleanly!");

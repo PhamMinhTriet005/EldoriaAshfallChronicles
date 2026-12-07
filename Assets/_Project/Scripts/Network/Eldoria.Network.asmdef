@@ -7,7 +7,10 @@
         "Unity.Networking.Transport",
         "Unity.Collections",
         "Unity.InputSystem",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Unity.Services.Core",
+        "Unity.Services.Authentication",
+        "Unity.Services.Multiplayer"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -21,6 +24,11 @@
             "name": "com.unity.netcode.gameobjects",
             "expression": "2.0.0",
             "define": "ELDORIA_NGO"
+        },
+        {
+            "name": "com.unity.services.multiplayer",
+            "expression": "2.0.0",
+            "define": "ELDORIA_UGS_MULTIPLAYER"
         }
     ],
     "noEngineReferences": false

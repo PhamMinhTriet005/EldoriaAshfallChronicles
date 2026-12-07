@@ -178,9 +178,9 @@ namespace Eldoria.UI.Editor
             nameInput = CreateInputField(card, "Input_PlayerName", "Ashborn", "Character name...", font, null, new Vector2(0f, 94f), new Vector2(540f, 44f));
             AddFrameOutline(nameInput.gameObject, BronzeTrim, 1.2f);
 
-            Text ipHdr = CreateLabel(card, "Lbl_Ip", "JOIN BY IP", 11, AccentGold, boldFont, new Vector2(0f, 42f), new Vector2(540f, 18f));
+            Text ipHdr = CreateLabel(card, "Lbl_Ip", "JOIN CODE OR IP", 11, AccentGold, boldFont, new Vector2(0f, 42f), new Vector2(540f, 18f));
             ipHdr.alignment = TextAnchor.MiddleLeft;
-            addrInput = CreateInputField(card, "Input_Address", "127.0.0.1", "Enter Host IP...", font, null, new Vector2(0f, 6f), new Vector2(540f, 44f));
+            addrInput = CreateInputField(card, "Input_Address", "127.0.0.1", "Enter 6-char Join Code or Host IP...", font, null, new Vector2(0f, 6f), new Vector2(540f, 44f));
             AddFrameOutline(addrInput.gameObject, BronzeTrim, 1.2f);
 
             CreateDividerLine(card, -36f, 560f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
