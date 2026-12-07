@@ -49,6 +49,12 @@ namespace Eldoria.Network
         public ZoneId Zone;
         public int UnbankedEmber;
         public int EmberSparks;
+        public float AttackPower;
+        public float Armor;
+        public float AttackSpeedMultiplier;
+        public float CritChancePercent;
+        public float PoiseDamageBonusPercent;
+        public float MoveSpeed;
     }
 
     /// <summary>

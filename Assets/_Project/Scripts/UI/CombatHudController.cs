@@ -38,6 +38,7 @@ namespace Eldoria.UI
         [SerializeField] private Text portraitNameText;
         [SerializeField] private Text currencyText;
         [SerializeField] private Text potionKeyLabel;
+        [SerializeField] private Text[] statValueTexts; // [0]=ATK, [1]=ARM, [2]=ASPD, [3]=POISE, [4]=CRIT, [5]=SPD
         [SerializeField] private Sprite[] classPortraits;       // [0]=AshWarden, [1]=FlameWeaver, [2]=Hellblade
         [SerializeField] private Sprite[] ashWardenSkillIcons;  // 5 slots
         [SerializeField] private Sprite[] flameWeaverSkillIcons;
@@ -176,10 +177,12 @@ namespace Eldoria.UI
             Sprite[] ashWardenIcons,
             Sprite[] flameWeaverIcons,
             Sprite[] hellbladeIcons,
-            Image xpFill = null)
+            Image xpFill = null,
+            Text[] statValues = null)
         {
             portraitImage = portrait;
             xpFillImage = xpFill;
+            statValueTexts = statValues;
             levelBadgeText = levelBadge;
             portraitNameText = portraitName;
             currencyText = currency;
@@ -419,6 +422,17 @@ namespace Eldoria.UI
 
             if (currencyText != null)
                 currencyText.text = $"{snap.UnbankedEmber} Ember  ·  {snap.EmberSparks} Sparks";
+
+            if (statValueTexts != null && statValueTexts.Length >= 6)
+            {
+                float aspd = snap.AttackSpeedMultiplier > 0.01f ? snap.AttackSpeedMultiplier : 1f;
+                if (statValueTexts[0] != null) statValueTexts[0].text = $"{Mathf.RoundToInt(snap.AttackPower)}";
+                if (statValueTexts[1] != null) statValueTexts[1].text = $"{Mathf.RoundToInt(snap.Armor)}";
+                if (statValueTexts[2] != null) statValueTexts[2].text = $"{aspd:0.00}x";
+                if (statValueTexts[3] != null) statValueTexts[3].text = $"+{Mathf.RoundToInt(snap.PoiseDamageBonusPercent)}%";
+                if (statValueTexts[4] != null) statValueTexts[4].text = $"{Mathf.RoundToInt(snap.CritChancePercent)}%";
+                if (statValueTexts[5] != null) statValueTexts[5].text = $"{(snap.MoveSpeed > 0.01f ? snap.MoveSpeed : 4.2f):0.0}";
+            }
 
             if (vitalsText != null)
             {
@@ -707,19 +721,19 @@ namespace Eldoria.UI
                 skillSlotBackgrounds[4].gameObject.SetActive(showFifth);
 
             float barWidth = showFifth ? 434f : 362f;
-            float barCenterX = 145f + barWidth * 0.5f;
-            float boxWidth = showFifth ? 604f : 532f;
+            float barCenterX = 297f + barWidth * 0.5f;
+            float boxWidth = showFifth ? 756f : 684f;
 
             vitalsBoxRect.sizeDelta = new Vector2(boxWidth, vitalsBoxRect.sizeDelta.y);
 
             if (potionSlotRect != null)
-                potionSlotRect.anchoredPosition = new Vector2(showFifth ? 551f : 479f, potionSlotRect.anchoredPosition.y);
+                potionSlotRect.anchoredPosition = new Vector2(showFifth ? 703f : 631f, potionSlotRect.anchoredPosition.y);
 
             if (emberCurrencyIconRect != null)
-                emberCurrencyIconRect.anchoredPosition = new Vector2(showFifth ? 448f : 376f, emberCurrencyIconRect.anchoredPosition.y);
+                emberCurrencyIconRect.anchoredPosition = new Vector2(showFifth ? 600f : 528f, emberCurrencyIconRect.anchoredPosition.y);
 
             if (currencyTextRect != null)
-                currencyTextRect.anchoredPosition = new Vector2(showFifth ? 522f : 450f, currencyTextRect.anchoredPosition.y);
+                currencyTextRect.anchoredPosition = new Vector2(showFifth ? 674f : 602f, currencyTextRect.anchoredPosition.y);
 
             ResizeBarGroup(hpBgRect, hpTrailRect, hpFillRect, shieldFillRect, hpValueRect, barCenterX, barWidth);
             ResizeBarGroup(emberBgRect, null, emberFillRect, null, emberValueRect, barCenterX, barWidth);

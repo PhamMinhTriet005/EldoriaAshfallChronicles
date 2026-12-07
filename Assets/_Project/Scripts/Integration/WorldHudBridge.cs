@@ -46,6 +46,7 @@ namespace Eldoria.Integration
         private SkillCaster caster;
         private PlayerWallet wallet;
         private PlayerProgression progression;
+        private PlayerInventory inventory;
         private M2SandboxUI m2SandboxUi;
 
         private bool bound;
@@ -70,6 +71,12 @@ namespace Eldoria.Integration
         private int lastXpToNext = -1;
         private int lastUnstableEmber = -1;
         private int lastSparks = -1;
+        private float lastAtk = -1f;
+        private float lastArmor = -1f;
+        private float lastAspd = -1f;
+        private float lastPoiseBonus = -1f;
+        private float lastCrit = -1f;
+        private float lastMoveSpeed = -1f;
         private int lastSyncedAvatarUnbanked;
         private int lastSyncedAvatarSparks;
         private CharacterClassType lastClassType;
@@ -129,7 +136,10 @@ namespace Eldoria.Integration
 
             NetworkPlayerAvatar activeAvatar = ResolveActiveAvatar();
             if (activeAvatar != null)
+            {
                 activeAvatar.SetAllowKeyboardMovement(false);
+                activeAvatar.SetSuppressLocalHudPublish(true);
+            }
 
             if (!bound || combatant == null || controller == null)
                 return;
@@ -184,6 +194,8 @@ namespace Eldoria.Integration
             if (activeAvatar != null)
             {
                 bool facingLeft = controller.BodySprite != null && controller.BodySprite.flipX;
+                int curXp = progression != null ? progression.CurrentXP : 0;
+                int nextXp = progression != null ? progression.XpToNextLevel : 0;
                 activeAvatar.SyncRuntimeStateToNetwork(
                     combatant.transform.position,
                     facingLeft,
@@ -191,7 +203,11 @@ namespace Eldoria.Integration
                     combatant.CurrentHP,
                     combatant.MaxHP,
                     combatant.Ember,
-                    combatant.MaxEmber);
+                    combatant.MaxEmber,
+                    combatant.Shield,
+                    combatant.PotionCharges,
+                    curXp,
+                    nextXp);
             }
         }
 
@@ -227,6 +243,7 @@ namespace Eldoria.Integration
             caster = combatant.GetComponent<SkillCaster>();
             wallet = combatant.GetComponent<PlayerWallet>();
             progression = combatant.GetComponent<PlayerProgression>();
+            inventory = combatant.GetComponent<PlayerInventory>();
 
             if (caster != null)
             {
@@ -514,6 +531,12 @@ namespace Eldoria.Integration
             int sparks = wallet != null ? wallet.EmberSparks : (activeAvatar != null ? activeAvatar.EmberSparks : 0);
             int curXp = progression != null ? progression.CurrentXP : 0;
             int nextXp = progression != null ? progression.XpToNextLevel : 0;
+            float atk = combatant.Attack;
+            float arm = combatant.Armor;
+            float aspd = inventory != null ? 1f + Mathf.Max(0f, inventory.Totals.AttackSpeedPercent) * 0.01f : 1f;
+            float poiseBonus = inventory != null ? inventory.Totals.PoiseDamagePercent : 0f;
+            float critPct = combatant.Class != null ? combatant.Class.CritChance * 100f : 5f;
+            float moveSpd = combatant.Class != null ? combatant.Class.MoveSpeed : 4.2f;
 
             bool changed = force
                 || combatant.CurrentHP != lastHp
@@ -527,7 +550,13 @@ namespace Eldoria.Integration
                 || nextXp != lastXpToNext
                 || combatant.ClassType != lastClassType
                 || unstable != lastUnstableEmber
-                || sparks != lastSparks;
+                || sparks != lastSparks
+                || !Mathf.Approximately(atk, lastAtk)
+                || !Mathf.Approximately(arm, lastArmor)
+                || !Mathf.Approximately(aspd, lastAspd)
+                || !Mathf.Approximately(poiseBonus, lastPoiseBonus)
+                || !Mathf.Approximately(critPct, lastCrit)
+                || !Mathf.Approximately(moveSpd, lastMoveSpeed);
 
             if (!changed)
                 return;
@@ -544,6 +573,12 @@ namespace Eldoria.Integration
             lastClassType = combatant.ClassType;
             lastUnstableEmber = unstable;
             lastSparks = sparks;
+            lastAtk = atk;
+            lastArmor = arm;
+            lastAspd = aspd;
+            lastPoiseBonus = poiseBonus;
+            lastCrit = critPct;
+            lastMoveSpeed = moveSpd;
 
             PlayerVitalsSnapshot snap = activeAvatar != null ? activeAvatar.ToSnapshot() : new PlayerVitalsSnapshot();
             snap.ClassType = combatant.ClassType;
@@ -559,6 +594,12 @@ namespace Eldoria.Integration
             snap.IsDead = combatant.IsDead;
             snap.UnbankedEmber = unstable;
             snap.EmberSparks = sparks;
+            snap.AttackPower = atk;
+            snap.Armor = arm;
+            snap.AttackSpeedMultiplier = aspd;
+            snap.PoiseDamageBonusPercent = poiseBonus;
+            snap.CritChancePercent = critPct;
+            snap.MoveSpeed = moveSpd;
 
             M3EventBus.RaisePlayerVitals(snap);
         }
