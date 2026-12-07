@@ -36,6 +36,8 @@ namespace Eldoria.Network
         public CharacterClassType ClassType;
         public FactionType Faction;
         public int Level;
+        public int CurrentXP;
+        public int XpToNextLevel;
         public int CurrentHP;
         public int MaxHP;
         public float Shield;

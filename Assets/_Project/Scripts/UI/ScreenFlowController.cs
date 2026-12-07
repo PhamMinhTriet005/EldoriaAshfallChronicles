@@ -251,15 +251,19 @@ namespace Eldoria.UI
                 {
                     zoneRouter.TravelToZone(ZoneId.SanctuaryOfCinders);
                     pvpController?.SetCurrentZone(ZoneId.SanctuaryOfCinders);
-                    playerAvatar?.SetZoneAndPvP(ZoneId.SanctuaryOfCinders, false);
+                    ResolveAvatar()?.SetZoneAndPvP(ZoneId.SanctuaryOfCinders, false);
                 }
                 RefreshHubOverlayState();
             }
-            else if (screen == GameScreenId.RewardSummary && rewardSummaryLabel != null && playerAvatar != null)
+            else if (screen == GameScreenId.RewardSummary && rewardSummaryLabel != null)
             {
-                rewardSummaryLabel.text =
-                    $"{playerAvatar.DisplayName}  ·  {FormatClassName(playerAvatar.ClassType)}\n" +
-                    $"Unbanked Ember: {playerAvatar.UnbankedEmber}  ·  Ember Sparks: {playerAvatar.EmberSparks}";
+                NetworkPlayerAvatar activeAvatar = ResolveAvatar();
+                if (activeAvatar != null)
+                {
+                    rewardSummaryLabel.text =
+                        $"{activeAvatar.DisplayName}  ·  {FormatClassName(activeAvatar.ClassType)}\n" +
+                        $"Unbanked Ember: {activeAvatar.UnbankedEmber}  ·  Ember Sparks: {activeAvatar.EmberSparks}";
+                }
             }
         }
 
@@ -416,8 +420,9 @@ namespace Eldoria.UI
                 ? playerNameInput.text.Trim()
                 : "Ashborn";
 
-            if (playerAvatar != null)
-                playerAvatar.ApplyLocalSelection(chosenName, pendingClass, pendingFaction);
+            NetworkPlayerAvatar activeAvatar = ResolveAvatar();
+            if (activeAvatar != null)
+                activeAvatar.ApplyLocalSelection(chosenName, pendingClass, pendingFaction);
 
             ShowScreen(GameScreenId.Hub);
         }
@@ -438,13 +443,21 @@ namespace Eldoria.UI
         {
             zoneRouter?.TravelToZone(zone);
             pvpController?.SetCurrentZone(zone);
-            if (playerAvatar != null)
-                playerAvatar.SetZoneAndPvP(zone, pvpController != null && pvpController.IsPvPEnabled);
+            NetworkPlayerAvatar activeAvatar = ResolveAvatar();
+            if (activeAvatar != null)
+                activeAvatar.SetZoneAndPvP(zone, pvpController != null && pvpController.IsPvPEnabled);
 
             if (zone == ZoneId.SanctuaryOfCinders)
                 ShowScreen(GameScreenId.Hub);
             else
                 ShowScreen(GameScreenId.Combat);
+        }
+
+        private NetworkPlayerAvatar ResolveAvatar()
+        {
+            if (NetworkPlayerAvatar.LocalInstance != null && NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+                return NetworkPlayerAvatar.LocalInstance;
+            return playerAvatar;
         }
 
         public void ReturnToLoginDisconnected()

@@ -228,5 +228,60 @@ namespace Eldoria.M3.Tests
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void CombatHud_ComputeXpFillNormalized_TracksProgressAndMaxLevel()
+        {
+            Assert.That(CombatHudController.ComputeXpFillNormalized(1, 50, 200, out bool maxLv1), Is.EqualTo(0.25f).Within(0.0001f));
+            Assert.IsFalse(maxLv1);
+
+            Assert.That(CombatHudController.ComputeXpFillNormalized(20, 0, 0, out bool maxLv20), Is.EqualTo(1f).Within(0.0001f));
+            Assert.IsTrue(maxLv20);
+
+            var go = new GameObject("AvatarXpTest");
+            try
+            {
+                var avatar = go.AddComponent<NetworkPlayerAvatar>();
+                avatar.SetProgression(7, 320, 800);
+                PlayerVitalsSnapshot snap = avatar.ToSnapshot();
+                Assert.That(snap.Level, Is.EqualTo(7));
+                Assert.That(snap.CurrentXP, Is.EqualTo(320));
+                Assert.That(snap.XpToNextLevel, Is.EqualTo(800));
+
+                avatar.SyncRuntimeStateToNetwork(new Vector3(4f, 5f, 0f), true, 8, 180, 240, 60f, 120f);
+                PlayerVitalsSnapshot movedSnap = avatar.ToSnapshot();
+                Assert.That(movedSnap.Level, Is.EqualTo(8));
+                Assert.That(movedSnap.CurrentHP, Is.EqualTo(180));
+                Assert.That(movedSnap.MaxHP, Is.EqualTo(240));
+                Assert.IsTrue(avatar.FacingLeft);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void OptionalParty_SyncRoster_ReplacesMembersAtomically()
+        {
+            var go = new GameObject("PartySyncRosterTest");
+            try
+            {
+                var party = go.AddComponent<OptionalPartyManager>();
+                var roster = new[]
+                {
+                    new PartyMemberInfo { ClientId = 0, DisplayName = "Host", CurrentHP = 220, MaxHP = 220, IsLeader = true },
+                    new PartyMemberInfo { ClientId = 1, DisplayName = "Client", CurrentHP = 130, MaxHP = 130, IsLeader = false }
+                };
+                party.SyncRoster(roster);
+                Assert.That(party.Members.Count, Is.EqualTo(2));
+                Assert.That(party.PartyCountN, Is.EqualTo(2));
+                Assert.IsTrue(party.ArePartyMates(0, 1));
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

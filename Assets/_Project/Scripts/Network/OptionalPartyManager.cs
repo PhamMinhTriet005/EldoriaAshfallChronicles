@@ -84,6 +84,17 @@ namespace Eldoria.Network
             NotifyChanged();
         }
 
+        public void SyncRoster(IReadOnlyList<PartyMemberInfo> newMembers)
+        {
+            members.Clear();
+            if (newMembers != null)
+            {
+                for (int i = 0; i < newMembers.Count && members.Count < MaxPartySize; i++)
+                    members.Add(newMembers[i]);
+            }
+            NotifyChanged();
+        }
+
         public bool ArePartyMates(ulong clientA, ulong clientB)
         {
             if (members.Count < 2)
