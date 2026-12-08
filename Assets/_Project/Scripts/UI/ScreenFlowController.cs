@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Eldoria.Core;
 using Eldoria.Network;
 using UnityEngine;
@@ -12,7 +13,10 @@ using Unity.Netcode;
 namespace Eldoria.UI
 {
     /// <summary>
-    /// Coordinates the 5-Screen Flow (GDD Figure 6.2): Login -> CharacterSelect -> Hub -> Combat -> RewardSummary.
+    /// Coordinates the 5-Screen Flow (GDD Figure 6.2): Login -> CharacterSelect -> Hub/Sanctuary -> Combat -> RewardSummary.
+    /// - Single PLAY button on Login -> forced CharacterSelect (3-slot account roster with Create & Delete).
+    /// - No in-game character swapping; Sanctuary portals/cards route Forgotten Crypt to P2P/Offline and
+    ///   Contested Frontier to the Official Dedicated Server (54.251.70.63:7777).
     /// </summary>
     public sealed class ScreenFlowController : MonoBehaviour
     {
@@ -36,16 +40,33 @@ namespace Eldoria.UI
         [SerializeField] private Text selectionSummaryLabel;
         [SerializeField] private Text rewardSummaryLabel;
 
-        [Header("Account Auth UI (Optional)")]
+        [Header("Account Auth UI")]
         [SerializeField] private GameObject accountAuthPanel;
         [SerializeField] private GameObject roomConnectPanel;
-        [SerializeField] private GameObject modeChoiceSubPanel;
-        [SerializeField] private GameObject selfHostedSubPanel;
         [SerializeField] private InputField usernameInput;
         [SerializeField] private InputField passwordInput;
         [SerializeField] private Text accountSummaryLabel;
 
-        [Header("Selection Card Highlights (Optional)")]
+        [Header("3-Slot Character Select UI")]
+        [SerializeField] private GameObject characterRosterSubPanel;
+        [SerializeField] private GameObject characterCreateSubPanel;
+        [SerializeField] private Text rosterCountLabel;
+        [SerializeField] private Text characterSelectStatusLabel;
+        [SerializeField] private Button enterSanctuaryButton;
+        [SerializeField] private Button openCreateHeroButton;
+        [SerializeField] private Button cancelCreateHeroButton;
+        [SerializeField] private Text cancelCreateHeroLabel;
+        [SerializeField] private GameObject[] slotCards;
+        [SerializeField] private Outline[] slotCardOutlines;
+        [SerializeField] private Image[] slotCardBackgrounds;
+        [SerializeField] private Image[] slotPortraitImages;
+        [SerializeField] private Text[] slotNameLabels;
+        [SerializeField] private Text[] slotDetailsLabels;
+        [SerializeField] private Button[] slotDeleteButtons;
+        [SerializeField] private GameObject[] slotDeleteConfirmGroups;
+        [SerializeField] private Sprite[] classPortraitSprites;
+
+        [Header("Selection Card Highlights (Create Sub-Panel)")]
         [SerializeField] private Outline[] classCardOutlines;
         [SerializeField] private Image[] classCardBackgrounds;
         [SerializeField] private int[] classCardIds;
@@ -53,7 +74,7 @@ namespace Eldoria.UI
         [SerializeField] private Image[] factionCardBackgrounds;
         [SerializeField] private int[] factionCardIds;
 
-        [Header("Hub Action Restrictions (Optional)")]
+        [Header("Hub Restrictions & Realm Connect")]
         [SerializeField] private Button changeHeroButton;
         [SerializeField] private Button ashfallResetButton;
         [SerializeField] private Button contestedFrontierButton;
@@ -62,19 +83,25 @@ namespace Eldoria.UI
         [SerializeField] private GameObject hostIpBannerRoot;
         [SerializeField] private Text hostIpLabel;
         [SerializeField] private Text copyHostIpButtonLabel;
+        [SerializeField] private GameObject dungeonConnectSubPanel;
+        [SerializeField] private InputField dungeonJoinInput;
+        [SerializeField] private Text dungeonConnectStatusLabel;
 
         private CharacterClassType pendingClass = CharacterClassType.AshWarden;
         private FactionType pendingFaction = FactionType.AshesOrder;
         private GameScreenId currentScreen = GameScreenId.Login;
+        private ZoneId pendingTargetZone = ZoneId.ForgottenCrypt;
         private bool pendingClientJoin;
         private bool isSessionRequestInFlight;
-        private bool showingSelfHostedPanel;
+        private bool showingCreateHeroPanel;
+        private int pendingDeleteConfirmSlot = -1;
         private float pendingJoinTimeout;
         private string pendingJoinAddress = string.Empty;
         private string cachedHostLanIp = string.Empty;
         private SettingsOverlayUI cachedSettingsOverlay;
 
         public Func<bool> ExternalModalBlockingCheck { get; set; }
+        public event Action BeforeDisconnectOrLogout;
 
         public GameScreenId CurrentScreen => currentScreen;
 
@@ -124,10 +151,49 @@ namespace Eldoria.UI
             accountSummaryLabel = summaryLabel;
         }
 
-        public void ConfigureModeSplitUi(GameObject modeChoicePanel, GameObject selfHostedPanel)
+        public void ConfigureCharacterRosterUi(
+            GameObject rosterSubPanel,
+            GameObject createSubPanel,
+            Text countLabel,
+            Text statusLabel,
+            Button playSelectedBtn,
+            Button openCreateBtn,
+            Button cancelCreateBtn,
+            Text cancelCreateLbl,
+            GameObject[] cards,
+            Outline[] outlines,
+            Image[] backgrounds,
+            Image[] portraits,
+            Text[] nameLabels,
+            Text[] detailsLabels,
+            Button[] deleteButtons,
+            GameObject[] deleteConfirmGroups,
+            Sprite[] classPortraits)
         {
-            modeChoiceSubPanel = modeChoicePanel;
-            selfHostedSubPanel = selfHostedPanel;
+            characterRosterSubPanel = rosterSubPanel;
+            characterCreateSubPanel = createSubPanel;
+            rosterCountLabel = countLabel;
+            characterSelectStatusLabel = statusLabel;
+            enterSanctuaryButton = playSelectedBtn;
+            openCreateHeroButton = openCreateBtn;
+            cancelCreateHeroButton = cancelCreateBtn;
+            cancelCreateHeroLabel = cancelCreateLbl;
+            slotCards = cards;
+            slotCardOutlines = outlines;
+            slotCardBackgrounds = backgrounds;
+            slotPortraitImages = portraits;
+            slotNameLabels = nameLabels;
+            slotDetailsLabels = detailsLabels;
+            slotDeleteButtons = deleteButtons;
+            slotDeleteConfirmGroups = deleteConfirmGroups;
+            classPortraitSprites = classPortraits;
+        }
+
+        public void ConfigureHubDungeonUi(GameObject dungeonModalRoot, InputField joinInput, Text statusLabel)
+        {
+            dungeonConnectSubPanel = dungeonModalRoot;
+            dungeonJoinInput = joinInput;
+            dungeonConnectStatusLabel = statusLabel;
         }
 
         public void ConfigureSelectionVisuals(
@@ -272,44 +338,41 @@ namespace Eldoria.UI
         {
             if (pendingClientJoin)
             {
-                if (currentScreen != GameScreenId.Login)
-                {
-                    pendingClientJoin = false;
-                }
-                else
-                {
 #if ELDORIA_NGO
-                    NetworkManager nm = NetworkManager.Singleton;
-                    if (nm != null && nm.IsConnectedClient)
-                    {
-                        pendingClientJoin = false;
-                        if (AccountSaveRepository.HasSavedCharacter)
-                        {
-                            ApplySavedSelectionToAvatar();
-                            ShowScreen(GameScreenId.Hub);
-                        }
-                        else
-                        {
-                            ShowScreen(GameScreenId.CharacterSelect);
-                        }
-                        return;
-                    }
-
-                    pendingJoinTimeout -= Time.unscaledDeltaTime;
-                    if (nm == null || !nm.IsClient || pendingJoinTimeout <= 0f)
-                    {
-                        bool wasRelay = sessionController != null && sessionController.IsUsingRelay;
-                        pendingClientJoin = false;
-                        sessionController?.Shutdown();
-                        HandleSessionStatus(wasRelay
-                            ? $"Relay connection timed out ({pendingJoinAddress})"
-                            : $"No server found at {pendingJoinAddress}");
-                    }
-#else
+                NetworkManager nm = NetworkManager.Singleton;
+                if (nm != null && nm.IsConnectedClient)
+                {
                     pendingClientJoin = false;
-                    HandleSessionStatus("Unable to connect");
-#endif
+                    ZoneId targetZone = pendingTargetZone;
+                    ApplySavedSelectionToAvatar();
+                    SetActiveSafe(dungeonConnectSubPanel, false);
+                    EnterZoneDirect(targetZone);
+                    return;
                 }
+
+                pendingJoinTimeout -= Time.unscaledDeltaTime;
+                if (nm == null || !nm.IsClient || pendingJoinTimeout <= 0f)
+                {
+                    bool wasRelay = sessionController != null && sessionController.IsUsingRelay;
+                    pendingClientJoin = false;
+                    sessionController?.Shutdown();
+                    if (currentScreen == GameScreenId.Hub || currentScreen == GameScreenId.Combat)
+                        sessionController?.StartOfflineSandbox();
+
+                    string failMsg = wasRelay
+                        ? $"Relay connection timed out ({pendingJoinAddress})"
+                        : $"Unable to reach server at {pendingJoinAddress}";
+                    HandleSessionStatus(failMsg);
+                    SetDungeonConnectStatus(failMsg);
+                    if (hubSubtitleLabel != null)
+                        hubSubtitleLabel.text = failMsg.ToUpperInvariant();
+                    NetworkPlayerAvatar.DispatchStatusBannerReceived(failMsg);
+                }
+#else
+                pendingClientJoin = false;
+                HandleSessionStatus("Unable to connect");
+                SetDungeonConnectStatus("Unable to connect");
+#endif
             }
 
             HandleHubToggleHotkey();
@@ -356,10 +419,20 @@ namespace Eldoria.UI
             SetActiveSafe(combatScreen, screen == GameScreenId.Combat || screen == GameScreenId.Hub);
             SetActiveSafe(rewardSummaryScreen, screen == GameScreenId.RewardSummary);
 
+            if (screen != GameScreenId.Hub)
+                SetActiveSafe(dungeonConnectSubPanel, false);
+
             if (screen == GameScreenId.Login)
+            {
                 RefreshLoginPanels();
+            }
             else if (screen == GameScreenId.CharacterSelect)
+            {
+                pendingDeleteConfirmSlot = -1;
+                showingCreateHeroPanel = AccountSaveRepository.Characters.Count == 0;
+                RefreshCharacterSelectUI();
                 UpdateSelectionLabel();
+            }
 
             EnsureHubOverlaySiblingOrder();
 
@@ -387,6 +460,7 @@ namespace Eldoria.UI
 
         public void CloseHubToWorld()
         {
+            SetActiveSafe(dungeonConnectSubPanel, false);
             if (currentScreen == GameScreenId.Hub)
                 ShowScreen(GameScreenId.Combat);
         }
@@ -405,6 +479,7 @@ namespace Eldoria.UI
                 currentScreen = GameScreenId.Hub;
                 SetActiveSafe(hubScreen, true);
                 SetActiveSafe(combatScreen, true);
+                SetActiveSafe(dungeonConnectSubPanel, false);
                 EnsureHubOverlaySiblingOrder();
                 RefreshHubOverlayState();
             }
@@ -432,20 +507,22 @@ namespace Eldoria.UI
                     : $"CURRENTLY IN {ZoneRouter.GetDisplayName(zoneRouter.CurrentZone).ToUpperInvariant()}";
             }
 
-            SetHubActionButtonState(changeHeroButton, inSanctuary, "Change Hero", "Change Hero (Hub Only)");
+            if (changeHeroButton != null && changeHeroButton.gameObject.activeSelf)
+                changeHeroButton.gameObject.SetActive(false);
+
             SetHubActionButtonState(ashfallResetButton, inSanctuary, "The Great Ashfall", "Ashfall (Hub Only)");
 
-            bool canOpenFrontier = sessionController == null || sessionController.CanEnterZone(ZoneId.ContestedFrontier);
             if (contestedFrontierButton != null)
             {
-                contestedFrontierButton.interactable = canOpenFrontier;
+                contestedFrontierButton.interactable = true;
                 Transform tagTr = contestedFrontierButton.transform.Find("Tag");
                 if (tagTr != null && tagTr.TryGetComponent(out Text tagTxt))
                 {
-                    tagTxt.text = canOpenFrontier ? "WORLD BOSS · FACTION PVP" : "SERVER ONLY · HOST OR JOIN";
-                    tagTxt.color = canOpenFrontier
-                        ? new Color(0.56f, 0.84f, 1f, 1f)
-                        : new Color(0.85f, 0.52f, 0.45f, 0.9f);
+                    string ep = sessionController != null
+                        ? $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}"
+                        : $"{NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort}";
+                    tagTxt.text = $"DEDICATED SERVER · {ep}";
+                    tagTxt.color = new Color(0.56f, 0.84f, 1f, 1f);
                 }
             }
 
@@ -516,11 +593,16 @@ namespace Eldoria.UI
             if (isSessionRequestInFlight)
                 return;
 
+            BeforeDisconnectOrLogout?.Invoke();
+            CancelPendingClientJoin();
             cachedHostLanIp = string.Empty;
-            showingSelfHostedPanel = false;
+            showingCreateHeroPanel = false;
+            pendingDeleteConfirmSlot = -1;
+            SetActiveSafe(dungeonConnectSubPanel, false);
             sessionController?.SignOutAccount();
             if (passwordInput != null)
                 passwordInput.text = string.Empty;
+            ShowScreen(GameScreenId.Login);
             RefreshLoginPanels();
         }
 
@@ -558,24 +640,31 @@ namespace Eldoria.UI
 
         private void ApplyLoadedProfilePreview(PlayerSaveProfile profile)
         {
-            if (profile == null)
-                return;
-
-            string resolvedName = !string.IsNullOrWhiteSpace(profile.DisplayName)
-                ? profile.DisplayName
-                : profile.Username;
-
-            if (playerNameInput != null && !string.IsNullOrWhiteSpace(resolvedName))
-                playerNameInput.text = resolvedName;
-
-            if (profile.HasSavedCharacter)
+            if (profile != null)
             {
-                if (Enum.IsDefined(typeof(CharacterClassType), profile.ClassType))
-                    pendingClass = (CharacterClassType)profile.ClassType;
-                if (Enum.IsDefined(typeof(FactionType), profile.Faction))
-                    pendingFaction = (FactionType)profile.Faction;
-                UpdateSelectionLabel();
+                string resolvedName = !string.IsNullOrWhiteSpace(profile.DisplayName)
+                    ? profile.DisplayName
+                    : profile.Username;
+
+                if (playerNameInput != null && !string.IsNullOrWhiteSpace(resolvedName))
+                    playerNameInput.text = resolvedName;
+
+                if (profile.HasSavedCharacter)
+                {
+                    if (Enum.IsDefined(typeof(CharacterClassType), profile.ClassType))
+                        pendingClass = (CharacterClassType)profile.ClassType;
+                    if (Enum.IsDefined(typeof(FactionType), profile.Faction))
+                        pendingFaction = (FactionType)profile.Faction;
+                }
             }
+            else if (playerNameInput != null && sessionController != null && !string.IsNullOrWhiteSpace(sessionController.AuthenticatedUsername))
+            {
+                playerNameInput.text = sessionController.AuthenticatedUsername;
+            }
+
+            if (currentScreen == GameScreenId.CharacterSelect)
+                RefreshCharacterSelectUI();
+            UpdateSelectionLabel();
         }
 
         private void RefreshLoginPanels()
@@ -587,72 +676,478 @@ namespace Eldoria.UI
             SetActiveSafe(accountAuthPanel, !signedIn);
             SetActiveSafe(roomConnectPanel, signedIn);
 
-            if (signedIn && modeChoiceSubPanel != null && selfHostedSubPanel != null)
-            {
-                SetActiveSafe(modeChoiceSubPanel, !showingSelfHostedPanel);
-                SetActiveSafe(selfHostedSubPanel, showingSelfHostedPanel);
-            }
-
             if (signedIn && accountSummaryLabel != null)
             {
-                PlayerSaveProfile profile = AccountSaveRepository.ActiveProfile;
+                int count = AccountSaveRepository.Characters.Count;
                 string userLabel = !string.IsNullOrWhiteSpace(sessionController.AuthenticatedUsername)
                     ? sessionController.AuthenticatedUsername
                     : "Account";
-                if (profile != null && profile.HasSavedCharacter)
-                {
-                    CharacterClassType cls = Enum.IsDefined(typeof(CharacterClassType), profile.ClassType)
-                        ? (CharacterClassType)profile.ClassType
-                        : CharacterClassType.AshWarden;
-                    accountSummaryLabel.text = $"{userLabel}  ·  Lv.{Mathf.Max(1, profile.Level)} {FormatClassName(cls)}";
-                }
-                else
-                {
-                    accountSummaryLabel.text = $"{userLabel}  ·  New Hero";
-                }
+                accountSummaryLabel.text = $"{userLabel}  ·  {count}/{AccountSaveRepository.MaxCharacterSlots} Heroes Saved";
             }
         }
 
-        public void OpenSelfHostedModeClicked()
-        {
-            CancelPendingClientJoin();
-            showingSelfHostedPanel = true;
-            HandleSessionStatus(string.Empty);
-            RefreshLoginPanels();
-        }
-
-        public void BackToModeChoiceClicked()
-        {
-            CancelPendingClientJoin();
-            showingSelfHostedPanel = false;
-            HandleSessionStatus(string.Empty);
-            RefreshLoginPanels();
-        }
-
-        public void JoinOfficialOnlineClicked()
+        public void OnPlayFromLoginClicked()
         {
             if (isSessionRequestInFlight)
                 return;
 
             CancelPendingClientJoin();
-            if (!HasValidPlayerName())
+            if (sessionController == null || !sessionController.IsAccountSignedIn)
+            {
+                HandleSessionStatus("Please sign in first.");
                 return;
+            }
+
+            ShowScreen(GameScreenId.CharacterSelect);
+        }
+
+        public void SelectCharacterSlotClicked(int slotIndex)
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            pendingDeleteConfirmSlot = -1;
+            IReadOnlyList<PlayerSaveProfile> list = AccountSaveRepository.Characters;
+            if (slotIndex < list.Count)
+            {
+                AccountSaveRepository.SelectCharacter(slotIndex);
+                ApplyLoadedProfilePreview(AccountSaveRepository.ActiveProfile);
+                RefreshCharacterSelectUI();
+            }
+            else if (list.Count < AccountSaveRepository.MaxCharacterSlots)
+            {
+                OpenCreateHeroPanelClicked();
+            }
+        }
+
+        public void OpenCreateHeroPanelClicked()
+        {
+            if (AccountSaveRepository.Characters.Count >= AccountSaveRepository.MaxCharacterSlots)
+            {
+                SetCharacterSelectStatus($"Maximum {AccountSaveRepository.MaxCharacterSlots} characters reached. Delete a hero first.");
+                return;
+            }
+
+            pendingDeleteConfirmSlot = -1;
+            showingCreateHeroPanel = true;
+            if (playerNameInput != null && sessionController != null && !string.IsNullOrWhiteSpace(sessionController.AuthenticatedUsername))
+            {
+                int nextNum = AccountSaveRepository.Characters.Count + 1;
+                playerNameInput.text = nextNum == 1
+                    ? sessionController.AuthenticatedUsername
+                    : $"{sessionController.AuthenticatedUsername}_{nextNum}";
+            }
+            RefreshCharacterSelectUI();
+            UpdateSelectionLabel();
+        }
+
+        public void CancelCreateHeroClicked()
+        {
+            if (AccountSaveRepository.Characters.Count == 0)
+            {
+                ReturnToLoginDisconnected();
+                return;
+            }
+
+            showingCreateHeroPanel = false;
+            pendingDeleteConfirmSlot = -1;
+            RefreshCharacterSelectUI();
+        }
+
+        public void RequestDeleteCharacterSlotClicked(int slotIndex)
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            if (slotIndex < 0 || slotIndex >= AccountSaveRepository.Characters.Count)
+                return;
+
+            pendingDeleteConfirmSlot = slotIndex;
+            RefreshCharacterSelectUI();
+        }
+
+        public void CancelDeleteCharacterSlotClicked()
+        {
+            pendingDeleteConfirmSlot = -1;
+            RefreshCharacterSelectUI();
+        }
+
+        public async void ConfirmDeleteCharacterSlotClicked(int slotIndex)
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            if (slotIndex < 0 || slotIndex >= AccountSaveRepository.Characters.Count)
+                return;
+
+            isSessionRequestInFlight = true;
+            try
+            {
+                string removedName = AccountSaveRepository.Characters[slotIndex].DisplayName;
+                bool ok = await AccountSaveRepository.DeleteCharacterAsync(slotIndex);
+                if (this == null)
+                    return;
+
+                pendingDeleteConfirmSlot = -1;
+                if (ok)
+                {
+                    SetCharacterSelectStatus($"Deleted {removedName}.");
+                    showingCreateHeroPanel = AccountSaveRepository.Characters.Count == 0;
+                    ApplyLoadedProfilePreview(AccountSaveRepository.ActiveProfile);
+                }
+                RefreshCharacterSelectUI();
+            }
+            finally
+            {
+                isSessionRequestInFlight = false;
+            }
+        }
+
+        public async void ConfirmCreateCharacterAndEnterSanctuaryClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            if (!HasValidPlayerName())
+            {
+                SetCharacterSelectStatus("Please enter a character name.");
+                return;
+            }
+
+            if (AccountSaveRepository.Characters.Count >= AccountSaveRepository.MaxCharacterSlots)
+            {
+                SetCharacterSelectStatus($"Maximum {AccountSaveRepository.MaxCharacterSlots} characters reached.");
+                showingCreateHeroPanel = false;
+                RefreshCharacterSelectUI();
+                return;
+            }
+
+            string chosenName = playerNameInput != null && !string.IsNullOrWhiteSpace(playerNameInput.text)
+                ? playerNameInput.text.Trim()
+                : (sessionController != null && !string.IsNullOrWhiteSpace(sessionController.AuthenticatedUsername)
+                    ? sessionController.AuthenticatedUsername
+                    : "Ashborn");
+
+            isSessionRequestInFlight = true;
+            try
+            {
+                PlayerSaveProfile created = await AccountSaveRepository.CreateCharacterAsync(chosenName, pendingClass, pendingFaction);
+                if (this == null)
+                    return;
+
+                if (created == null)
+                {
+                    SetCharacterSelectStatus(AccountSaveRepository.LastSaveStatus);
+                    return;
+                }
+
+                showingCreateHeroPanel = false;
+                EnterSanctuaryWithSelectedHero();
+            }
+            finally
+            {
+                isSessionRequestInFlight = false;
+            }
+        }
+
+        public void EnterSanctuaryWithSelectedHeroClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            if (AccountSaveRepository.ActiveProfile == null || !AccountSaveRepository.ActiveProfile.HasSavedCharacter)
+            {
+                SetCharacterSelectStatus("Select or create a hero first.");
+                return;
+            }
+
+            EnterSanctuaryWithSelectedHero();
+        }
+
+        private void EnterSanctuaryWithSelectedHero()
+        {
+            ApplySavedSelectionToAvatar();
+            sessionController?.StartOfflineSandbox();
+            EnterZoneDirect(ZoneId.SanctuaryOfCinders);
+        }
+
+        private void RefreshCharacterSelectUI()
+        {
+            IReadOnlyList<PlayerSaveProfile> chars = AccountSaveRepository.Characters;
+            int selectedIdx = AccountSaveRepository.SelectedCharacterIndex;
+
+            bool showCreate = showingCreateHeroPanel || chars.Count == 0;
+            SetActiveSafe(characterRosterSubPanel, !showCreate);
+            SetActiveSafe(characterCreateSubPanel, showCreate);
+
+            if (rosterCountLabel != null)
+                rosterCountLabel.text = $"{chars.Count} / {AccountSaveRepository.MaxCharacterSlots} Characters";
+
+            if (openCreateHeroButton != null)
+                openCreateHeroButton.interactable = chars.Count < AccountSaveRepository.MaxCharacterSlots;
+
+            if (enterSanctuaryButton != null)
+                enterSanctuaryButton.interactable = selectedIdx >= 0 && selectedIdx < chars.Count;
+
+            if (cancelCreateHeroLabel != null)
+                cancelCreateHeroLabel.text = chars.Count > 0 ? "Back to Roster" : "Back to Title";
+            if (cancelCreateHeroButton != null)
+                cancelCreateHeroButton.interactable = true;
+
+            int slotCount = slotCards != null ? slotCards.Length : 0;
+            for (int i = 0; i < slotCount; i++)
+            {
+                bool occupied = i < chars.Count;
+                bool isSelected = occupied && i == selectedIdx;
+                bool confirmingDelete = occupied && pendingDeleteConfirmSlot == i;
+
+                if (slotCardOutlines != null && i < slotCardOutlines.Length && slotCardOutlines[i] != null)
+                {
+                    slotCardOutlines[i].effectColor = isSelected
+                        ? new Color(0.92f, 0.72f, 0.28f, 1f)
+                        : (occupied ? new Color(0.55f, 0.43f, 0.22f, 0.9f) : new Color(0.28f, 0.30f, 0.36f, 0.65f));
+                    slotCardOutlines[i].effectDistance = isSelected ? new Vector2(2.4f, -2.4f) : new Vector2(1.2f, -1.2f);
+                }
+
+                if (slotCardBackgrounds != null && i < slotCardBackgrounds.Length && slotCardBackgrounds[i] != null)
+                {
+                    slotCardBackgrounds[i].color = isSelected
+                        ? new Color(0.15f, 0.12f, 0.09f, 0.98f)
+                        : (occupied ? new Color(0.08f, 0.09f, 0.13f, 0.96f) : new Color(0.05f, 0.06f, 0.08f, 0.78f));
+                }
+
+                if (occupied)
+                {
+                    PlayerSaveProfile p = chars[i];
+                    CharacterClassType cls = Enum.IsDefined(typeof(CharacterClassType), p.ClassType)
+                        ? (CharacterClassType)p.ClassType
+                        : CharacterClassType.AshWarden;
+                    FactionType fac = Enum.IsDefined(typeof(FactionType), p.Faction)
+                        ? (FactionType)p.Faction
+                        : FactionType.AshesOrder;
+
+                    if (slotNameLabels != null && i < slotNameLabels.Length && slotNameLabels[i] != null)
+                        slotNameLabels[i].text = string.IsNullOrWhiteSpace(p.DisplayName) ? "Ashborn" : p.DisplayName;
+
+                    if (slotDetailsLabels != null && i < slotDetailsLabels.Length && slotDetailsLabels[i] != null)
+                    {
+                        slotDetailsLabels[i].text =
+                            $"Lv.{Mathf.Max(1, p.Level)} {FormatClassName(cls)}\n" +
+                            $"{FormatFactionName(fac)}\n" +
+                            $"Shards: {p.AshShards}  |  Ember: {p.UnstableEmber}\n" +
+                            $"Sparks: {p.EmberSparks}";
+                    }
+
+                    if (slotPortraitImages != null && i < slotPortraitImages.Length && slotPortraitImages[i] != null)
+                    {
+                        Sprite portrait = ResolvePortraitForClass(cls);
+                        slotPortraitImages[i].sprite = portrait;
+                        slotPortraitImages[i].enabled = portrait != null;
+                    }
+                }
+                else
+                {
+                    if (slotNameLabels != null && i < slotNameLabels.Length && slotNameLabels[i] != null)
+                        slotNameLabels[i].text = $"+ EMPTY SLOT {i + 1}";
+
+                    if (slotDetailsLabels != null && i < slotDetailsLabels.Length && slotDetailsLabels[i] != null)
+                        slotDetailsLabels[i].text = "Click to create a new hero\nfor this account.";
+
+                    if (slotPortraitImages != null && i < slotPortraitImages.Length && slotPortraitImages[i] != null)
+                        slotPortraitImages[i].enabled = false;
+                }
+
+                if (slotDeleteButtons != null && i < slotDeleteButtons.Length && slotDeleteButtons[i] != null)
+                    slotDeleteButtons[i].gameObject.SetActive(occupied && !confirmingDelete);
+
+                if (slotDeleteConfirmGroups != null && i < slotDeleteConfirmGroups.Length && slotDeleteConfirmGroups[i] != null)
+                    slotDeleteConfirmGroups[i].SetActive(occupied && confirmingDelete);
+            }
+        }
+
+        private Sprite ResolvePortraitForClass(CharacterClassType cls)
+        {
+            if (classPortraitSprites == null || classPortraitSprites.Length < 3)
+                return null;
+            switch (cls)
+            {
+                case CharacterClassType.FlameWeaver: return classPortraitSprites[1];
+                case CharacterClassType.Hellblade:
+                case CharacterClassType.DuskReaver:
+                case CharacterClassType.PyrePhantom: return classPortraitSprites[2];
+                default: return classPortraitSprites[0];
+            }
+        }
+
+        private void SetCharacterSelectStatus(string msg)
+        {
+            if (characterSelectStatusLabel != null)
+                characterSelectStatusLabel.text = msg ?? string.Empty;
+        }
+
+        private void SetDungeonConnectStatus(string msg)
+        {
+            if (dungeonConnectStatusLabel != null)
+                dungeonConnectStatusLabel.text = msg ?? string.Empty;
+        }
+
+        public void RequestEnterForgottenCryptFromHub()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            CancelPendingClientJoin();
+            if (currentScreen != GameScreenId.Hub)
+            {
+                currentScreen = GameScreenId.Hub;
+                SetActiveSafe(hubScreen, true);
+                SetActiveSafe(combatScreen, true);
+                EnsureHubOverlaySiblingOrder();
+                RefreshHubOverlayState();
+            }
+
+            SetDungeonConnectStatus("Choose Play Solo (Offline) or Host / Join a P2P Co-op Dungeon.");
+            SetActiveSafe(dungeonConnectSubPanel, true);
+        }
+
+        public void CancelDungeonConnectClicked()
+        {
+            CancelPendingClientJoin();
+            SetActiveSafe(dungeonConnectSubPanel, false);
+            ShowScreen(GameScreenId.Combat);
+        }
+
+        public async void StartDungeonHostP2PClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            isSessionRequestInFlight = true;
+            CancelPendingClientJoin();
+            SetDungeonConnectStatus("Starting Unity Relay Co-op host...");
+            try
+            {
+                if (sessionController != null)
+                {
+                    bool ok = await sessionController.StartRelayHostAsync(NetworkSessionController.DefaultAddress, NetworkSessionController.DefaultPort);
+                    if (this == null || !ok)
+                    {
+                        SetDungeonConnectStatus("Failed to start P2P host.");
+                        return;
+                    }
+                    cachedHostLanIp = sessionController.ActiveRoomCode;
+                }
+
+                ApplySavedSelectionToAvatar();
+                SetActiveSafe(dungeonConnectSubPanel, false);
+                EnterZoneDirect(ZoneId.ForgottenCrypt);
+            }
+            finally
+            {
+                isSessionRequestInFlight = false;
+            }
+        }
+
+        public async void JoinDungeonP2PClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            string rawInput = dungeonJoinInput != null ? dungeonJoinInput.text.Trim() : string.Empty;
+            if (string.IsNullOrWhiteSpace(rawInput))
+            {
+                SetDungeonConnectStatus("Enter a 6-char Room Code or Host IP first.");
+                return;
+            }
+
+            isSessionRequestInFlight = true;
+            CancelPendingClientJoin();
+            SetDungeonConnectStatus($"Joining P2P Dungeon ({rawInput})...");
+            try
+            {
+                if (sessionController == null)
+                {
+                    SetDungeonConnectStatus("Session controller unavailable.");
+                    return;
+                }
+
+                bool started = await sessionController.JoinSmartAsync(rawInput, NetworkSessionController.DefaultPort);
+                if (this == null)
+                    return;
+
+                if (!started)
+                {
+                    SetDungeonConnectStatus("Unable to start P2P join.");
+                    return;
+                }
+
+                pendingTargetZone = ZoneId.ForgottenCrypt;
+                pendingClientJoin = true;
+                pendingJoinAddress = NetworkSessionController.IsLikelyIpAddress(rawInput)
+                    ? rawInput
+                    : NetworkSessionController.NormalizeJoinCode(rawInput);
+                pendingJoinTimeout = sessionController.IsUsingRelay ? 10.0f : 5.0f;
+            }
+            finally
+            {
+                isSessionRequestInFlight = false;
+            }
+        }
+
+        public void PlayDungeonSoloClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            CancelPendingClientJoin();
+            sessionController?.StartOfflineSandbox();
+            ApplySavedSelectionToAvatar();
+            SetActiveSafe(dungeonConnectSubPanel, false);
+            EnterZoneDirect(ZoneId.ForgottenCrypt);
+        }
+
+        public void RequestEnterContestedFrontierFromHub()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            CancelPendingClientJoin();
+            SetActiveSafe(dungeonConnectSubPanel, false);
 
             if (sessionController == null)
             {
-                HandleSessionStatus("Unable to connect");
+                if (hubSubtitleLabel != null)
+                    hubSubtitleLabel.text = "SESSION CONTROLLER UNAVAILABLE";
                 return;
             }
+
+            // Already connected to Official Dedicated Server -> enter Contested Frontier immediately
+            if (sessionController.IsConnectedToOfficialDedicatedServer)
+            {
+                ApplySavedSelectionToAvatar();
+                EnterZoneDirect(ZoneId.ContestedFrontier);
+                return;
+            }
+
+            if (hubSubtitleLabel != null)
+                hubSubtitleLabel.text = $"CONNECTING TO DEDICATED SERVER ({sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort})...";
+            NetworkPlayerAvatar.DispatchStatusBannerReceived(
+                $"Connecting to Contested Frontier Server ({sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort})...");
 
             if (!sessionController.ConnectToOfficialDedicatedServer())
             {
-                HandleSessionStatus($"Unable to connect to {sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}");
+                sessionController.StartOfflineSandbox();
+                string err = $"Unable to connect to {sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}";
+                if (hubSubtitleLabel != null)
+                    hubSubtitleLabel.text = err.ToUpperInvariant();
+                NetworkPlayerAvatar.DispatchStatusBannerReceived(err);
                 return;
             }
 
+            pendingTargetZone = ZoneId.ContestedFrontier;
             pendingClientJoin = true;
             pendingJoinAddress = $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}";
-            pendingJoinTimeout = 5.5f;
+            pendingJoinTimeout = 6.0f;
         }
 
         private void CancelPendingClientJoin()
@@ -662,113 +1157,6 @@ namespace Eldoria.UI
 
             pendingClientJoin = false;
             sessionController?.Shutdown();
-        }
-
-        public async void StartHostAndProceed()
-        {
-            if (isSessionRequestInFlight)
-                return;
-
-            isSessionRequestInFlight = true;
-            CancelPendingClientJoin();
-            try
-            {
-                if (!HasValidPlayerName())
-                    return;
-
-                string address = ReadAddress();
-                if (sessionController != null)
-                {
-                    bool ok = await sessionController.StartRelayHostAsync(address, NetworkSessionController.DefaultPort);
-                    if (this == null || !ok)
-                        return;
-                    cachedHostLanIp = sessionController.ActiveRoomCode;
-                }
-
-                if (this != null)
-                {
-                    if (AccountSaveRepository.HasSavedCharacter)
-                    {
-                        ApplySavedSelectionToAvatar();
-                        ShowScreen(GameScreenId.Hub);
-                    }
-                    else
-                    {
-                        ShowScreen(GameScreenId.CharacterSelect);
-                    }
-                }
-            }
-            finally
-            {
-                isSessionRequestInFlight = false;
-            }
-        }
-
-        public async void JoinClientAndProceed()
-        {
-            if (isSessionRequestInFlight)
-                return;
-
-            isSessionRequestInFlight = true;
-            CancelPendingClientJoin();
-            try
-            {
-                if (!HasValidPlayerName())
-                    return;
-
-                string rawInput = serverAddressInput != null ? serverAddressInput.text.Trim() : string.Empty;
-                if (sessionController == null)
-                {
-                    HandleSessionStatus("Unable to connect");
-                    return;
-                }
-
-                string target = string.IsNullOrWhiteSpace(rawInput)
-                    ? $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}"
-                    : rawInput;
-
-                bool started = await sessionController.JoinSmartAsync(target, NetworkSessionController.DefaultPort);
-                if (this == null)
-                    return;
-
-                if (!started)
-                {
-                    if (sessionStatusLabel != null && string.IsNullOrEmpty(sessionStatusLabel.text))
-                        HandleSessionStatus("Unable to connect");
-                    return;
-                }
-
-                pendingClientJoin = true;
-                pendingJoinAddress = NetworkSessionController.IsLikelyIpAddress(target)
-                    ? target
-                    : NetworkSessionController.NormalizeJoinCode(target);
-                pendingJoinTimeout = sessionController.IsUsingRelay ? 10.0f : 4.5f;
-            }
-            finally
-            {
-                isSessionRequestInFlight = false;
-            }
-        }
-
-        public void StartOfflineAndProceed()
-        {
-            if (isSessionRequestInFlight)
-                return;
-
-            CancelPendingClientJoin();
-            if (!HasValidPlayerName())
-                return;
-
-            sessionController?.StartOfflineSandbox();
-            if (AccountSaveRepository.HasSavedCharacter)
-            {
-                ApplySavedSelectionToAvatar();
-                ShowScreen(GameScreenId.Hub);
-            }
-            else
-            {
-                ShowScreen(GameScreenId.CharacterSelect);
-            }
         }
 
         public void SelectClass(int classIndex)
@@ -787,31 +1175,7 @@ namespace Eldoria.UI
 
         public void ConfirmCharacterAndEnterHub()
         {
-            string chosenName = playerNameInput != null && !string.IsNullOrWhiteSpace(playerNameInput.text)
-                ? playerNameInput.text.Trim()
-                : (sessionController != null && !string.IsNullOrWhiteSpace(sessionController.AuthenticatedUsername)
-                    ? sessionController.AuthenticatedUsername
-                    : "Ashborn");
-
-            NetworkPlayerAvatar activeAvatar = ResolveAvatar();
-            if (activeAvatar != null)
-                activeAvatar.ApplyLocalSelection(chosenName, pendingClass, pendingFaction);
-
-            if (AccountSaveRepository.ActiveProfile != null)
-            {
-                AccountSaveRepository.ActiveProfile.DisplayName = chosenName;
-                AccountSaveRepository.ActiveProfile.ClassType = (int)pendingClass;
-                AccountSaveRepository.ActiveProfile.Faction = (int)pendingFaction;
-                if (pendingClass == CharacterClassType.Hellblade && AccountSaveRepository.ActiveProfile.Level < 15)
-                {
-                    AccountSaveRepository.ActiveProfile.Level = 15;
-                    AccountSaveRepository.ActiveProfile.CurrentXp = 0;
-                }
-                AccountSaveRepository.ActiveProfile.HasSavedCharacter = true;
-                _ = AccountSaveRepository.SaveProfileAsync(AccountSaveRepository.ActiveProfile);
-            }
-
-            ShowScreen(GameScreenId.Hub);
+            ConfirmCreateCharacterAndEnterSanctuaryClicked();
         }
 
         private void ApplySavedSelectionToAvatar()
@@ -852,29 +1216,30 @@ namespace Eldoria.UI
 
         public void EnterZone(ZoneId zone)
         {
-            if (zone == ZoneId.ForgottenCrypt && sessionController != null && sessionController.IsConnectedToOfficialDedicatedServer)
+            if (zone == ZoneId.ForgottenCrypt)
             {
-                sessionController.StartOfflineSandbox();
-            }
-
-            if (sessionController != null && !sessionController.CanEnterZone(zone))
-            {
-                if (hubSubtitleLabel != null)
-                    hubSubtitleLabel.text = "OPEN MAP REQUIRES AN ONLINE SERVER (HOST OR JOIN)";
-                RefreshHubOverlayState();
+                RequestEnterForgottenCryptFromHub();
                 return;
             }
 
+            if (zone == ZoneId.ContestedFrontier)
+            {
+                RequestEnterContestedFrontierFromHub();
+                return;
+            }
+
+            EnterZoneDirect(zone);
+        }
+
+        private void EnterZoneDirect(ZoneId zone)
+        {
             zoneRouter?.TravelToZone(zone);
             pvpController?.SetCurrentZone(zone);
             NetworkPlayerAvatar activeAvatar = ResolveAvatar();
             if (activeAvatar != null)
                 activeAvatar.SetZoneAndPvP(zone, pvpController != null && pvpController.IsPvPEnabled);
 
-            if (zone == ZoneId.SanctuaryOfCinders)
-                ShowScreen(GameScreenId.Hub);
-            else
-                ShowScreen(GameScreenId.Combat);
+            ShowScreen(GameScreenId.Combat);
         }
 
         private NetworkPlayerAvatar ResolveAvatar()
@@ -886,9 +1251,12 @@ namespace Eldoria.UI
 
         public void ReturnToLoginDisconnected()
         {
+            BeforeDisconnectOrLogout?.Invoke();
             cachedHostLanIp = string.Empty;
             pendingClientJoin = false;
-            showingSelfHostedPanel = false;
+            showingCreateHeroPanel = false;
+            pendingDeleteConfirmSlot = -1;
+            SetActiveSafe(dungeonConnectSubPanel, false);
             sessionController?.Shutdown();
             ShowScreen(GameScreenId.Login);
             RefreshLoginPanels();

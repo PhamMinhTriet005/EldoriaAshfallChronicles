@@ -30,9 +30,11 @@ namespace Eldoria.Integration
         private bool isRestoring;
         private bool dirty;
         private float saveTimer;
-        private string lastRestoredAccountId = string.Empty;
+        private string lastRestoredCharacterId = string.Empty;
 
         private static List<ItemBaseData> cachedItemCatalog;
+
+        public bool HasRestoredActiveProfile => hasRestoredForActiveProfile;
 
         public void Bind(
             PlayerCombatant pc,
@@ -56,42 +58,57 @@ namespace Eldoria.Integration
             Subscribe();
         }
 
-        public bool TryRestoreActiveProfileIfNeeded(NetworkPlayerAvatar activeAvatar)
+        private static string ResolveRestoreKey(PlayerSaveProfile profile)
+        {
+            if (profile == null)
+                return string.Empty;
+            if (!string.IsNullOrWhiteSpace(profile.CharacterId))
+                return profile.CharacterId;
+            return $"{profile.AccountPlayerId ?? string.Empty}:{profile.DisplayName ?? string.Empty}:{profile.ClassType}";
+        }
+
+        private static bool IsMenuBlockingRestore()
+        {
+            ScreenFlowController flow = FindFirstObjectByType<ScreenFlowController>(FindObjectsInactive.Include);
+            if (flow == null)
+                return false;
+            return flow.CurrentScreen == GameScreenId.Login || flow.CurrentScreen == GameScreenId.CharacterSelect;
+        }
+
+        public bool TryRestoreActiveProfileIfNeeded(NetworkPlayerAvatar activeAvatar, bool ignoreMenuScreenCheck = false)
         {
             boundAvatar = activeAvatar != null ? activeAvatar : boundAvatar;
             PlayerSaveProfile profile = AccountSaveRepository.ActiveProfile;
-            if (profile == null)
+            if (profile == null || !profile.HasSavedCharacter)
                 return false;
 
-            string accId = profile.AccountPlayerId ?? string.Empty;
-            if (hasRestoredForActiveProfile && string.Equals(lastRestoredAccountId, accId, StringComparison.Ordinal))
+            if (!ignoreMenuScreenCheck && IsMenuBlockingRestore())
+                return false;
+
+            string charKey = ResolveRestoreKey(profile);
+            if (hasRestoredForActiveProfile && string.Equals(lastRestoredCharacterId, charKey, StringComparison.Ordinal))
                 return false;
 
             if (combatant == null || wallet == null || inventory == null || progression == null)
                 return false;
 
-            if (profile.HasSavedCharacter)
-            {
-                RestoreIntoPlayer(profile, combatant, progression, wallet, inventory, boundAvatar);
-                hasRestoredForActiveProfile = true;
-                lastRestoredAccountId = accId;
-                dirty = false;
-                return true;
-            }
-
-            // Fresh account with no saved character yet: mark restored once class selection is active
+            RestoreIntoPlayer(profile, combatant, progression, wallet, inventory, boundAvatar);
             hasRestoredForActiveProfile = true;
-            lastRestoredAccountId = accId;
-            return false;
+            lastRestoredCharacterId = charKey;
+            dirty = false;
+            saveTimer = 0f;
+            return true;
         }
 
         public void SaveNow(bool immediate = true)
         {
+            if (!hasRestoredForActiveProfile)
+                return;
             if (combatant == null || wallet == null || inventory == null || progression == null)
                 return;
 
             PlayerSaveProfile profile = AccountSaveRepository.ActiveProfile;
-            if (profile == null)
+            if (profile == null || !profile.HasSavedCharacter)
                 return;
 
             CaptureFromPlayer(profile, combatant, progression, wallet, inventory, boundAvatar, seasonalResetManager);
@@ -101,15 +118,22 @@ namespace Eldoria.Integration
                 _ = AccountSaveRepository.SaveProfileAsync(profile);
         }
 
+        public void ResetRestoreState()
+        {
+            InvalidateRestoreCache();
+            dirty = false;
+            saveTimer = 0f;
+        }
+
         public void InvalidateRestoreCache()
         {
             hasRestoredForActiveProfile = false;
-            lastRestoredAccountId = string.Empty;
+            lastRestoredCharacterId = string.Empty;
         }
 
         private void Update()
         {
-            if (!dirty || isRestoring)
+            if (!hasRestoredForActiveProfile || !dirty || isRestoring)
                 return;
 
             saveTimer -= Time.unscaledDeltaTime;
@@ -119,13 +143,15 @@ namespace Eldoria.Integration
 
         private void OnApplicationPause(bool paused)
         {
-            if (paused && dirty)
+            if (paused && hasRestoredForActiveProfile && dirty)
                 SaveNow(immediate: true);
         }
 
         private void OnApplicationQuit()
         {
-            if (combatant != null && AccountSaveRepository.ActiveProfile != null)
+            if (!hasRestoredForActiveProfile)
+                return;
+            if (combatant != null && AccountSaveRepository.ActiveProfile != null && AccountSaveRepository.ActiveProfile.HasSavedCharacter)
                 SaveNow(immediate: true);
         }
 
@@ -171,12 +197,19 @@ namespace Eldoria.Integration
         private void HandleActiveProfileChanged(PlayerSaveProfile profile)
         {
             if (profile == null)
-                InvalidateRestoreCache();
+            {
+                ResetRestoreState();
+                return;
+            }
+
+            string charKey = ResolveRestoreKey(profile);
+            if (!string.Equals(lastRestoredCharacterId, charKey, StringComparison.Ordinal))
+                ResetRestoreState();
         }
 
         private void HandleProgressChanged()
         {
-            if (isRestoring || AccountSaveRepository.ActiveProfile == null)
+            if (isRestoring || !hasRestoredForActiveProfile || AccountSaveRepository.ActiveProfile == null || !AccountSaveRepository.ActiveProfile.HasSavedCharacter)
                 return;
             dirty = true;
             saveTimer = AutoSaveDebounceSeconds;
@@ -187,7 +220,7 @@ namespace Eldoria.Integration
 
         private void HandleEnemyKilled(EnemyKilledInfo info)
         {
-            if (info.IsBoss && AccountSaveRepository.ActiveProfile != null && !isRestoring)
+            if (info.IsBoss && hasRestoredForActiveProfile && AccountSaveRepository.ActiveProfile != null && AccountSaveRepository.ActiveProfile.HasSavedCharacter && !isRestoring)
                 SaveNow(immediate: true);
         }
 
@@ -203,6 +236,8 @@ namespace Eldoria.Integration
             if (profile == null || combatant == null)
                 return;
 
+            if (string.IsNullOrWhiteSpace(profile.CharacterId))
+                profile.CharacterId = Guid.NewGuid().ToString("N");
             profile.HasSavedCharacter = true;
             if (avatar != null && !string.IsNullOrWhiteSpace(avatar.DisplayName))
                 profile.DisplayName = avatar.DisplayName;

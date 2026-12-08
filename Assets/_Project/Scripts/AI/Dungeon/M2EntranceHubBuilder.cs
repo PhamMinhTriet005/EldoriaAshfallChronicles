@@ -17,6 +17,9 @@ namespace Eldoria.AI.Dungeon
         public static readonly Vector2 LeftPortalPosition = new Vector2(-4.5f, 2.5f);
         public static readonly Vector2 RightPortalPosition = new Vector2(4.5f, 2.5f);
 
+        public static Action OnForgottenCryptPortalActivated;
+        public static Action OnContestedFrontierPortalActivated;
+
         private GameObject hubRoot;
 
         public bool IsHubActive => hubRoot != null && hubRoot.activeSelf;
@@ -51,17 +54,29 @@ namespace Eldoria.AI.Dungeon
                 new Color32(0xFF, 0x6B, 0x1A, 0xFF),
                 hub != null ? hub.HubRedPedestalSprite : null,
                 hub != null ? hub.HubRedFlagFrames : null,
-                () => FindAnyObjectByType<M2MapModeController>()?.SwitchToDungeon());
+                () =>
+                {
+                    if (OnForgottenCryptPortalActivated != null)
+                        OnForgottenCryptPortalActivated.Invoke();
+                    else
+                        FindAnyObjectByType<M2MapModeController>()?.SwitchToDungeon();
+                });
 
             // Right Portal: Contested Frontier (Open Map)
             BuildRealmPortal(
                 "HubPortal_ContestedFrontier",
                 RightPortalPosition,
-                "[G] Enter Contested Frontier (Open Map · Ignis-Vahl)",
+                "[G] Enter Contested Frontier (Official Dedicated Server)",
                 new Color32(0x00, 0xA8, 0xE8, 0xFF),
                 hub != null ? hub.HubBluePedestalSprite : null,
                 hub != null ? hub.HubBlueFlagFrames : null,
-                () => FindAnyObjectByType<M2MapModeController>()?.SwitchToOpenMap());
+                () =>
+                {
+                    if (OnContestedFrontierPortalActivated != null)
+                        OnContestedFrontierPortalActivated.Invoke();
+                    else
+                        FindAnyObjectByType<M2MapModeController>()?.SwitchToOpenMap();
+                });
 
             // Center-south Sanctuary Shrine & Anvil Station
             var shrineGo = new GameObject("Hub_EmberShrine");

@@ -499,5 +499,93 @@ namespace Eldoria.M3.Tests
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void AccountSaveRepository_RosterEnforcesMax3Slots_CreateSelectDelete()
+        {
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "EldoriaRosterTest_" + System.Guid.NewGuid().ToString("N"));
+            AccountSaveRepository.OverrideLocalSaveDirectoryForTests = tempDir;
+            AccountSaveRepository.ClearActiveProfile();
+            try
+            {
+                AccountSaveRepository.LoadForAccountAsync("acc_roster_1", "TrietTester").GetAwaiter().GetResult();
+
+                PlayerSaveProfile c1 = AccountSaveRepository.CreateCharacterAsync("HeroOne", CharacterClassType.AshWarden, FactionType.AshesOrder).GetAwaiter().GetResult();
+                PlayerSaveProfile c2 = AccountSaveRepository.CreateCharacterAsync("HeroTwo", CharacterClassType.FlameWeaver, FactionType.EmberVanguard).GetAwaiter().GetResult();
+                PlayerSaveProfile c3 = AccountSaveRepository.CreateCharacterAsync("HeroThree", CharacterClassType.Hellblade, FactionType.AshesOrder).GetAwaiter().GetResult();
+                PlayerSaveProfile c4 = AccountSaveRepository.CreateCharacterAsync("HeroFour", CharacterClassType.AshWarden, FactionType.AshesOrder).GetAwaiter().GetResult();
+
+                Assert.IsNotNull(c1);
+                Assert.IsNotNull(c2);
+                Assert.IsNotNull(c3);
+                Assert.IsNull(c4, "Roster must strictly enforce MaxCharacterSlots = 3");
+                Assert.That(AccountSaveRepository.Characters.Count, Is.EqualTo(3));
+                Assert.That(c3.Level, Is.EqualTo(15), "New Hellblade character must start at Soul-Bound Lv.15");
+
+                Assert.IsTrue(AccountSaveRepository.SelectCharacter(1));
+                Assert.That(AccountSaveRepository.SelectedCharacterIndex, Is.EqualTo(1));
+                Assert.AreSame(c2, AccountSaveRepository.ActiveProfile);
+
+                Assert.IsTrue(AccountSaveRepository.DeleteCharacterAsync(1).GetAwaiter().GetResult());
+                Assert.That(AccountSaveRepository.Characters.Count, Is.EqualTo(2));
+
+                // Reload from local v2 JSON backup to confirm persistence
+                AccountSaveRepository.ClearActiveProfile();
+                AccountSaveRepository.LoadForAccountAsync("acc_roster_1", "TrietTester").GetAwaiter().GetResult();
+                Assert.That(AccountSaveRepository.Characters.Count, Is.EqualTo(2));
+                Assert.That(AccountSaveRepository.Characters[0].DisplayName, Is.EqualTo("HeroOne"));
+                Assert.That(AccountSaveRepository.Characters[1].DisplayName, Is.EqualTo("HeroThree"));
+            }
+            finally
+            {
+                AccountSaveRepository.ClearActiveProfile();
+                AccountSaveRepository.OverrideLocalSaveDirectoryForTests = null;
+                if (System.IO.Directory.Exists(tempDir))
+                    System.IO.Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void AccountSaveRepository_MigratesLegacyV1ProfileIntoSlot0()
+        {
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "EldoriaMigrationTest_" + System.Guid.NewGuid().ToString("N"));
+            AccountSaveRepository.OverrideLocalSaveDirectoryForTests = tempDir;
+            AccountSaveRepository.ClearActiveProfile();
+            try
+            {
+                var legacy = new PlayerSaveProfile
+                {
+                    Version = 1,
+                    HasSavedCharacter = true,
+                    SavedAtUtcTicks = System.DateTime.UtcNow.Ticks,
+                    AccountPlayerId = "acc_legacy_v1",
+                    Username = "trietdeptrai",
+                    DisplayName = "trietdeptrai",
+                    ClassType = (int)CharacterClassType.Hellblade,
+                    Faction = (int)FactionType.EmberVanguard,
+                    Level = 15,
+                    AshShards = 350,
+                    UnstableEmber = 120
+                };
+                System.IO.Directory.CreateDirectory(tempDir);
+                System.IO.File.WriteAllText(AccountSaveRepository.GetLocalBackupPath("acc_legacy_v1"), AccountSaveRepository.SerializeProfile(legacy));
+
+                PlayerSaveProfile loaded = AccountSaveRepository.LoadForAccountAsync("acc_legacy_v1", "trietdeptrai").GetAwaiter().GetResult();
+                Assert.IsNotNull(loaded);
+                Assert.That(AccountSaveRepository.Characters.Count, Is.EqualTo(1));
+                Assert.That(loaded.DisplayName, Is.EqualTo("trietdeptrai"));
+                Assert.That(loaded.ClassType, Is.EqualTo((int)CharacterClassType.Hellblade));
+                Assert.That(loaded.Level, Is.EqualTo(15));
+                Assert.That(loaded.AshShards, Is.EqualTo(350));
+                Assert.IsFalse(string.IsNullOrEmpty(loaded.CharacterId));
+            }
+            finally
+            {
+                AccountSaveRepository.ClearActiveProfile();
+                AccountSaveRepository.OverrideLocalSaveDirectoryForTests = null;
+                if (System.IO.Directory.Exists(tempDir))
+                    System.IO.Directory.Delete(tempDir, true);
+            }
+        }
     }
 }

@@ -26,6 +26,7 @@ namespace Eldoria.AI.Dungeon
         private M2EntranceHubBuilder hubBuilder;
 
         public SandboxMapMode CurrentMode { get; private set; } = SandboxMapMode.EntranceHub;
+        public bool AllowF9Shortcut { get; set; } = true;
 
         private void Awake()
         {
@@ -38,11 +39,28 @@ namespace Eldoria.AI.Dungeon
 
         private void Update()
         {
+            if (!AllowF9Shortcut)
+                return;
+
             Keyboard kb = Keyboard.current;
             if (kb != null && kb.f9Key.wasPressedThisFrame)
             {
                 ToggleMapMode();
             }
+        }
+
+        public void SuspendAllWorldsForTitleScreen()
+        {
+            if (bootstrap == null) bootstrap = FindAnyObjectByType<M2DungeonBootstrap>();
+
+            M2DungeonBootstrap.ClearTransientWorldObjects();
+            hubBuilder?.SetHubActive(false);
+            openWorldPopulator?.SetOpenWorldActive(false);
+            if (bootstrap != null && bootstrap.OpenMapGrid != null)
+                bootstrap.OpenMapGrid.gameObject.SetActive(false);
+            bootstrap?.SetDungeonContentActive(false);
+            if (bootstrap != null && bootstrap.PlayerObject != null)
+                bootstrap.PlayerObject.SetActive(false);
         }
 
         public void ToggleMapMode()
@@ -135,6 +153,8 @@ namespace Eldoria.AI.Dungeon
         {
             if (bootstrap != null && bootstrap.PlayerObject != null)
             {
+                if (!bootstrap.PlayerObject.activeSelf)
+                    bootstrap.PlayerObject.SetActive(true);
                 bootstrap.PlayerObject.transform.position = pos;
                 bootstrap.PlayerCombatant?.Revive(1f);
             }

@@ -102,6 +102,17 @@ namespace Eldoria.Integration
             SyncDockVisibility();
         }
 
+        public void CloseAllModalsForMenu()
+        {
+            M2LootPopupState.Close();
+            if (bagOverlay != null && bagOverlay.IsOpen)
+                bagOverlay.SetOpen(false);
+            if (lootPopupOverlay != null && lootPopupOverlay.IsClientLootOpen)
+                lootPopupOverlay.CloseClientLoot();
+            bannerText = string.Empty;
+            bannerTimer = 0f;
+        }
+
         private void OnEnable()
         {
             CombatEvents.StatusBanner += OnStatusBanner;

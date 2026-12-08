@@ -63,6 +63,8 @@ namespace Eldoria.Integration
         private bool bound;
         private bool wasCombatScreen;
         private bool wasHubScreen;
+        private bool worldSuspendedForMenu;
+        private bool needsWorldWakeSwitch;
         private bool wasBossActive;
         private bool wasBossStaggered;
         private string lastBossWarning = string.Empty;
@@ -156,11 +158,41 @@ namespace Eldoria.Integration
         private void OnEnable()
         {
             NetworkPlayerAvatar.NetworkPlayerDamageReceived += HandleIncomingNetworkPlayerDamage;
+            M2EntranceHubBuilder.OnForgottenCryptPortalActivated = HandlePortalForgottenCrypt;
+            M2EntranceHubBuilder.OnContestedFrontierPortalActivated = HandlePortalContestedFrontier;
+            if (screenFlow != null)
+            {
+                screenFlow.BeforeDisconnectOrLogout -= HandleBeforeDisconnectOrLogout;
+                screenFlow.BeforeDisconnectOrLogout += HandleBeforeDisconnectOrLogout;
+            }
         }
 
         private void OnDisable()
         {
             NetworkPlayerAvatar.NetworkPlayerDamageReceived -= HandleIncomingNetworkPlayerDamage;
+            M2EntranceHubBuilder.OnForgottenCryptPortalActivated = null;
+            M2EntranceHubBuilder.OnContestedFrontierPortalActivated = null;
+            if (screenFlow != null)
+                screenFlow.BeforeDisconnectOrLogout -= HandleBeforeDisconnectOrLogout;
+        }
+
+        private void HandlePortalForgottenCrypt()
+        {
+            screenFlow?.RequestEnterForgottenCryptFromHub();
+        }
+
+        private void HandlePortalContestedFrontier()
+        {
+            screenFlow?.RequestEnterContestedFrontierFromHub();
+        }
+
+        private void HandleBeforeDisconnectOrLogout()
+        {
+            progressSync?.SaveNow(immediate: true);
+            progressSync?.ResetRestoreState();
+            lastAppliedAvatarClass = null;
+            wasCombatScreen = false;
+            wasHubScreen = false;
         }
 
         private void OnDestroy()
@@ -207,6 +239,24 @@ namespace Eldoria.Integration
             bool inCombat = currentScreen == GameScreenId.Combat;
             bool inHubMenu = currentScreen == GameScreenId.Hub;
             bool worldVisible = inCombat || inHubMenu;
+
+            if (!worldVisible)
+            {
+                controller.ReadLocalInput = false;
+                if (!worldSuspendedForMenu)
+                    SuspendWorldForMenu();
+                return;
+            }
+
+            if (worldSuspendedForMenu)
+            {
+                worldSuspendedForMenu = false;
+                if (combatant != null && !combatant.gameObject.activeSelf)
+                    combatant.gameObject.SetActive(true);
+                wasCombatScreen = false;
+                wasHubScreen = false;
+            }
+
             bool typingInUi = IsTypingInInputField();
             bool settingsOpen = settingsOverlay != null && settingsOverlay.IsOpen;
             bool overlayBlocking = worldOverlay != null && worldOverlay.IsBlockingCombatInput;
@@ -243,14 +293,11 @@ namespace Eldoria.Integration
 
             if (remoteAllies != null)
             {
-                remoteAllies.UpdateContext(controller.BodySprite, combatant.transform.position, worldVisible);
+                remoteAllies.UpdateContext(controller.BodySprite, combatant.transform.position, true);
             }
 
             if (floatingDamageNumbers != null)
-                floatingDamageNumbers.SetWorldVisible(worldVisible);
-
-            if (!worldVisible)
-                return;
+                floatingDamageNumbers.SetWorldVisible(true);
 
             SyncZoneAndMapModeTwoWay(activeAvatar);
             if (inCombat)
@@ -297,6 +344,16 @@ namespace Eldoria.Integration
 
             if (mapModeController == null)
                 mapModeController = m2Bootstrap.GetComponent<M2MapModeController>();
+            if (mapModeController != null)
+                mapModeController.AllowF9Shortcut = false;
+
+            if (screenFlow != null)
+            {
+                screenFlow.BeforeDisconnectOrLogout -= HandleBeforeDisconnectOrLogout;
+                screenFlow.BeforeDisconnectOrLogout += HandleBeforeDisconnectOrLogout;
+            }
+            M2EntranceHubBuilder.OnForgottenCryptPortalActivated = HandlePortalForgottenCrypt;
+            M2EntranceHubBuilder.OnContestedFrontierPortalActivated = HandlePortalContestedFrontier;
 
             if (worldOverlay == null)
                 worldOverlay = GetComponent<WorldOverlayUI>();
@@ -500,7 +557,7 @@ namespace Eldoria.Integration
             if (combatant == null || activeAvatar == null)
                 return;
 
-            if (progressSync != null && progressSync.TryRestoreActiveProfileIfNeeded(activeAvatar))
+            if (progressSync != null && progressSync.TryRestoreActiveProfileIfNeeded(activeAvatar, ignoreMenuScreenCheck: true))
             {
                 lastAppliedAvatarClass = combatant.ClassType;
                 lastHp = -1;
@@ -517,6 +574,54 @@ namespace Eldoria.Integration
             combatant.ApplyClass(activeAvatar.ClassType, targetLevel);
             lastAppliedAvatarClass = activeAvatar.ClassType;
             lastHp = -1;
+        }
+
+        private void SuspendWorldForMenu()
+        {
+            worldSuspendedForMenu = true;
+            needsWorldWakeSwitch = true;
+            wasCombatScreen = false;
+            wasHubScreen = false;
+            nonDungeonRespawnTimer = -1f;
+
+            worldOverlay?.CloseAllModalsForMenu();
+            ClearDungeonEncounterResidue();
+            mapModeController?.SuspendAllWorldsForTitleScreen();
+
+            NetworkEnemyProxy[] eProxies = FindObjectsByType<NetworkEnemyProxy>(FindObjectsInactive.Include);
+            for (int i = 0; i < eProxies.Length; i++)
+            {
+                if (eProxies[i] != null) Destroy(eProxies[i].gameObject);
+            }
+            NetworkLootProxy[] lProxies = FindObjectsByType<NetworkLootProxy>(FindObjectsInactive.Include);
+            for (int i = 0; i < lProxies.Length; i++)
+            {
+                if (lProxies[i] != null) Destroy(lProxies[i].gameObject);
+            }
+            NetworkPillarProxy[] pProxies = FindObjectsByType<NetworkPillarProxy>(FindObjectsInactive.Include);
+            for (int i = 0; i < pProxies.Length; i++)
+            {
+                if (pProxies[i] != null) Destroy(pProxies[i].gameObject);
+            }
+
+            remoteAllies?.UpdateContext(null, Vector3.zero, false);
+            if (floatingDamageNumbers != null)
+            {
+                floatingDamageNumbers.ClearAll();
+                floatingDamageNumbers.SetWorldVisible(false);
+            }
+            minimap?.InvalidateTerrainCache();
+
+            if (wasBossActive)
+            {
+                wasBossActive = false;
+                wasBossStaggered = false;
+                lastBossWarning = string.Empty;
+                M3EventBus.RaiseBossStatus(new BossStatusSnapshot { IsActive = false });
+            }
+
+            lastSyncedZone = ZoneId.SanctuaryOfCinders;
+            lastSyncedMapMode = SandboxMapMode.EntranceHub;
         }
 
         private void SyncZoneAndMapModeTwoWay(NetworkPlayerAvatar activeAvatar)
@@ -634,8 +739,9 @@ namespace Eldoria.Integration
             SandboxMapMode targetMode = ZoneToMapMode(targetZone);
             lastSyncedZone = targetZone;
 
-            if (mapModeController.CurrentMode != targetMode)
+            if (needsWorldWakeSwitch || mapModeController.CurrentMode != targetMode)
             {
+                needsWorldWakeSwitch = false;
                 floatingDamageNumbers?.ClearAll();
                 minimap?.InvalidateTerrainCache();
                 switch (targetMode)
@@ -701,13 +807,7 @@ namespace Eldoria.Integration
             if (kb == null)
                 return;
 
-            if (kb.f1Key.wasPressedThisFrame)
-                SwitchClassFromHotkey(activeAvatar, CharacterClassType.AshWarden, Mathf.Max(1, combatant.Level));
-            else if (kb.f2Key.wasPressedThisFrame)
-                SwitchClassFromHotkey(activeAvatar, CharacterClassType.FlameWeaver, Mathf.Max(1, combatant.Level));
-            else if (kb.f3Key.wasPressedThisFrame)
-                SwitchClassFromHotkey(activeAvatar, CharacterClassType.Hellblade, Mathf.Max(15, combatant.Level));
-
+            // In-game class swapping [F1/F2/F3] disabled; switch heroes via Disconnect / Return to Title.
             if (kb.f4Key.wasPressedThisFrame && quickTestDock != null)
             {
                 if (worldOverlay != null)
@@ -772,19 +872,6 @@ namespace Eldoria.Integration
 #else
             return true;
 #endif
-        }
-
-        private void SwitchClassFromHotkey(NetworkPlayerAvatar activeAvatar, CharacterClassType classType, int level)
-        {
-            if (combatant == null)
-                return;
-
-            combatant.ApplyClass(classType, level);
-            lastAppliedAvatarClass = classType;
-            if (activeAvatar != null)
-                activeAvatar.ApplyLocalSelection(activeAvatar.DisplayName, classType, activeAvatar.Faction);
-            PushCombatantVitals(activeAvatar, force: true);
-            PushSkillSlots(force: true);
         }
 
         private void PushSkillSlots(bool force)

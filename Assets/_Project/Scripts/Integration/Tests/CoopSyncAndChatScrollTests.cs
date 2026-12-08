@@ -545,5 +545,130 @@ namespace Eldoria.Integration.Tests
             Assert.AreEqual(1, scaler.InstancePlayerCount, "Disconnecting allies must reset DifficultyScaler back to N=1");
             Assert.AreEqual(0, scaler.SimulatedExtraOpenWorldPlayers);
         }
+
+        [Test]
+        public void PlayerProgressSyncController_DoesNotOverwriteSavedProfileBeforeRestore()
+        {
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "EldoriaSafeSaveTest_" + System.Guid.NewGuid().ToString("N"));
+            AccountSaveRepository.OverrideLocalSaveDirectoryForTests = tempDir;
+            AccountSaveRepository.ClearActiveProfile();
+            try
+            {
+                var savedHellblade = new PlayerSaveProfile
+                {
+                    Version = 2,
+                    CharacterId = "char_hellblade_1",
+                    HasSavedCharacter = true,
+                    AccountPlayerId = "acc_safe_1",
+                    Username = "trietdeptrai",
+                    DisplayName = "trietdeptrai",
+                    ClassType = (int)CharacterClassType.Hellblade,
+                    Level = 15,
+                    AshShards = 500
+                };
+                var roster = new AccountRosterProfile
+                {
+                    Version = 2,
+                    AccountPlayerId = "acc_safe_1",
+                    Username = "trietdeptrai",
+                    LastSelectedCharacterId = savedHellblade.CharacterId,
+                    Characters = new System.Collections.Generic.List<PlayerSaveProfile> { savedHellblade }
+                };
+                AccountSaveRepository.SetActiveRosterForTests(roster, 0);
+
+                var pcGo = new GameObject("UnrestoredPlayer", typeof(Eldoria.Gameplay.PlayerCombatant), typeof(Eldoria.Combat.PlayerProgression), typeof(PlayerWallet), typeof(PlayerInventory), typeof(PlayerProgressSyncController));
+                pcGo.transform.SetParent(rootGo.transform, false);
+                var pc = pcGo.GetComponent<Eldoria.Gameplay.PlayerCombatant>();
+                var prog = pcGo.GetComponent<Eldoria.Combat.PlayerProgression>();
+                var wlt = pcGo.GetComponent<PlayerWallet>();
+                var inv = pcGo.GetComponent<PlayerInventory>();
+                var sync = pcGo.GetComponent<PlayerProgressSyncController>();
+                pc.ApplyClass(CharacterClassType.AshWarden, 1);
+
+                sync.Bind(pc, prog, wlt, inv, null);
+                Assert.IsFalse(sync.HasRestoredActiveProfile);
+
+                // Calling SaveNow before restore must NOT overwrite Hellblade Lv.15 with default AshWarden Lv.1
+                sync.SaveNow(immediate: true);
+                Assert.AreEqual((int)CharacterClassType.Hellblade, AccountSaveRepository.ActiveProfile.ClassType);
+                Assert.AreEqual(15, AccountSaveRepository.ActiveProfile.Level);
+                Assert.AreEqual(500, AccountSaveRepository.ActiveProfile.AshShards);
+            }
+            finally
+            {
+                AccountSaveRepository.ClearActiveProfile();
+                AccountSaveRepository.OverrideLocalSaveDirectoryForTests = null;
+                if (System.IO.Directory.Exists(tempDir))
+                    System.IO.Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void PlayerProgressSyncController_SwitchingCharacterSlotRestoresNewCharacter()
+        {
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "EldoriaSlotSwitchTest_" + System.Guid.NewGuid().ToString("N"));
+            AccountSaveRepository.OverrideLocalSaveDirectoryForTests = tempDir;
+            AccountSaveRepository.ClearActiveProfile();
+            try
+            {
+                var slot0 = new PlayerSaveProfile
+                {
+                    Version = 2,
+                    CharacterId = "char_slot_0",
+                    HasSavedCharacter = true,
+                    AccountPlayerId = "acc_switch_1",
+                    Username = "trietdeptrai",
+                    DisplayName = "HellMain",
+                    ClassType = (int)CharacterClassType.Hellblade,
+                    Level = 15
+                };
+                var slot1 = new PlayerSaveProfile
+                {
+                    Version = 2,
+                    CharacterId = "char_slot_1",
+                    HasSavedCharacter = true,
+                    AccountPlayerId = "acc_switch_1",
+                    Username = "trietdeptrai",
+                    DisplayName = "MageAlt",
+                    ClassType = (int)CharacterClassType.FlameWeaver,
+                    Level = 6
+                };
+                var roster = new AccountRosterProfile
+                {
+                    Version = 2,
+                    AccountPlayerId = "acc_switch_1",
+                    Username = "trietdeptrai",
+                    Characters = new System.Collections.Generic.List<PlayerSaveProfile> { slot0, slot1 }
+                };
+                AccountSaveRepository.SetActiveRosterForTests(roster, 0);
+
+                var pcGo = new GameObject("SwitchPlayer", typeof(Eldoria.Gameplay.PlayerCombatant), typeof(Eldoria.Combat.PlayerProgression), typeof(PlayerWallet), typeof(PlayerInventory), typeof(PlayerProgressSyncController));
+                pcGo.transform.SetParent(rootGo.transform, false);
+                var pc = pcGo.GetComponent<Eldoria.Gameplay.PlayerCombatant>();
+                var prog = pcGo.GetComponent<Eldoria.Combat.PlayerProgression>();
+                var wlt = pcGo.GetComponent<PlayerWallet>();
+                var inv = pcGo.GetComponent<PlayerInventory>();
+                var sync = pcGo.GetComponent<PlayerProgressSyncController>();
+
+                sync.Bind(pc, prog, wlt, inv, null);
+                Assert.IsTrue(sync.TryRestoreActiveProfileIfNeeded(null, ignoreMenuScreenCheck: true));
+                Assert.AreEqual(CharacterClassType.Hellblade, pc.ClassType);
+                Assert.AreEqual(15, pc.Level);
+
+                // Switch to Slot 1 -> active profile changed event resets restore gate -> restores FlameWeaver Lv.6
+                Assert.IsTrue(AccountSaveRepository.SelectCharacter(1));
+                Assert.IsFalse(sync.HasRestoredActiveProfile);
+                Assert.IsTrue(sync.TryRestoreActiveProfileIfNeeded(null, ignoreMenuScreenCheck: true));
+                Assert.AreEqual(CharacterClassType.FlameWeaver, pc.ClassType);
+                Assert.AreEqual(6, pc.Level);
+            }
+            finally
+            {
+                AccountSaveRepository.ClearActiveProfile();
+                AccountSaveRepository.OverrideLocalSaveDirectoryForTests = null;
+                if (System.IO.Directory.Exists(tempDir))
+                    System.IO.Directory.Delete(tempDir, true);
+            }
+        }
     }
 }
