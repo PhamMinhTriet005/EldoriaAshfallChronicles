@@ -27,6 +27,18 @@ namespace Eldoria.Network
         public static event Action<ChatMessageData> NetworkChatReceived;
         public static event Action<NetworkEnemySnapshotBatch> NetworkEnemiesSynced;
         public static event Action<NetworkEnemyHitRequest> NetworkEnemyHitRequested;
+        public static event Action<NetworkSkillCastEvent> NetworkSkillCastReceived;
+        public static event Action<NetworkEnemyKillEvent> NetworkEnemyKilledSynced;
+        public static event Action<NetworkIncomingDamagePacket> NetworkPlayerDamageReceived;
+        public static event Action<NetworkLootSnapshotBatch> NetworkLootSynced;
+        public static event Action<NetworkLootPickupRequest> NetworkLootPickupRequested;
+        public static event Action<NetworkLootGrantResult> NetworkLootGranted;
+        public static event Action<NetworkEnemyControlRequest> NetworkEnemyControlRequested;
+        public static event Action<NetworkWorldFxBatch> NetworkWorldFxSynced;
+        public static event Action<int, NetworkEnemyHitRequest> NetworkPillarHitRequested;
+        public static event Action<string> NetworkStatusBannerReceived;
+        public static event Action NetworkDungeonResetReceived;
+        public static event Action<byte> NetworkNodeHarvestRequested;
 
         [Header("Offline Backing State")]
         [SerializeField] private string displayName = "Ashborn";
@@ -53,6 +65,8 @@ namespace Eldoria.Network
         private int lastSentLevel = -1;
         private int lastSentHp = -1;
         private int lastSentMaxHp = -1;
+        private float lastSentShield = -1f;
+        private bool lastSentIsDead;
         private float lastStateSyncTime;
         private bool suppressLocalHudPublish;
 
@@ -69,6 +83,8 @@ namespace Eldoria.Network
         private readonly NetworkVariable<int> netUnbankedEmber = new NetworkVariable<int>(350);
         private readonly NetworkVariable<Vector3> netPosition = new NetworkVariable<Vector3>(Vector3.zero);
         private readonly NetworkVariable<bool> netFacingLeft = new NetworkVariable<bool>(false);
+        private readonly NetworkVariable<float> netShield = new NetworkVariable<float>(0f);
+        private readonly NetworkVariable<bool> netIsDead = new NetworkVariable<bool>(false);
 
         public override void OnNetworkSpawn()
         {
@@ -90,6 +106,8 @@ namespace Eldoria.Network
                 netUnbankedEmber.Value = unbankedEmber;
                 netPosition.Value = transform.position;
                 netFacingLeft.Value = facingLeft;
+                netShield.Value = shield;
+                netIsDead.Value = isDead;
             }
             else
             {
@@ -179,6 +197,20 @@ namespace Eldoria.Network
             IsSpawned ? netFacingLeft.Value : facingLeft;
 #else
             facingLeft;
+#endif
+
+        public float Shield =>
+#if ELDORIA_NGO
+            IsSpawned ? netShield.Value : shield;
+#else
+            shield;
+#endif
+
+        public bool IsDead =>
+#if ELDORIA_NGO
+            IsSpawned ? netIsDead.Value : isDead;
+#else
+            isDead;
 #endif
 
         public bool IsRemoteProxy =>
@@ -421,13 +453,19 @@ namespace Eldoria.Network
             if (currentPotions >= 0) potionCharges = currentPotions;
             if (curXp >= 0) currentXp = curXp;
             if (nextXp >= 0) xpToNextLevel = nextXp;
+            isDead = currentHp <= 0;
 
 #if ELDORIA_NGO
             if (!IsSpawned)
                 return;
 
             bool moved = (worldPos - lastSentPos).sqrMagnitude > 0.0025f;
-            bool statsChanged = level != lastSentLevel || currentHp != lastSentHp || maxHp != lastSentMaxHp || facingLeft != lastSentFacingLeft;
+            bool statsChanged = level != lastSentLevel
+                || currentHp != lastSentHp
+                || maxHp != lastSentMaxHp
+                || facingLeft != lastSentFacingLeft
+                || !Mathf.Approximately(shield, lastSentShield)
+                || isDead != lastSentIsDead;
             if (!statsChanged && (!moved || Time.unscaledTime - lastStateSyncTime < 0.05f))
                 return;
 
@@ -436,15 +474,17 @@ namespace Eldoria.Network
             lastSentLevel = level;
             lastSentHp = currentHp;
             lastSentMaxHp = maxHp;
+            lastSentShield = shield;
+            lastSentIsDead = isDead;
             lastStateSyncTime = Time.unscaledTime;
 
             if (IsServer)
             {
-                ApplyServerRuntimeState(worldPos, facingLeft, level, currentHp, maxHp, ember);
+                ApplyServerRuntimeState(worldPos, facingLeft, level, currentHp, maxHp, ember, shield, isDead);
             }
             else if (IsOwner)
             {
-                SyncRuntimeStateServerRpc(worldPos, facingLeft, level, currentHp, maxHp, ember);
+                SyncRuntimeStateServerRpc(worldPos, facingLeft, level, currentHp, maxHp, ember, shield, isDead);
             }
 #endif
         }
@@ -534,6 +574,122 @@ namespace Eldoria.Network
 #endif
         }
 
+        public void BroadcastSkillCast(byte zoneByte, byte classByte, byte slotIndex, Vector2 origin, Vector2 aimDirection)
+        {
+#if ELDORIA_NGO
+            if (!IsSpawned)
+                return;
+
+            var evt = new NetworkSkillCastEvent
+            {
+                CasterClientId = NetworkOwnerClientId,
+                ZoneByte = zoneByte,
+                ClassByte = classByte,
+                SlotIndex = slotIndex,
+                Origin = origin,
+                AimDirection = aimDirection
+            };
+
+            if (IsServer)
+                BroadcastSkillCastClientRpc(evt);
+            else if (IsOwner)
+                SubmitSkillCastServerRpc(evt);
+#endif
+        }
+
+        public void BroadcastEnemyKilled(NetworkEnemyKillEvent evt)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsServer)
+                SyncEnemyKilledClientRpc(evt);
+#endif
+        }
+
+        public void SubmitPlayerDamage(NetworkIncomingDamagePacket packet)
+        {
+#if ELDORIA_NGO
+            if (!IsSpawned)
+                return;
+
+            if (IsServer)
+                ApplyPlayerDamageClientRpc(packet);
+            else
+                SubmitPlayerDamageServerRpc(packet);
+#endif
+        }
+
+        public void BroadcastLootSnapshot(NetworkLootSnapshotBatch batch)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsServer)
+                SyncLootClientRpc(batch);
+#endif
+        }
+
+        public void SubmitLootPickup(NetworkLootPickupRequest request)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned)
+                SubmitLootPickupServerRpc(request);
+#endif
+        }
+
+        public void BroadcastLootGrant(NetworkLootGrantResult grant)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsServer)
+                GrantLootClientRpc(grant);
+#endif
+        }
+
+        public void SubmitEnemyControl(NetworkEnemyControlRequest request)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned)
+                SubmitEnemyControlServerRpc(request);
+#endif
+        }
+
+        public void BroadcastWorldFx(NetworkWorldFxBatch batch)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsServer)
+                SyncWorldFxClientRpc(batch);
+#endif
+        }
+
+        public void SubmitPillarHit(int pillarId, NetworkEnemyHitRequest request)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned)
+                SubmitPillarHitServerRpc(pillarId, request);
+#endif
+        }
+
+        public void BroadcastStatusBanner(string message)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsServer && !string.IsNullOrEmpty(message))
+                SyncStatusBannerClientRpc(message);
+#endif
+        }
+
+        public void BroadcastDungeonReset()
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsServer)
+                SyncDungeonResetClientRpc();
+#endif
+        }
+
+        public void SubmitNodeHarvested(byte nodeIndex)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && !IsServer)
+                SubmitNodeHarvestedServerRpc(nodeIndex);
+#endif
+        }
+
         public void PublishSnapshotIfLocal()
         {
             if (!suppressLocalHudPublish && IsLocalAuthority())
@@ -584,9 +740,9 @@ namespace Eldoria.Network
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void SyncRuntimeStateServerRpc(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur)
+        private void SyncRuntimeStateServerRpc(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur, float shieldCur, bool dead)
         {
-            ApplyServerRuntimeState(worldPos, isFacingLeft, newLevel, hp, hpMax, emberCur);
+            ApplyServerRuntimeState(worldPos, isFacingLeft, newLevel, hp, hpMax, emberCur, shieldCur, dead);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -621,7 +777,95 @@ namespace Eldoria.Network
             NetworkEnemyHitRequested?.Invoke(request);
         }
 
-        private void ApplyServerRuntimeState(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur)
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void SubmitSkillCastServerRpc(NetworkSkillCastEvent evt)
+        {
+            if (NetworkManager.Singleton != null && evt.CasterClientId != NetworkManager.Singleton.LocalClientId)
+                NetworkSkillCastReceived?.Invoke(evt);
+            BroadcastSkillCastClientRpc(evt);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        private void BroadcastSkillCastClientRpc(NetworkSkillCastEvent evt)
+        {
+            if (NetworkManager.Singleton != null && evt.CasterClientId == NetworkManager.Singleton.LocalClientId)
+                return;
+            NetworkSkillCastReceived?.Invoke(evt);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        private void SyncEnemyKilledClientRpc(NetworkEnemyKillEvent evt)
+        {
+            NetworkEnemyKilledSynced?.Invoke(evt);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        private void SubmitPlayerDamageServerRpc(NetworkIncomingDamagePacket packet)
+        {
+            ApplyPlayerDamageClientRpc(packet);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void ApplyPlayerDamageClientRpc(NetworkIncomingDamagePacket packet)
+        {
+            NetworkPlayerDamageReceived?.Invoke(packet);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        private void SyncLootClientRpc(NetworkLootSnapshotBatch batch)
+        {
+            NetworkLootSynced?.Invoke(batch);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        private void SubmitLootPickupServerRpc(NetworkLootPickupRequest request)
+        {
+            NetworkLootPickupRequested?.Invoke(request);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void GrantLootClientRpc(NetworkLootGrantResult grant)
+        {
+            NetworkLootGranted?.Invoke(grant);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        private void SubmitEnemyControlServerRpc(NetworkEnemyControlRequest request)
+        {
+            NetworkEnemyControlRequested?.Invoke(request);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        private void SyncWorldFxClientRpc(NetworkWorldFxBatch batch)
+        {
+            NetworkWorldFxSynced?.Invoke(batch);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        private void SubmitPillarHitServerRpc(int pillarId, NetworkEnemyHitRequest request)
+        {
+            NetworkPillarHitRequested?.Invoke(pillarId, request);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        private void SyncStatusBannerClientRpc(FixedString128Bytes message)
+        {
+            NetworkStatusBannerReceived?.Invoke(message.ToString());
+        }
+
+        [Rpc(SendTo.NotServer)]
+        private void SyncDungeonResetClientRpc()
+        {
+            NetworkDungeonResetReceived?.Invoke();
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        private void SubmitNodeHarvestedServerRpc(byte nodeIndex)
+        {
+            NetworkNodeHarvestRequested?.Invoke(nodeIndex);
+        }
+
+        private void ApplyServerRuntimeState(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur, float shieldCur, bool dead)
         {
             netPosition.Value = worldPos;
             netFacingLeft.Value = isFacingLeft;
@@ -629,6 +873,8 @@ namespace Eldoria.Network
             netMaxHp.Value = Mathf.Max(1, hpMax);
             netCurrentHp.Value = Mathf.Clamp(hp, 0, netMaxHp.Value);
             netEmber.Value = Mathf.Max(0f, emberCur);
+            netShield.Value = Mathf.Max(0f, shieldCur);
+            netIsDead.Value = dead;
         }
 
         private void ApplyServerSelection(FixedString64Bytes newName, CharacterClassType newClass, FactionType newFaction, int lvl, int hpMax, int hpCur, float emberCur)

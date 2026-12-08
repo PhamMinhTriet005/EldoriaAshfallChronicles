@@ -72,6 +72,7 @@ namespace Eldoria.UI
 
         [Header("Chat Box (All / Zone / Party / Whisper)")]
         [SerializeField] private Text chatLogText;
+        [SerializeField] private ScrollRect chatScrollRect;
         [SerializeField] private InputField chatInputField;
         [SerializeField] private Text activeChannelLabel;
 
@@ -95,6 +96,9 @@ namespace Eldoria.UI
         private ChatChannel activeChannel = ChatChannel.All;
         private bool wasChatFocusedLastFrame;
         private int lastSubmitFrame = -1;
+        private bool pendingScrollToBottom;
+
+        public ScrollRect ChatScrollRect => chatScrollRect;
 
         public void Configure(
             Image hpFill,
@@ -243,6 +247,7 @@ namespace Eldoria.UI
             BindChatSubmitListener();
             if (partyManager != null)
                 HandlePartyUpdated(partyManager.Members);
+            EnsureChatScrollSetup();
             RefreshZoneAndPvP();
         }
 
@@ -266,9 +271,23 @@ namespace Eldoria.UI
             if (bossBarRoot != null)
                 bossBarRoot.SetActive(false);
 
+            EnsureChatScrollSetup();
             RefreshSkillKeyLabels();
             RefreshChannelLabel();
             RefreshZoneAndPvP();
+            RebuildChatLog(forceScrollToBottom: true);
+        }
+
+        private void LateUpdate()
+        {
+            if (pendingScrollToBottom && chatScrollRect != null)
+            {
+                pendingScrollToBottom = false;
+                Canvas.ForceUpdateCanvases();
+                if (chatLogText != null)
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(chatLogText.rectTransform);
+                chatScrollRect.verticalNormalizedPosition = 0f;
+            }
         }
 
         private void Update()
@@ -360,7 +379,7 @@ namespace Eldoria.UI
             if (System.Enum.IsDefined(typeof(ChatChannel), channelIndex))
                 activeChannel = (ChatChannel)channelIndex;
             RefreshChannelLabel();
-            RebuildChatLog();
+            RebuildChatLog(forceScrollToBottom: true);
         }
 
         public void SendChatFromInput()
@@ -382,6 +401,7 @@ namespace Eldoria.UI
             ulong clientId = CoreInterfaceBridge.GetLocalClientIdOrDefault();
             chatManager.SubmitRawInput(text, activeChannel, sender, clientId);
             chatInputField.text = string.Empty;
+            pendingScrollToBottom = true;
         }
 
         private void HandlePlayerVitals(PlayerVitalsSnapshot snap)
@@ -493,9 +513,9 @@ namespace Eldoria.UI
         private void HandleChatMessage(ChatMessageData msg)
         {
             cachedMessages.Add(msg);
-            if (cachedMessages.Count > 50)
+            if (cachedMessages.Count > 100)
                 cachedMessages.RemoveAt(0);
-            RebuildChatLog();
+            RebuildChatLog(forceScrollToBottom: false);
         }
 
         private void HandlePartyUpdated(IReadOnlyList<PartyMemberInfo> members)
@@ -853,10 +873,125 @@ namespace Eldoria.UI
                 activeChannelLabel.text = $"Channel: {activeChannel}";
         }
 
-        private void RebuildChatLog()
+        public void EnsureChatScrollSetup()
         {
             if (chatLogText == null)
                 return;
+
+            if (chatScrollRect == null)
+                chatScrollRect = chatLogText.GetComponentInParent<ScrollRect>();
+
+            if (chatScrollRect != null)
+            {
+                ConfigureScrollableChatText(chatLogText);
+                return;
+            }
+
+            Transform wellTransform = chatLogText.transform.parent;
+            if (wellTransform == null)
+                return;
+
+            Sprite solid = GetFallbackSolidSprite();
+
+            // Viewport inside ChatLogWell with space reserved on the right for the vertical scrollbar
+            var vpGo = new GameObject("ChatViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+            vpGo.transform.SetParent(wellTransform, false);
+            var vpRt = vpGo.GetComponent<RectTransform>();
+            vpRt.anchorMin = Vector2.zero;
+            vpRt.anchorMax = Vector2.one;
+            vpRt.offsetMin = new Vector2(8f, 5f);
+            vpRt.offsetMax = new Vector2(-18f, -5f);
+            var vpImg = vpGo.GetComponent<Image>();
+            vpImg.color = new Color(0f, 0f, 0f, 0.001f); // catches mouse wheel scroll over empty space
+            vpImg.raycastTarget = true;
+
+            chatLogText.transform.SetParent(vpGo.transform, false);
+            ConfigureScrollableChatText(chatLogText);
+
+            // Vertical Scrollbar on right edge of ChatLogWell
+            var sbGo = new GameObject("ChatScrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            sbGo.transform.SetParent(wellTransform, false);
+            var sbRt = sbGo.GetComponent<RectTransform>();
+            sbRt.anchorMin = new Vector2(1f, 0f);
+            sbRt.anchorMax = new Vector2(1f, 1f);
+            sbRt.pivot = new Vector2(1f, 0.5f);
+            sbRt.anchoredPosition = new Vector2(-4f, 0f);
+            sbRt.sizeDelta = new Vector2(10f, -10f);
+            var sbBg = sbGo.GetComponent<Image>();
+            sbBg.sprite = solid;
+            sbBg.color = new Color(0.03f, 0.04f, 0.06f, 0.85f);
+
+            var slidingArea = new GameObject("SlidingArea", typeof(RectTransform));
+            slidingArea.transform.SetParent(sbGo.transform, false);
+            var slideRt = slidingArea.GetComponent<RectTransform>();
+            slideRt.anchorMin = Vector2.zero;
+            slideRt.anchorMax = Vector2.one;
+            slideRt.offsetMin = new Vector2(1f, 2f);
+            slideRt.offsetMax = new Vector2(-1f, -2f);
+
+            var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handleGo.transform.SetParent(slidingArea.transform, false);
+            var handleRt = handleGo.GetComponent<RectTransform>();
+            handleRt.sizeDelta = Vector2.zero;
+            var handleImg = handleGo.GetComponent<Image>();
+            handleImg.sprite = solid;
+            handleImg.color = new Color(0.66f, 0.49f, 0.22f, 0.92f);
+
+            var scrollbar = sbGo.GetComponent<Scrollbar>();
+            scrollbar.targetGraphic = handleImg;
+            scrollbar.handleRect = handleRt;
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+            var scroll = wellTransform.gameObject.GetComponent<ScrollRect>();
+            if (scroll == null)
+                scroll = wellTransform.gameObject.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 24f;
+            scroll.viewport = vpRt;
+            scroll.content = chatLogText.rectTransform;
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+
+            chatScrollRect = scroll;
+            chatScrollRect.verticalNormalizedPosition = 0f;
+        }
+
+        private static void ConfigureScrollableChatText(Text text)
+        {
+            if (text == null)
+                return;
+
+            RectTransform rt = text.rectTransform;
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(0f, 0f);
+
+            text.alignment = TextAnchor.UpperLeft;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+
+            ContentSizeFitter fitter = text.GetComponent<ContentSizeFitter>();
+            if (fitter == null)
+                fitter = text.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        }
+
+        private void RebuildChatLog(bool forceScrollToBottom = false)
+        {
+            if (chatLogText == null)
+                return;
+
+            EnsureChatScrollSetup();
+
+            bool wasAtBottom = forceScrollToBottom
+                || chatScrollRect == null
+                || chatScrollRect.verticalNormalizedPosition <= 0.08f;
 
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < cachedMessages.Count; i++)
@@ -870,7 +1005,18 @@ namespace Eldoria.UI
                     : string.Empty;
                 sb.AppendLine($"[{msg.Channel}] {msg.SenderName}{targetPart}: {msg.Body}");
             }
-            chatLogText.text = sb.ToString();
+            chatLogText.text = sb.ToString().TrimEnd('\r', '\n');
+
+            if (chatScrollRect != null)
+            {
+                Canvas.ForceUpdateCanvases();
+                LayoutRebuilder.ForceRebuildLayoutImmediate(chatLogText.rectTransform);
+                if (wasAtBottom)
+                {
+                    chatScrollRect.verticalNormalizedPosition = 0f;
+                    pendingScrollToBottom = true;
+                }
+            }
         }
 
         private void EnsureSolidBarSprites()

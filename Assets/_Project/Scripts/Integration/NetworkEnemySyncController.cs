@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using Eldoria.AI;
 using Eldoria.AI.Dungeon;
+using Eldoria.Combat;
 using Eldoria.Core;
 using Eldoria.Network;
+using Eldoria.PhysicsSystems;
 using UnityEngine;
 #if ELDORIA_NGO
 using Unity.Netcode;
@@ -11,15 +13,15 @@ using Unity.Netcode;
 namespace Eldoria.Integration
 {
     /// <summary>
-    /// Host-authoritative enemy, boss, and progression gate synchronization over NGO.
-    /// Lives strictly in Integration so M1/M2 scripts remain unmodified:
-    /// - Host scans live EnemyBase objects and broadcasts compact NetworkEnemySnapshotBatch frames.
-    /// - Client suppresses local ZoneEncounterController / local EnemyBase spawns and renders NetworkEnemyProxy objects.
-    /// - Client attacks against proxies forward NetworkEnemyHitRequest to Host via NetworkPlayerAvatar RPC.
+    /// Host-authoritative enemy, boss, projectile, telegraph, Ember Pillar, progression gate,
+    /// Rift timer, and world banner synchronization over NGO.
+    /// Lives strictly in Integration so M1/M2 scripts remain unmodified.
     /// </summary>
     public sealed class NetworkEnemySyncController : MonoBehaviour
     {
         private const float SyncInterval = 0.066f; // ~15 Hz
+        private const float FxActiveSyncInterval = 0.05f; // ~20 Hz when projectiles/telegraphs exist
+        private const float FxIdleSyncInterval = 0.5f;    // ~2 Hz for Rift timer / masks when idle
 
         private static readonly string[] DungeonGateNames =
         {
@@ -32,22 +34,82 @@ namespace Eldoria.Integration
         [SerializeField] private ZoneRouter zoneRouter;
         [SerializeField] private Sprite[] archetypeSprites;
 
+        private sealed class ClientProjectileVisual
+        {
+            public GameObject Root;
+            public SpriteRenderer Renderer;
+            public Vector2 TargetPos;
+        }
+
+        private sealed class ClientTelegraphVisual
+        {
+            public GameObject Root;
+            public SpriteRenderer OutlineRenderer;
+            public SpriteRenderer FillRenderer;
+            public Transform FillTransform;
+            public byte ShapeByte;
+        }
+
+        private sealed class ClientHazardVisual
+        {
+            public GameObject Root;
+            public SpriteRenderer Renderer;
+            public byte KindByte;
+        }
+
         private readonly Dictionary<EnemyBase, int> hostEnemyIds = new Dictionary<EnemyBase, int>();
         private readonly Dictionary<int, EnemyBase> hostEnemyLookup = new Dictionary<int, EnemyBase>();
+        private readonly Dictionary<EnemyProjectile2D, int> hostProjIds = new Dictionary<EnemyProjectile2D, int>();
+        private readonly Dictionary<GroundTelegraph2D, int> hostTeleIds = new Dictionary<GroundTelegraph2D, int>();
+        private readonly Dictionary<EmberPillarTarget, int> hostPillarIds = new Dictionary<EmberPillarTarget, int>();
+        private readonly Dictionary<int, EmberPillarTarget> hostPillarLookup = new Dictionary<int, EmberPillarTarget>();
+        private readonly Dictionary<Component, int> hostHazardIds = new Dictionary<Component, int>();
+
         private readonly Dictionary<int, NetworkEnemyProxy> clientProxies = new Dictionary<int, NetworkEnemyProxy>();
+        private readonly Dictionary<int, ClientProjectileVisual> clientProjectiles = new Dictionary<int, ClientProjectileVisual>();
+        private readonly Dictionary<int, ClientTelegraphVisual> clientTelegraphs = new Dictionary<int, ClientTelegraphVisual>();
+        private readonly Dictionary<int, NetworkPillarProxy> clientPillars = new Dictionary<int, NetworkPillarProxy>();
+        private readonly Dictionary<int, ClientHazardVisual> clientHazards = new Dictionary<int, ClientHazardVisual>();
+
         private readonly HashSet<int> activeBatchIds = new HashSet<int>();
-        private readonly List<int> staleProxyIds = new List<int>();
+        private readonly List<int> staleIds = new List<int>();
         private readonly List<EnemyBase> staleHostEnemies = new List<EnemyBase>();
+        private readonly List<EnemyProjectile2D> staleHostProjs = new List<EnemyProjectile2D>();
+        private readonly List<GroundTelegraph2D> staleHostTeles = new List<GroundTelegraph2D>();
+        private readonly List<EmberPillarTarget> staleHostPillars = new List<EmberPillarTarget>();
+        private readonly List<Component> staleHostHazards = new List<Component>();
+
         private readonly List<NetworkEnemyState> hostBuffer = new List<NetworkEnemyState>(64);
+        private readonly List<NetworkEnemyProjectileState> hostProjBuffer = new List<NetworkEnemyProjectileState>(32);
+        private readonly List<NetworkTelegraphState> hostTeleBuffer = new List<NetworkTelegraphState>(24);
+        private readonly List<NetworkPillarState> hostPillarBuffer = new List<NetworkPillarState>(8);
+        private readonly List<NetworkHazardState> hostHazardBuffer = new List<NetworkHazardState>(16);
+        private readonly float[] hostRemoteNodeHarvestedUntil = new float[8];
+        private readonly bool[] clientLocalNodeHarvestSent = new bool[8];
+
+        private static Sprite boltSprite;
+        private static Sprite circleTeleSprite;
+        private static Sprite coneTeleSprite;
+        private static Sprite boxTeleSprite;
+        private static Sprite fireRingSprite;
 
         private int nextHostEnemyId = 1;
+        private int nextHostProjId = 1;
+        private int nextHostTeleId = 1;
+        private int nextHostPillarId = 1;
+        private int nextHostHazardId = 1;
 
         private float syncTimer;
+        private float fxSyncTimer;
         private int lastBroadcastCount = -1;
         private byte lastClearedMask;
         private byte lastAppliedGateZone = 255;
         private byte appliedClientGateMask;
+        private byte lastHarvestedNodeMask = 255;
         private bool wasClientSuppressing;
+
+        public IReadOnlyCollection<NetworkEnemyProxy> ClientProxies => clientProxies.Values;
+        public IReadOnlyCollection<NetworkPillarProxy> ClientPillars => clientPillars.Values;
 
         public void Configure(ZoneRouter router, Sprite[] enemySprites = null)
         {
@@ -60,13 +122,31 @@ namespace Eldoria.Integration
         {
             NetworkPlayerAvatar.NetworkEnemiesSynced += HandleClientSnapshotReceived;
             NetworkPlayerAvatar.NetworkEnemyHitRequested += HandleHostEnemyHitRequested;
+            NetworkPlayerAvatar.NetworkEnemyControlRequested += HandleHostEnemyControlRequested;
+            NetworkPlayerAvatar.NetworkEnemyKilledSynced += HandleClientEnemyKilledSynced;
+            NetworkPlayerAvatar.NetworkWorldFxSynced += HandleClientWorldFxReceived;
+            NetworkPlayerAvatar.NetworkPillarHitRequested += HandleHostPillarHitRequested;
+            NetworkPlayerAvatar.NetworkStatusBannerReceived += HandleClientStatusBannerReceived;
+            NetworkPlayerAvatar.NetworkDungeonResetReceived += HandleClientDungeonResetReceived;
+            NetworkPlayerAvatar.NetworkNodeHarvestRequested += HandleHostNodeHarvestRequested;
+            CombatEvents.EnemyKilled += HandleHostEnemyKilled;
+            CombatEvents.StatusBanner += HandleHostStatusBanner;
         }
 
         private void OnDisable()
         {
             NetworkPlayerAvatar.NetworkEnemiesSynced -= HandleClientSnapshotReceived;
             NetworkPlayerAvatar.NetworkEnemyHitRequested -= HandleHostEnemyHitRequested;
-            ClearClientProxies();
+            NetworkPlayerAvatar.NetworkEnemyControlRequested -= HandleHostEnemyControlRequested;
+            NetworkPlayerAvatar.NetworkEnemyKilledSynced -= HandleClientEnemyKilledSynced;
+            NetworkPlayerAvatar.NetworkWorldFxSynced -= HandleClientWorldFxReceived;
+            NetworkPlayerAvatar.NetworkPillarHitRequested -= HandleHostPillarHitRequested;
+            NetworkPlayerAvatar.NetworkStatusBannerReceived -= HandleClientStatusBannerReceived;
+            NetworkPlayerAvatar.NetworkDungeonResetReceived -= HandleClientDungeonResetReceived;
+            NetworkPlayerAvatar.NetworkNodeHarvestRequested -= HandleHostNodeHarvestRequested;
+            CombatEvents.EnemyKilled -= HandleHostEnemyKilled;
+            CombatEvents.StatusBanner -= HandleHostStatusBanner;
+            ClearAllClientMirrors();
         }
 
         private void LateUpdate()
@@ -85,7 +165,7 @@ namespace Eldoria.Integration
                     SetLocalEncounterControllersEnabled(true);
                     wasClientSuppressing = false;
                 }
-                ClearClientProxies();
+                ClearAllClientMirrors();
                 return;
             }
 
@@ -96,13 +176,15 @@ namespace Eldoria.Integration
                     SetLocalEncounterControllersEnabled(true);
                     wasClientSuppressing = false;
                 }
-                ClearClientProxies();
+                ClearAllClientMirrors();
                 TickHostBroadcast();
+                TickHostWorldFxBroadcast();
             }
             else
             {
                 SuppressClientLocalSpawners();
                 wasClientSuppressing = true;
+                SmoothClientProjectiles();
             }
         }
 
@@ -148,12 +230,20 @@ namespace Eldoria.Integration
                 if (enemy == null || enemy.IsDead)
                     continue;
 
-                int id = ResolveHostEnemyId(enemy);
+                int id = ResolveHostId(hostEnemyIds, enemy, ref nextHostEnemyId);
                 hostEnemyLookup[id] = enemy;
 
                 byte phase = 1;
+                string warning = string.Empty;
                 if (enemy is IBossHudSource boss)
+                {
                     phase = (byte)Mathf.Clamp(boss.Phase, 1, 10);
+                    warning = boss.ActiveWarningText ?? string.Empty;
+                }
+
+                byte affixMask = 0;
+                if (enemy.IsElite && enemy.TryGetComponent(out CorruptedEliteDecorator elite))
+                    affixMask = EncodeAffixMask(elite.Affixes);
 
                 hostBuffer.Add(new NetworkEnemyState
                 {
@@ -168,7 +258,9 @@ namespace Eldoria.Integration
                     MaxHp = enemy.MaxHP,
                     CurrentPoise = enemy.CurrentPoise,
                     MaxPoise = enemy.MaxPoise,
-                    Phase = phase
+                    Phase = phase,
+                    EliteAffixMask = affixMask,
+                    ActiveWarning = warning
                 });
             }
 
@@ -194,37 +286,279 @@ namespace Eldoria.Integration
             });
         }
 
+        private void TickHostWorldFxBroadcast()
+        {
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
+            if (local == null || !local.IsNetworkSpawned)
+                return;
+
+            EnemyProjectile2D[] projs = FindObjectsByType<EnemyProjectile2D>(FindObjectsInactive.Exclude);
+            GroundTelegraph2D[] teles = FindObjectsByType<GroundTelegraph2D>(FindObjectsInactive.Exclude);
+            EmberPillarTarget[] pillars = FindObjectsByType<EmberPillarTarget>(FindObjectsInactive.Exclude);
+            DelayedHazardZone[] puddles = FindObjectsByType<DelayedHazardZone>(FindObjectsInactive.Exclude);
+            ExpandingFireRing2D[] rings = FindObjectsByType<ExpandingFireRing2D>(FindObjectsInactive.Exclude);
+
+            bool hasActiveFx = projs.Length > 0 || teles.Length > 0 || pillars.Length > 0 || puddles.Length > 0 || rings.Length > 0;
+            byte nodeMask = CollectHarvestedNodeMask();
+            bool maskChanged = nodeMask != lastHarvestedNodeMask;
+
+            fxSyncTimer -= Time.deltaTime;
+            if (!hasActiveFx && !maskChanged && fxSyncTimer > 0f)
+                return;
+            if (hasActiveFx && !maskChanged && fxSyncTimer > 0f)
+                return;
+
+            fxSyncTimer = hasActiveFx ? FxActiveSyncInterval : FxIdleSyncInterval;
+            lastHarvestedNodeMask = nodeMask;
+
+            hostProjBuffer.Clear();
+            for (int i = 0; i < projs.Length; i++)
+            {
+                EnemyProjectile2D p = projs[i];
+                if (p == null) continue;
+                int id = ResolveHostId(hostProjIds, p, ref nextHostProjId);
+                SpriteRenderer sr = p.GetComponent<SpriteRenderer>();
+                hostProjBuffer.Add(new NetworkEnemyProjectileState
+                {
+                    ProjectileId = id,
+                    Position = p.transform.position,
+                    RotationDeg = p.transform.eulerAngles.z,
+                    Scale = Mathf.Max(0.15f, p.transform.localScale.x),
+                    Color = sr != null ? (Color32)sr.color : new Color32(255, 140, 40, 255)
+                });
+            }
+            PruneStaleKeys(hostProjIds, staleHostProjs);
+
+            hostTeleBuffer.Clear();
+            for (int i = 0; i < teles.Length; i++)
+            {
+                GroundTelegraph2D t = teles[i];
+                if (t == null) continue;
+                int id = ResolveHostId(hostTeleIds, t, ref nextHostTeleId);
+                Transform outTr = t.transform.Find("Outline");
+                Transform fillTr = t.transform.Find("Fill");
+                SpriteRenderer outSr = outTr != null ? outTr.GetComponent<SpriteRenderer>() : null;
+
+                byte shapeByte = 0;
+                if (t.name.Contains("Cone")) shapeByte = 1;
+                else if (t.name.Contains("Box")) shapeByte = 2;
+
+                Vector2 size = outTr != null ? (Vector2)outTr.localScale : Vector2.one * 2f;
+                float progress = (outTr != null && fillTr != null && outTr.localScale.x > 0.001f)
+                    ? Mathf.Clamp01(fillTr.localScale.x / outTr.localScale.x)
+                    : 0.5f;
+                Color32 col = outSr != null
+                    ? new Color32((byte)(outSr.color.r * 255f), (byte)(outSr.color.g * 255f), (byte)(outSr.color.b * 255f), 255)
+                    : new Color32(0xD9, 0x1E, 0x36, 255);
+
+                hostTeleBuffer.Add(new NetworkTelegraphState
+                {
+                    TelegraphId = id,
+                    ShapeByte = shapeByte,
+                    Position = t.transform.position,
+                    RotationDeg = t.transform.eulerAngles.z,
+                    Size = size,
+                    Progress = progress,
+                    Color = col
+                });
+            }
+            PruneStaleKeys(hostTeleIds, staleHostTeles);
+
+            hostPillarBuffer.Clear();
+            hostPillarLookup.Clear();
+            for (int i = 0; i < pillars.Length; i++)
+            {
+                EmberPillarTarget pil = pillars[i];
+                if (pil == null || pil.IsDead) continue;
+                int id = ResolveHostId(hostPillarIds, pil, ref nextHostPillarId);
+                hostPillarLookup[id] = pil;
+                hostPillarBuffer.Add(new NetworkPillarState
+                {
+                    PillarId = id,
+                    Position = pil.transform.position,
+                    CurrentHp = pil.CurrentHP,
+                    MaxHp = pil.MaxHP
+                });
+            }
+            PruneDeadHostPillars();
+
+            hostHazardBuffer.Clear();
+            for (int i = 0; i < puddles.Length; i++)
+            {
+                DelayedHazardZone puddle = puddles[i];
+                if (puddle == null) continue;
+                int id = ResolveHostId(hostHazardIds, (Component)puddle, ref nextHostHazardId);
+                SpriteRenderer sr = puddle.GetComponent<SpriteRenderer>();
+                hostHazardBuffer.Add(new NetworkHazardState
+                {
+                    HazardId = id,
+                    KindByte = 0,
+                    Position = puddle.transform.position,
+                    Diameter = Mathf.Max(0.2f, puddle.transform.localScale.x),
+                    Color = sr != null ? (Color32)sr.color : new Color32(0xFF, 0x6B, 0x1A, 115)
+                });
+            }
+            for (int i = 0; i < rings.Length; i++)
+            {
+                ExpandingFireRing2D ring = rings[i];
+                if (ring == null) continue;
+                int id = ResolveHostId(hostHazardIds, (Component)ring, ref nextHostHazardId);
+                SpriteRenderer sr = ring.GetComponent<SpriteRenderer>();
+                hostHazardBuffer.Add(new NetworkHazardState
+                {
+                    HazardId = id,
+                    KindByte = 1,
+                    Position = ring.transform.position,
+                    Diameter = Mathf.Max(0.2f, ring.transform.localScale.x),
+                    Color = sr != null ? (Color32)sr.color : new Color32(0xFF, 0x6B, 0x1A, 224)
+                });
+            }
+            PruneStaleKeys(hostHazardIds, staleHostHazards);
+
+            byte activeZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
+            local.BroadcastWorldFx(new NetworkWorldFxBatch
+            {
+                ZoneByte = activeZoneByte,
+                HarvestedNodeMask = nodeMask,
+                RiftActive = zoneRouter != null && zoneRouter.IsRiftActive,
+                RiftRemainingSeconds = zoneRouter != null ? zoneRouter.RiftRemainingSeconds : ZoneRouter.RiftDurationSeconds,
+                Projectiles = hostProjBuffer.ToArray(),
+                Telegraphs = hostTeleBuffer.ToArray(),
+                Pillars = hostPillarBuffer.ToArray(),
+                Hazards = hostHazardBuffer.ToArray()
+            });
+        }
+
         private void HandleHostEnemyHitRequested(NetworkEnemyHitRequest req)
         {
 #if ELDORIA_NGO
             if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer)
                 return;
 #endif
-            if (!hostEnemyLookup.TryGetValue(req.EnemyId, out EnemyBase enemy) || enemy == null)
+            if (!hostEnemyLookup.TryGetValue(req.EnemyId, out EnemyBase enemy) || enemy == null || enemy.IsDead)
                 return;
 
-            if (enemy == null || enemy.IsDead)
-                return;
-
-            var payload = new DamagePayload
-            {
-                AttackerClientId = req.AttackerClientId,
-                AttackerFaction = (FactionType)req.AttackerFactionByte,
-                AttackerLevel = req.AttackerLevel,
-                WeaponDamage = req.WeaponDamage,
-                PrimaryAttribute = req.PrimaryAttribute,
-                SkillMultiplier = req.SkillMultiplier,
-                CritChance = req.CritChance,
-                CritDamageBonus = req.CritDamageBonus,
-                PoiseDamage = req.PoiseDamage,
-                Type = (DamageType)req.DamageTypeByte,
-                IsPvP = req.IsPvP,
-                HitOrigin = req.HitOrigin
-            };
-
+            var payload = BuildDamagePayload(req);
             enemy.ReceiveDamageServer(payload, out _, out _);
             if (req.PoiseDamage > 0f && !enemy.IsDead)
                 enemy.AddPoiseDamageServer(req.PoiseDamage);
+            if (req.KnockbackImpulse > 0.01f && !enemy.IsDead)
+                enemy.GetComponentInParent<IKnockbackable>()?.ApplyKnockbackServer(req.HitOrigin, req.KnockbackImpulse);
+        }
+
+        private void HandleHostEnemyControlRequested(NetworkEnemyControlRequest req)
+        {
+#if ELDORIA_NGO
+            if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer)
+                return;
+#endif
+            if (!hostEnemyLookup.TryGetValue(req.EnemyId, out EnemyBase enemy) || enemy == null || enemy.IsDead)
+                return;
+
+            if (req.KnockbackImpulse > 0.01f)
+                enemy.GetComponentInParent<IKnockbackable>()?.ApplyKnockbackServer(req.SourcePoint, req.KnockbackImpulse);
+            if (req.StunDuration > 0.05f)
+                enemy.GetComponentInParent<IStunnable>()?.ApplyStunServer(req.StunDuration);
+        }
+
+        private void HandleHostPillarHitRequested(int pillarId, NetworkEnemyHitRequest req)
+        {
+#if ELDORIA_NGO
+            if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer)
+                return;
+#endif
+            if (!hostPillarLookup.TryGetValue(pillarId, out EmberPillarTarget pillar) || pillar == null || pillar.IsDead)
+                return;
+
+            pillar.ReceiveDamageServer(BuildDamagePayload(req), out _, out _);
+        }
+
+        private void HandleHostEnemyKilled(EnemyKilledInfo info)
+        {
+            if (info.XpReward <= 0)
+                return;
+
+#if ELDORIA_NGO
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening || !nm.IsServer)
+                return;
+#else
+            return;
+#endif
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
+            if (local == null || !local.IsNetworkSpawned)
+                return;
+
+            byte activeZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
+            local.BroadcastEnemyKilled(new NetworkEnemyKillEvent
+            {
+                ZoneByte = activeZoneByte,
+                XpReward = info.XpReward,
+                IsElite = info.IsElite,
+                IsBoss = info.IsBoss
+            });
+        }
+
+        private void HandleHostStatusBanner(string message)
+        {
+            if (!ShouldBroadcastBannerToClients(message))
+                return;
+
+#if ELDORIA_NGO
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening || !nm.IsServer)
+                return;
+#else
+            return;
+#endif
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
+            if (local != null && local.IsNetworkSpawned)
+                local.BroadcastStatusBanner(message);
+        }
+
+        private void HandleClientEnemyKilledSynced(NetworkEnemyKillEvent evt)
+        {
+#if ELDORIA_NGO
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
+                return;
+#endif
+            byte localZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
+            if (evt.ZoneByte != localZoneByte || evt.XpReward <= 0)
+                return;
+
+            CombatEvents.RaiseEnemyKilled(new EnemyKilledInfo
+            {
+                EnemyId = "net_sync",
+                XpReward = evt.XpReward,
+                IsElite = evt.IsElite,
+                IsBoss = evt.IsBoss
+            });
+        }
+
+        private void HandleClientStatusBannerReceived(string message)
+        {
+#if ELDORIA_NGO
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
+                return;
+#endif
+            if (!string.IsNullOrEmpty(message))
+                CombatEvents.RaiseStatusBanner(message);
+        }
+
+        private void HandleClientDungeonResetReceived()
+        {
+#if ELDORIA_NGO
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
+                return;
+#endif
+            BossEmberChest[] chests = FindObjectsByType<BossEmberChest>(FindObjectsInactive.Include);
+            for (int i = 0; i < chests.Length; i++)
+                chests[i]?.ResetChest();
+
+            if (DungeonRunManager.Active != null)
+                DungeonRunManager.Active.ResetRun();
+            if (zoneRouter != null && zoneRouter.CurrentZone == ZoneId.ForgottenCrypt)
+                zoneRouter.SetSyncedRiftState(true, ZoneRouter.RiftDurationSeconds);
         }
 
         private void HandleClientSnapshotReceived(NetworkEnemySnapshotBatch batch)
@@ -234,6 +568,15 @@ namespace Eldoria.Integration
                 return;
 #endif
             ApplySnapshotBatch(batch);
+        }
+
+        private void HandleClientWorldFxReceived(NetworkWorldFxBatch batch)
+        {
+#if ELDORIA_NGO
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
+                return;
+#endif
+            ApplyWorldFxBatch(batch);
         }
 
         public void ApplySnapshotBatch(NetworkEnemySnapshotBatch batch)
@@ -267,21 +610,179 @@ namespace Eldoria.Integration
                 }
             }
 
-            staleProxyIds.Clear();
-            foreach (KeyValuePair<int, NetworkEnemyProxy> pair in clientProxies)
+            PruneClientDictionary(clientProxies, activeBatchIds, v => v != null ? v.gameObject : null);
+            ApplyClearedZoneGates(batch.ClearedZoneMask, localZoneByte);
+        }
+
+        public void ApplyWorldFxBatch(NetworkWorldFxBatch batch)
+        {
+            byte localZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
+            if (zoneRouter != null && batch.ZoneByte == localZoneByte && localZoneByte == (byte)ZoneId.ForgottenCrypt)
+                zoneRouter.SetSyncedRiftState(batch.RiftActive, batch.RiftRemainingSeconds);
+
+            if (batch.ZoneByte != localZoneByte)
             {
-                if (!activeBatchIds.Contains(pair.Key) || pair.Value == null)
-                    staleProxyIds.Add(pair.Key);
-            }
-            for (int i = 0; i < staleProxyIds.Count; i++)
-            {
-                int id = staleProxyIds[i];
-                if (clientProxies.TryGetValue(id, out NetworkEnemyProxy dead) && dead != null)
-                    DestroySafe(dead.gameObject);
-                clientProxies.Remove(id);
+                ClearClientFxOnly();
+                return;
             }
 
-            ApplyClearedZoneGates(batch.ClearedZoneMask, localZoneByte);
+            // 1. Enemy projectiles
+            activeBatchIds.Clear();
+            if (batch.Projectiles != null)
+            {
+                for (int i = 0; i < batch.Projectiles.Length; i++)
+                {
+                    NetworkEnemyProjectileState p = batch.Projectiles[i];
+                    activeBatchIds.Add(p.ProjectileId);
+                    if (!clientProjectiles.TryGetValue(p.ProjectileId, out ClientProjectileVisual vis) || vis == null || vis.Root == null)
+                    {
+                        vis = CreateClientProjectileVisual(p);
+                        clientProjectiles[p.ProjectileId] = vis;
+                    }
+                    vis.TargetPos = p.Position;
+                    vis.Root.transform.rotation = Quaternion.Euler(0f, 0f, p.RotationDeg);
+                    vis.Root.transform.localScale = Vector3.one * p.Scale;
+                    if (vis.Renderer != null)
+                        vis.Renderer.color = p.Color;
+                }
+            }
+            PruneClientDictionary(clientProjectiles, activeBatchIds, v => v?.Root);
+
+            // 2. Ground telegraphs
+            activeBatchIds.Clear();
+            if (batch.Telegraphs != null)
+            {
+                for (int i = 0; i < batch.Telegraphs.Length; i++)
+                {
+                    NetworkTelegraphState t = batch.Telegraphs[i];
+                    activeBatchIds.Add(t.TelegraphId);
+                    if (!clientTelegraphs.TryGetValue(t.TelegraphId, out ClientTelegraphVisual vis) || vis == null || vis.Root == null || vis.ShapeByte != t.ShapeByte)
+                    {
+                        if (vis != null && vis.Root != null)
+                            DestroySafe(vis.Root);
+                        vis = CreateClientTelegraphVisual(t);
+                        clientTelegraphs[t.TelegraphId] = vis;
+                    }
+                    UpdateClientTelegraphVisual(vis, t);
+                }
+            }
+            PruneClientDictionary(clientTelegraphs, activeBatchIds, v => v?.Root);
+
+            // 3. Ember Pillars (Ignis-Vahl shield phase)
+            activeBatchIds.Clear();
+            if (batch.Pillars != null)
+            {
+                for (int i = 0; i < batch.Pillars.Length; i++)
+                {
+                    NetworkPillarState pil = batch.Pillars[i];
+                    if (pil.CurrentHp <= 0)
+                        continue;
+                    activeBatchIds.Add(pil.PillarId);
+                    if (!clientPillars.TryGetValue(pil.PillarId, out NetworkPillarProxy proxy) || proxy == null)
+                    {
+                        var go = new GameObject();
+                        proxy = go.AddComponent<NetworkPillarProxy>();
+                        proxy.Initialize(pil);
+                        clientPillars[pil.PillarId] = proxy;
+                    }
+                    else
+                    {
+                        proxy.ApplySnapshot(pil);
+                    }
+                }
+            }
+            PruneClientDictionary(clientPillars, activeBatchIds, v => v != null ? v.gameObject : null);
+
+            // 4. Hazards (DelayedHazardZone lava puddles + ExpandingFireRing2D waves)
+            activeBatchIds.Clear();
+            if (batch.Hazards != null)
+            {
+                for (int i = 0; i < batch.Hazards.Length; i++)
+                {
+                    NetworkHazardState h = batch.Hazards[i];
+                    activeBatchIds.Add(h.HazardId);
+                    if (!clientHazards.TryGetValue(h.HazardId, out ClientHazardVisual vis) || vis == null || vis.Root == null || vis.KindByte != h.KindByte)
+                    {
+                        if (vis != null && vis.Root != null)
+                            DestroySafe(vis.Root);
+                        vis = CreateClientHazardVisual(h);
+                        clientHazards[h.HazardId] = vis;
+                    }
+                    vis.Root.transform.position = h.Position;
+                    vis.Root.transform.localScale = Vector3.one * h.Diameter;
+                    if (vis.Renderer != null)
+                        vis.Renderer.color = h.Color;
+                }
+            }
+            PruneClientDictionary(clientHazards, activeBatchIds, v => v?.Root);
+
+            // 5. Synced 2-way UnstableEmberNode state (Zone 5 BossEmberChest stays per-player)
+            ApplyClientNodeMask(batch.HarvestedNodeMask, localZoneByte);
+        }
+
+        private void SmoothClientProjectiles()
+        {
+            foreach (ClientProjectileVisual vis in clientProjectiles.Values)
+            {
+                if (vis == null || vis.Root == null)
+                    continue;
+                Vector2 cur = vis.Root.transform.position;
+                vis.Root.transform.position = Vector2.Distance(cur, vis.TargetPos) > 4f
+                    ? vis.TargetPos
+                    : Vector2.Lerp(cur, vis.TargetPos, Mathf.Clamp01(Time.deltaTime * 22f));
+            }
+        }
+
+        private static DamagePayload BuildDamagePayload(NetworkEnemyHitRequest req)
+        {
+            return new DamagePayload
+            {
+                AttackerClientId = req.AttackerClientId,
+                AttackerFaction = (FactionType)req.AttackerFactionByte,
+                AttackerLevel = req.AttackerLevel,
+                WeaponDamage = req.WeaponDamage,
+                PrimaryAttribute = req.PrimaryAttribute,
+                SkillMultiplier = req.SkillMultiplier,
+                CritChance = req.CritChance,
+                CritDamageBonus = req.CritDamageBonus,
+                PoiseDamage = req.PoiseDamage,
+                Type = (DamageType)req.DamageTypeByte,
+                IsPvP = req.IsPvP,
+                HitOrigin = req.HitOrigin
+            };
+        }
+
+        private static bool ShouldBroadcastBannerToClients(string msg)
+        {
+            if (string.IsNullOrEmpty(msg))
+                return false;
+
+            return msg.Contains("Cleared")
+                || msg.Contains("Warden Malakor")
+                || msg.Contains("IGNIS-VAHL")
+                || msg.Contains("Ignis-Vahl")
+                || msg.Contains("Ember Pillar")
+                || msg.Contains("EMBER PILLAR")
+                || msg.Contains("Ember Shrine")
+                || msg.Contains("Rift Collapsed")
+                || msg.Contains("Forgotten Crypt Reset");
+        }
+
+        private static byte EncodeAffixMask(IReadOnlyList<EliteAffix> affixes)
+        {
+            if (affixes == null)
+                return 0;
+            byte mask = 0;
+            for (int i = 0; i < affixes.Count; i++)
+            {
+                switch (affixes[i])
+                {
+                    case EliteAffix.Molten: mask |= 1; break;
+                    case EliteAffix.Vampiric: mask |= 2; break;
+                    case EliteAffix.Hasted: mask |= 4; break;
+                }
+            }
+            return mask;
         }
 
         private void SuppressClientLocalSpawners()
@@ -319,6 +820,91 @@ namespace Eldoria.Integration
             return mask;
         }
 
+        private void HandleHostNodeHarvestRequested(byte nodeIndex)
+        {
+#if ELDORIA_NGO
+            if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer)
+                return;
+#endif
+            if (nodeIndex >= hostRemoteNodeHarvestedUntil.Length)
+                return;
+
+            hostRemoteNodeHarvestedUntil[nodeIndex] = Time.time + UnstableEmberNode.RespawnDuration;
+            UnstableEmberNode[] nodes = GetSortedEmberNodes();
+            if (nodeIndex < nodes.Length && nodes[nodeIndex] != null)
+                ApplyNodeVisualState(nodes[nodeIndex], harvested: true);
+            lastHarvestedNodeMask = 255; // trigger immediate broadcast
+        }
+
+        private byte CollectHarvestedNodeMask()
+        {
+            byte mask = 0;
+            UnstableEmberNode[] nodes = GetSortedEmberNodes();
+            for (int i = 0; i < nodes.Length && i < 8; i++)
+            {
+                UnstableEmberNode node = nodes[i];
+                if (node == null) continue;
+                bool remoteHarvested = Time.time < hostRemoteNodeHarvestedUntil[i];
+                bool harvested = node.IsHarvested || remoteHarvested;
+                if (!harvested)
+                    ApplyNodeVisualState(node, harvested: false);
+                if (harvested)
+                    mask |= (byte)(1 << i);
+            }
+            return mask;
+        }
+
+        private void ApplyClientNodeMask(byte nodeMask, byte localZoneByte)
+        {
+            if (localZoneByte != (byte)ZoneId.ContestedFrontier)
+                return;
+
+            UnstableEmberNode[] nodes = GetSortedEmberNodes();
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
+            for (int i = 0; i < nodes.Length && i < 8; i++)
+            {
+                UnstableEmberNode node = nodes[i];
+                if (node == null) continue;
+
+                if (node.IsHarvested && !clientLocalNodeHarvestSent[i])
+                {
+                    clientLocalNodeHarvestSent[i] = true;
+                    local?.SubmitNodeHarvested((byte)i);
+                }
+                else if (!node.IsHarvested)
+                {
+                    clientLocalNodeHarvestSent[i] = false;
+                }
+
+                bool hostHarvested = (nodeMask & (1 << i)) != 0;
+                bool harvested = hostHarvested || node.IsHarvested;
+                ApplyNodeVisualState(node, harvested);
+            }
+        }
+
+        private static void ApplyNodeVisualState(UnstableEmberNode node, bool harvested)
+        {
+            if (node == null) return;
+            if (node.TryGetComponent(out Collider2D col))
+                col.enabled = !harvested;
+            if (node.TryGetComponent(out SpriteRenderer sr))
+                sr.color = harvested ? new Color(0.35f, 0.25f, 0.22f, 0.6f) : (Color)new Color32(0xFF, 0x6B, 0x1A, 0xFF);
+        }
+
+        private static UnstableEmberNode[] GetSortedEmberNodes()
+        {
+            UnstableEmberNode[] nodes = FindObjectsByType<UnstableEmberNode>(FindObjectsInactive.Exclude);
+            System.Array.Sort(nodes, (a, b) =>
+            {
+                if (a == null && b == null) return 0;
+                if (a == null) return 1;
+                if (b == null) return -1;
+                int cmpX = a.transform.position.x.CompareTo(b.transform.position.x);
+                return cmpX != 0 ? cmpX : a.transform.position.y.CompareTo(b.transform.position.y);
+            });
+            return nodes;
+        }
+
         private void ApplyClearedZoneGates(byte mask, byte localZoneByte)
         {
             if (localZoneByte != (byte)ZoneId.ForgottenCrypt)
@@ -349,28 +935,56 @@ namespace Eldoria.Integration
             }
         }
 
-        private void ClearClientProxies()
+        private void ClearAllClientMirrors()
         {
-            if (clientProxies.Count == 0)
-                return;
-
-            foreach (NetworkEnemyProxy proxy in clientProxies.Values)
-            {
-                if (proxy != null)
-                    DestroySafe(proxy.gameObject);
-            }
-            clientProxies.Clear();
+            ClearDictObjects(clientProxies, v => v != null ? v.gameObject : null);
+            ClearClientFxOnly();
             appliedClientGateMask = 0;
             lastAppliedGateZone = 255;
         }
 
-        private int ResolveHostEnemyId(EnemyBase enemy)
+        private void ClearClientFxOnly()
         {
-            if (hostEnemyIds.TryGetValue(enemy, out int existing))
-                return existing;
+            ClearDictObjects(clientProjectiles, v => v?.Root);
+            ClearDictObjects(clientTelegraphs, v => v?.Root);
+            ClearDictObjects(clientPillars, v => v != null ? v.gameObject : null);
+            ClearDictObjects(clientHazards, v => v?.Root);
+        }
 
-            int assigned = nextHostEnemyId++;
-            hostEnemyIds[enemy] = assigned;
+        private void PruneClientDictionary<T>(Dictionary<int, T> dict, HashSet<int> active, System.Func<T, GameObject> getGo)
+        {
+            if (dict.Count == 0)
+                return;
+            staleIds.Clear();
+            foreach (KeyValuePair<int, T> pair in dict)
+            {
+                if (!active.Contains(pair.Key) || getGo(pair.Value) == null)
+                    staleIds.Add(pair.Key);
+            }
+            for (int i = 0; i < staleIds.Count; i++)
+            {
+                int id = staleIds[i];
+                if (dict.TryGetValue(id, out T val))
+                    DestroySafe(getGo(val));
+                dict.Remove(id);
+            }
+        }
+
+        private static void ClearDictObjects<T>(Dictionary<int, T> dict, System.Func<T, GameObject> getGo)
+        {
+            if (dict.Count == 0)
+                return;
+            foreach (T val in dict.Values)
+                DestroySafe(getGo(val));
+            dict.Clear();
+        }
+
+        private static int ResolveHostId<T>(Dictionary<T, int> map, T key, ref int nextId)
+        {
+            if (map.TryGetValue(key, out int existing))
+                return existing;
+            int assigned = nextId++;
+            map[key] = assigned;
             return assigned;
         }
 
@@ -378,7 +992,6 @@ namespace Eldoria.Integration
         {
             if (hostEnemyIds.Count == 0)
                 return;
-
             staleHostEnemies.Clear();
             foreach (KeyValuePair<EnemyBase, int> pair in hostEnemyIds)
             {
@@ -387,6 +1000,196 @@ namespace Eldoria.Integration
             }
             for (int i = 0; i < staleHostEnemies.Count; i++)
                 hostEnemyIds.Remove(staleHostEnemies[i]);
+        }
+
+        private void PruneDeadHostPillars()
+        {
+            if (hostPillarIds.Count == 0)
+                return;
+            staleHostPillars.Clear();
+            foreach (KeyValuePair<EmberPillarTarget, int> pair in hostPillarIds)
+            {
+                if (pair.Key == null || pair.Key.IsDead)
+                    staleHostPillars.Add(pair.Key);
+            }
+            for (int i = 0; i < staleHostPillars.Count; i++)
+                hostPillarIds.Remove(staleHostPillars[i]);
+        }
+
+        private static void PruneStaleKeys<T>(Dictionary<T, int> map, List<T> buffer) where T : UnityEngine.Object
+        {
+            if (map.Count == 0)
+                return;
+            buffer.Clear();
+            foreach (KeyValuePair<T, int> pair in map)
+            {
+                if (pair.Key == null)
+                    buffer.Add(pair.Key);
+            }
+            for (int i = 0; i < buffer.Count; i++)
+                map.Remove(buffer[i]);
+        }
+
+        private static ClientProjectileVisual CreateClientProjectileVisual(NetworkEnemyProjectileState p)
+        {
+            var go = new GameObject($"NetEnemyProj_{p.ProjectileId}");
+            go.transform.position = p.Position;
+            go.transform.rotation = Quaternion.Euler(0f, 0f, p.RotationDeg);
+            go.transform.localScale = Vector3.one * p.Scale;
+
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = GetBoltSprite();
+            sr.color = p.Color;
+            M2VisualHelper.ApplySpriteSorting(sr, 11);
+
+            return new ClientProjectileVisual { Root = go, Renderer = sr, TargetPos = p.Position };
+        }
+
+        private static ClientTelegraphVisual CreateClientTelegraphVisual(NetworkTelegraphState t)
+        {
+            var go = new GameObject($"NetTelegraph_{t.TelegraphId}");
+            Sprite sp = GetTelegraphSprite(t.ShapeByte);
+
+            var outGo = new GameObject("Outline");
+            outGo.transform.SetParent(go.transform, false);
+            var outSr = outGo.AddComponent<SpriteRenderer>();
+            outSr.sprite = sp;
+            M2VisualHelper.ApplySpriteSorting(outSr, -4);
+
+            var fillGo = new GameObject("Fill");
+            fillGo.transform.SetParent(go.transform, false);
+            var fillSr = fillGo.AddComponent<SpriteRenderer>();
+            fillSr.sprite = sp;
+            M2VisualHelper.ApplySpriteSorting(fillSr, -3);
+
+            var vis = new ClientTelegraphVisual
+            {
+                Root = go,
+                OutlineRenderer = outSr,
+                FillRenderer = fillSr,
+                FillTransform = fillGo.transform,
+                ShapeByte = t.ShapeByte
+            };
+            UpdateClientTelegraphVisual(vis, t);
+            return vis;
+        }
+
+        private static void UpdateClientTelegraphVisual(ClientTelegraphVisual vis, NetworkTelegraphState t)
+        {
+            vis.Root.transform.position = t.Position;
+            vis.Root.transform.rotation = Quaternion.Euler(0f, 0f, t.RotationDeg);
+            vis.OutlineRenderer.transform.localScale = new Vector3(t.Size.x, t.Size.y, 1f);
+            float p = Mathf.Clamp01(t.Progress);
+            vis.FillTransform.localScale = new Vector3(t.Size.x * p, t.Size.y * p, 1f);
+
+            Color baseCol = t.Color;
+            vis.OutlineRenderer.color = new Color(baseCol.r, baseCol.g, baseCol.b, 0.32f);
+            vis.FillRenderer.color = new Color(baseCol.r, baseCol.g, baseCol.b, 0.58f);
+        }
+
+        private static ClientHazardVisual CreateClientHazardVisual(NetworkHazardState h)
+        {
+            var go = new GameObject($"NetHazard_{h.HazardId}");
+            go.transform.position = h.Position;
+            go.transform.localScale = Vector3.one * h.Diameter;
+
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = h.KindByte == 1 ? GetFireRingSprite() : GetTelegraphSprite(0);
+            sr.color = h.Color;
+            M2VisualHelper.ApplySpriteSorting(sr, h.KindByte == 1 ? 2 : -5);
+
+            return new ClientHazardVisual { Root = go, Renderer = sr, KindByte = h.KindByte };
+        }
+
+        private static Sprite GetFireRingSprite()
+        {
+            if (fireRingSprite != null) return fireRingSprite;
+            const int s = 64;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            float half = s * 0.5f;
+            for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++)
+            {
+                float dx = (x + 0.5f - half) / half;
+                float dy = (y + 0.5f - half) / half;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                tex.SetPixel(x, y, (r >= 0.78f && r <= 0.98f) ? Color.white : Color.clear);
+            }
+            tex.Apply();
+            fireRingSprite = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), s);
+            return fireRingSprite;
+        }
+
+        private static Sprite GetBoltSprite()
+        {
+            if (boltSprite != null) return boltSprite;
+            const int s = 16;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            float half = s * 0.5f;
+            for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++)
+            {
+                float dx = x + 0.5f - half;
+                float dy = y + 0.5f - half;
+                tex.SetPixel(x, y, (dx * dx + dy * dy <= half * half * 0.7f) ? Color.white : Color.clear);
+            }
+            tex.Apply();
+            boltSprite = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), s);
+            return boltSprite;
+        }
+
+        private static Sprite GetTelegraphSprite(byte shapeByte)
+        {
+            if (shapeByte == 1)
+            {
+                if (coneTeleSprite != null) return coneTeleSprite;
+                coneTeleSprite = CreatePieSprite(64, 100f);
+                return coneTeleSprite;
+            }
+            if (shapeByte == 2)
+            {
+                if (boxTeleSprite != null) return boxTeleSprite;
+                var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+                var cols = new Color[16];
+                for (int i = 0; i < 16; i++) cols[i] = Color.white;
+                tex.SetPixels(cols);
+                tex.Apply();
+                boxTeleSprite = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+                return boxTeleSprite;
+            }
+
+            if (circleTeleSprite != null) return circleTeleSprite;
+            circleTeleSprite = CreatePieSprite(64, 360f);
+            return circleTeleSprite;
+        }
+
+        private static Sprite CreatePieSprite(int size, float angleDeg)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            float half = size * 0.5f;
+            float halfAngleRad = Mathf.Deg2Rad * Mathf.Clamp(angleDeg, 10f, 360f) * 0.5f;
+            bool fullCircle = angleDeg >= 359f;
+
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + 0.5f - half) / half;
+                float dy = (y + 0.5f - half) / half;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                if (r > 1f)
+                {
+                    tex.SetPixel(x, y, Color.clear);
+                    continue;
+                }
+                if (!fullCircle && Mathf.Abs(Mathf.Atan2(dy, dx)) > halfAngleRad)
+                {
+                    tex.SetPixel(x, y, Color.clear);
+                    continue;
+                }
+                tex.SetPixel(x, y, Color.white);
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
         }
 
         private static void DestroySafe(GameObject go)
