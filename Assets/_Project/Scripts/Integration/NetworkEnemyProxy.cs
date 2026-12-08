@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Eldoria.AI;
 using Eldoria.AI.Dungeon;
 using Eldoria.Combat;
@@ -13,7 +14,7 @@ namespace Eldoria.Integration
     /// Renders pixel-art sprites, HP/Poise bars, and exposes IDamageable/IPoiseBreakable hurtbox
     /// so Client attacks hit immediately and forward authoritative damage to Host via RPC.
     /// </summary>
-    public sealed class NetworkEnemyProxy : MonoBehaviour, IDamageable, IPoiseBreakable, IKnockbackable, IBossHudSource
+    public sealed class NetworkEnemyProxy : MonoBehaviour, IDamageable, IPoiseBreakable, IKnockbackable, IStunnable, IBossHudSource
     {
         private static Sprite fallbackSquare;
         private static Sprite whitePixel;
@@ -34,6 +35,9 @@ namespace Eldoria.Integration
         private Color baseColor = Color.white;
         private M2VisualAssets.DirectionalFrames walkFrames;
         private bool hasWalkFrames;
+        private readonly List<EliteAffix> eliteAffixes = new List<EliteAffix>(2);
+        private string activeWarningText = string.Empty;
+        private byte lastAffixMask;
 
         public int EnemyId { get; private set; }
         public byte ZoneByte { get; private set; }
@@ -48,9 +52,11 @@ namespace Eldoria.Integration
         public float CurrentPoise { get; private set; }
         public float MaxPoise { get; private set; }
         public bool IsStaggered { get; private set; }
+        public bool IsStunned => IsStaggered;
         public float Mass => IsBoss ? float.PositiveInfinity : (IsElite ? 2.5f : 1f);
         public float Tenacity => 0f;
-        public string ActiveWarningText => string.Empty;
+        public string ActiveWarningText => activeWarningText;
+        public IReadOnlyList<EliteAffix> EliteAffixes => eliteAffixes;
         public string StatusSubtitle => IsStaggered ? "STAGGERED (+30% DMG)" : (Phase >= 2 ? "Phase 2" : string.Empty);
         public Transform Transform => transform;
 
@@ -99,6 +105,9 @@ namespace Eldoria.Integration
             MaxPoise = Mathf.Max(0f, state.MaxPoise);
             IsStaggered = state.IsStaggered;
             Phase = Mathf.Max(1, state.Phase);
+            activeWarningText = state.ActiveWarning ?? string.Empty;
+            if (state.EliteAffixMask != lastAffixMask)
+                DecodeEliteAffixes(state.EliteAffixMask);
 
             if (IsElite != state.IsElite)
             {
@@ -168,7 +177,47 @@ namespace Eldoria.Integration
 
         public void ApplyKnockbackServer(Vector2 sourcePoint, float impulse)
         {
-            // Knockback is applied authoritatively on Host.
+            if (IsDead || impulse <= 0.01f || float.IsInfinity(Mass))
+                return;
+
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
+            if (local != null && local.IsNetworkSpawned)
+            {
+                local.SubmitEnemyControl(new NetworkEnemyControlRequest
+                {
+                    EnemyId = EnemyId,
+                    SourcePoint = sourcePoint,
+                    KnockbackImpulse = impulse,
+                    StunDuration = 0f
+                });
+            }
+        }
+
+        public void ApplyStunServer(float duration)
+        {
+            if (IsDead || duration <= 0.05f || IsBoss)
+                return;
+
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
+            if (local != null && local.IsNetworkSpawned)
+            {
+                local.SubmitEnemyControl(new NetworkEnemyControlRequest
+                {
+                    EnemyId = EnemyId,
+                    SourcePoint = transform.position,
+                    KnockbackImpulse = 0f,
+                    StunDuration = duration
+                });
+            }
+        }
+
+        private void DecodeEliteAffixes(byte mask)
+        {
+            lastAffixMask = mask;
+            eliteAffixes.Clear();
+            if ((mask & 1) != 0) eliteAffixes.Add(EliteAffix.Molten);
+            if ((mask & 2) != 0) eliteAffixes.Add(EliteAffix.Vampiric);
+            if ((mask & 4) != 0) eliteAffixes.Add(EliteAffix.Hasted);
         }
 
         private void Update()

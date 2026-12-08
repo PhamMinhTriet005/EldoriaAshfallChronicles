@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using Eldoria.AI;
 using Eldoria.Combat;
 using Eldoria.Core;
+using Eldoria.Gameplay;
 using Eldoria.Network;
+using Eldoria.PhysicsSystems;
 using UnityEngine;
 #if ELDORIA_NGO
 using Unity.Netcode;
@@ -12,18 +14,44 @@ using Unity.Netcode;
 namespace Eldoria.Integration
 {
     /// <summary>
-    /// Renders connected NGO teammates on the 2D Tilemap with matching class sprites and overhead
-    /// name/HP plates, while keeping OptionalPartyManager (N/4) and Eq. 3.6 DifficultyScaler in sync.
+    /// Renders connected NGO teammates on the 2D Tilemap with 4-dir class Animator controllers,
+    /// mirrors remote skill VFX / visual projectiles / dodge trails, attaches RemoteAllyHitboxProxy
+    /// for M2 enemy targeting &amp; PvP, and keeps OptionalPartyManager (N/4) + DifficultyScaler in sync.
     /// </summary>
     public sealed class RemoteAllyVisualController : MonoBehaviour
     {
+        public const byte DodgeSlotSentinel = 255;
+
         [SerializeField] private OptionalPartyManager partyManager;
         [SerializeField] private ZoneRouter zoneRouter;
-        [SerializeField] private Sprite[] classIdleSprites; // [0]=AshWarden, [1]=FlameWeaver, [2]=Hellblade
+        [SerializeField] private Sprite[] classIdleSprites;                   // [0]=AshWarden, [1]=FlameWeaver, [2]=Hellblade
+        [SerializeField] private RuntimeAnimatorController[] classAnimators;  // [0]=AshWarden, [1]=FlameWeaver, [2]=Hellblade
+        [SerializeField] private ClassDefinition[] classDefinitions;          // [0]=AshWarden, [1]=FlameWeaver, [2]=Hellblade
+        [SerializeField] private SkillVfxSet[] classVfxSets;                  // [0]=AshWarden, [1]=FlameWeaver, [2]=Hellblade
+
+        private sealed class AllyRig
+        {
+            public SpriteRenderer Renderer;
+            public Animator Animator;
+            public RemoteAllyHitboxProxy Hitbox;
+            public CharacterClassType AppliedClass;
+            public bool HasMoveParams;
+            public Vector3 LastPos;
+            public bool HasLastPos;
+            public Vector2 LastMoveDir = Vector2.down;
+            public float AttackFlashTimer;
+        }
+
+        private static readonly int InputXHash = Animator.StringToHash("InputX");
+        private static readonly int InputYHash = Animator.StringToHash("InputY");
+        private static readonly int LastInputXHash = Animator.StringToHash("LastInputX");
+        private static readonly int LastInputYHash = Animator.StringToHash("LastInputY");
+        private static readonly int IsWalkingHash = Animator.StringToHash("isWalking");
 
         private readonly List<NetworkPlayerAvatar> spawnedAvatars = new List<NetworkPlayerAvatar>(8);
         private readonly List<PartyMemberInfo> desiredRoster = new List<PartyMemberInfo>(OptionalPartyManager.MaxPartySize);
-        private readonly Dictionary<ulong, SpriteRenderer> allyRenderers = new Dictionary<ulong, SpriteRenderer>();
+        private readonly Dictionary<ulong, AllyRig> allyRigs = new Dictionary<ulong, AllyRig>();
+        private readonly Dictionary<CharacterClassType, ClassDefinition> runtimeClassCache = new Dictionary<CharacterClassType, ClassDefinition>();
         private readonly List<ulong> staleClients = new List<ulong>();
 
         private SpriteRenderer localPlayerBodySprite;
@@ -39,11 +67,25 @@ namespace Eldoria.Integration
 
         public IReadOnlyList<NetworkPlayerAvatar> SpawnedAvatars => spawnedAvatars;
 
-        public void Configure(OptionalPartyManager party, ZoneRouter router, Sprite[] idleSprites)
+        public void Configure(
+            OptionalPartyManager party,
+            ZoneRouter router,
+            Sprite[] idleSprites,
+            RuntimeAnimatorController[] animators = null,
+            ClassDefinition[] definitions = null,
+            SkillVfxSet[] vfxSets = null)
         {
             partyManager = party;
             zoneRouter = router;
             classIdleSprites = idleSprites;
+            if (animators != null && animators.Length > 0)
+                classAnimators = animators;
+            if (definitions != null && definitions.Length > 0)
+                classDefinitions = definitions;
+            if (vfxSets != null && vfxSets.Length > 0)
+                classVfxSets = vfxSets;
+
+            runtimeClassCache.Clear();
         }
 
         public void UpdateContext(SpriteRenderer localBodySprite, Vector3 localPos, bool isWorldVisible)
@@ -51,6 +93,16 @@ namespace Eldoria.Integration
             localPlayerBodySprite = localBodySprite;
             localPlayerPosition = localPos;
             worldVisible = isWorldVisible;
+        }
+
+        private void OnEnable()
+        {
+            NetworkPlayerAvatar.NetworkSkillCastReceived += HandleRemoteSkillCast;
+        }
+
+        private void OnDisable()
+        {
+            NetworkPlayerAvatar.NetworkSkillCastReceived -= HandleRemoteSkillCast;
         }
 
         private void LateUpdate()
@@ -154,7 +206,8 @@ namespace Eldoria.Integration
         private void UpdateRemoteVisuals()
         {
             ZoneId activeZone = zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders;
-            HashSet<ulong> seen = new HashSet<ulong>();
+            var seen = new HashSet<ulong>();
+            float dt = Mathf.Max(0.0001f, Time.deltaTime);
 
             for (int i = 0; i < spawnedAvatars.Count; i++)
             {
@@ -165,48 +218,330 @@ namespace Eldoria.Integration
                 ulong id = av.NetworkOwnerClientId;
                 seen.Add(id);
 
-                SpriteRenderer sr = EnsureRendererForAlly(id, av.transform);
+                AllyRig rig = EnsureRigForAlly(id, av);
                 bool show = worldVisible && av.CurrentZone == activeZone;
-                sr.enabled = show;
-                if (!show)
-                    continue;
+                rig.Renderer.enabled = show;
+                if (rig.Animator != null)
+                    rig.Animator.enabled = show && rig.Animator.runtimeAnimatorController != null;
+                if (rig.Hitbox != null)
+                    rig.Hitbox.SetActiveInWorld(show);
 
-                sr.sprite = ResolveClassSprite(av.ClassType);
-                sr.flipX = av.FacingLeft;
+                if (!show)
+                {
+                    rig.HasLastPos = false;
+                    continue;
+                }
+
+                ApplyClassArtIfChanged(rig, av.ClassType);
+
+                Vector3 curPos = av.transform.position;
+                Vector2 move = Vector2.zero;
+                if (rig.HasLastPos)
+                {
+                    Vector2 delta = curPos - rig.LastPos;
+                    Vector2 vel = delta / dt;
+                    if (vel.sqrMagnitude > 0.08f)
+                        move = vel.normalized;
+                }
+                rig.LastPos = curPos;
+                rig.HasLastPos = true;
+
+                bool walking = move.sqrMagnitude > 0.01f;
+                if (walking)
+                    rig.LastMoveDir = move;
+                else if (rig.AttackFlashTimer <= 0f)
+                {
+                    float fallbackX = av.FacingLeft ? -1f : 1f;
+                    if (Mathf.Abs(rig.LastMoveDir.x) < 0.05f && Mathf.Abs(rig.LastMoveDir.y) < 0.05f)
+                        rig.LastMoveDir = new Vector2(fallbackX, 0f);
+                }
+
+                if (rig.Animator != null && rig.Animator.runtimeAnimatorController != null && rig.HasMoveParams)
+                {
+                    rig.Renderer.flipX = false;
+                    rig.Animator.SetBool(IsWalkingHash, walking);
+                    rig.Animator.SetFloat(InputXHash, move.x);
+                    rig.Animator.SetFloat(InputYHash, move.y);
+                    rig.Animator.SetFloat(LastInputXHash, rig.LastMoveDir.x);
+                    rig.Animator.SetFloat(LastInputYHash, rig.LastMoveDir.y);
+                }
+                else
+                {
+                    rig.Renderer.sprite = ResolveClassSprite(av.ClassType);
+                    rig.Renderer.flipX = av.FacingLeft;
+                }
+
+                if (rig.AttackFlashTimer > 0f)
+                {
+                    rig.AttackFlashTimer -= Time.deltaTime;
+                    rig.Renderer.color = rig.AttackFlashTimer > 0f
+                        ? new Color(1f, 0.92f, 0.65f, 1f)
+                        : (av.IsDead ? new Color(0.65f, 0.65f, 0.72f, 0.45f) : new Color(0.95f, 0.98f, 1f, 0.96f));
+                }
+                else
+                {
+                    rig.Renderer.color = av.IsDead
+                        ? new Color(0.65f, 0.65f, 0.72f, 0.45f)
+                        : new Color(0.95f, 0.98f, 1f, 0.96f);
+                }
 
                 if (localPlayerBodySprite != null)
                 {
-                    sr.sortingLayerID = localPlayerBodySprite.sortingLayerID;
-                    sr.sortingOrder = localPlayerBodySprite.sortingOrder;
-                    sr.transform.localScale = localPlayerBodySprite.transform.lossyScale;
+                    rig.Renderer.sortingLayerID = localPlayerBodySprite.sortingLayerID;
+                    rig.Renderer.sortingOrder = localPlayerBodySprite.sortingOrder;
+                    rig.Renderer.transform.localScale = localPlayerBodySprite.transform.lossyScale;
                 }
             }
 
             staleClients.Clear();
-            foreach (KeyValuePair<ulong, SpriteRenderer> pair in allyRenderers)
+            foreach (KeyValuePair<ulong, AllyRig> pair in allyRigs)
             {
-                if (!seen.Contains(pair.Key) || pair.Value == null)
+                if (!seen.Contains(pair.Key) || pair.Value == null || pair.Value.Renderer == null)
                     staleClients.Add(pair.Key);
             }
             for (int i = 0; i < staleClients.Count; i++)
-                allyRenderers.Remove(staleClients[i]);
+                allyRigs.Remove(staleClients[i]);
         }
 
-        private SpriteRenderer EnsureRendererForAlly(ulong clientId, Transform parent)
+        private void HandleRemoteSkillCast(NetworkSkillCastEvent evt)
         {
-            if (allyRenderers.TryGetValue(clientId, out SpriteRenderer existing) && existing != null)
+            if (!worldVisible)
+                return;
+
+            ZoneId activeZone = zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders;
+            if ((ZoneId)evt.ZoneByte != activeZone)
+                return;
+
+            NetworkPlayerAvatar casterAvatar = FindAvatarByClientId(evt.CasterClientId);
+            if (casterAvatar == null || !casterAvatar.IsRemoteProxy || casterAvatar.CurrentZone != activeZone)
+                return;
+
+            Vector2 aim = evt.AimDirection.sqrMagnitude > 1e-6f ? evt.AimDirection.normalized : Vector2.right;
+            if (allyRigs.TryGetValue(evt.CasterClientId, out AllyRig rig) && rig != null)
+            {
+                rig.LastMoveDir = aim;
+                rig.AttackFlashTimer = 0.12f;
+            }
+
+            CharacterClassType classType = (CharacterClassType)Mathf.Clamp(evt.ClassByte, 0, (int)CharacterClassType.PyrePhantom);
+            ClassDefinition classDef = ResolveRuntimeClassDefinition(classType);
+            if (classDef == null)
+                return;
+
+            if (evt.SlotIndex == DodgeSlotSentinel)
+            {
+                SkillDefinition dashRef = classDef.GetSkill(SkillSlot.Skill1);
+                if (dashRef != null && dashRef.CastVfx.IsValid)
+                    SpriteVfx.Play(dashRef.CastVfx, evt.Origin, -aim);
+                return;
+            }
+
+            if (evt.SlotIndex > (byte)SkillSlot.Hybrid)
+                return;
+
+            SkillDefinition skill = classDef.GetSkill((SkillSlot)evt.SlotIndex);
+            if (skill == null)
+                return;
+
+            PlayRemoteSkillVisual(skill, casterAvatar.transform, evt.Origin, aim);
+        }
+
+        private static void PlayRemoteSkillVisual(SkillDefinition skill, Transform casterRoot, Vector2 origin, Vector2 aim)
+        {
+            Vector2 vfxPosition = origin + aim * 0.4f;
+            LayerMask obstacleMask = PhysicsLayers.ObstacleMask;
+
+            switch (skill.Delivery)
+            {
+                case SkillDelivery.MeleeCone:
+                    vfxPosition = origin + aim * (skill.Radius * 0.6f);
+                    SpriteVfx.Play(skill.CastVfx, vfxPosition, aim);
+                    break;
+
+                case SkillDelivery.CircleAoE:
+                    Vector2 center = origin + aim * skill.ForwardOffset;
+                    if (skill.ForwardOffset > 0f && !HitQuery2D.HasLineOfSight(origin, center, obstacleMask))
+                    {
+                        RaycastHit2D wall = Physics2D.Linecast(origin, center, obstacleMask.value);
+                        if (wall.collider != null)
+                            center = wall.point - aim * 0.05f;
+                    }
+                    SpriteVfx.Play(skill.CastVfx, center, aim);
+                    break;
+
+                case SkillDelivery.Projectile:
+                    SpriteVfx.Play(skill.CastVfx, vfxPosition, aim);
+                    SpawnVisualProjectiles(skill, casterRoot, origin, aim, obstacleMask);
+                    break;
+
+                case SkillDelivery.DashStrike:
+                    SpriteVfx.Play(skill.CastVfx, origin, aim);
+                    break;
+            }
+        }
+
+        private static void SpawnVisualProjectiles(
+            SkillDefinition skill, Transform casterRoot, Vector2 origin, Vector2 aim, LayerMask obstacleMask)
+        {
+            int count = Mathf.Max(1, skill.ProjectileCount);
+            float startAngle = count > 1 ? -skill.SpreadAngle * 0.5f : 0f;
+            float step = count > 1 ? skill.SpreadAngle / (count - 1) : 0f;
+            Vector2 spawnPos = origin + aim * 0.4f;
+            if (!HitQuery2D.HasLineOfSight(origin, spawnPos, obstacleMask))
+                spawnPos = origin;
+
+            // TargetMask = 0 ensures observer projectiles are purely visual and never double-deal damage.
+            var visualRequest = new HitRequest
+            {
+                TargetMask = 0,
+                ObstacleMask = obstacleMask,
+                RequireLineOfSight = true,
+                IgnoreRoot = casterRoot
+            };
+
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 dir = Quaternion.Euler(0f, 0f, startAngle + step * i) * aim;
+                Projectile2D projectile = Projectile2D.Spawn(skill.ProjectilePrefab, spawnPos, dir, skill.Projectile, visualRequest);
+                if (projectile != null && skill.DetonateVfx.IsValid)
+                {
+                    VfxClip detonate = skill.DetonateVfx;
+                    Action<Projectile2D> onDespawn = null;
+                    onDespawn = p =>
+                    {
+                        if (p != null)
+                            p.Despawned -= onDespawn;
+                        if (p != null)
+                            SpriteVfx.Play(detonate, p.Position, p.Velocity);
+                    };
+                    projectile.Despawned += onDespawn;
+                }
+            }
+        }
+
+        private AllyRig EnsureRigForAlly(ulong clientId, NetworkPlayerAvatar avatar)
+        {
+            if (allyRigs.TryGetValue(clientId, out AllyRig existing) && existing != null && existing.Renderer != null)
                 return existing;
 
+            Transform parent = avatar.transform;
             Transform existingChild = parent.Find("RemoteAllyVisual");
             GameObject visualGo = existingChild != null ? existingChild.gameObject : new GameObject("RemoteAllyVisual");
             visualGo.transform.SetParent(parent, false);
             visualGo.transform.localPosition = Vector3.zero;
+
             SpriteRenderer sr = visualGo.GetComponent<SpriteRenderer>();
             if (sr == null)
                 sr = visualGo.AddComponent<SpriteRenderer>();
             sr.color = new Color(0.95f, 0.98f, 1f, 0.96f);
-            allyRenderers[clientId] = sr;
-            return sr;
+
+            Animator anim = visualGo.GetComponent<Animator>();
+            if (anim == null)
+                anim = visualGo.AddComponent<Animator>();
+
+            Transform hitboxChild = parent.Find("RemoteAllyHitbox");
+            GameObject hitboxGo = hitboxChild != null ? hitboxChild.gameObject : new GameObject("RemoteAllyHitbox");
+            hitboxGo.transform.SetParent(parent, false);
+            hitboxGo.transform.localPosition = Vector3.zero;
+            RemoteAllyHitboxProxy hitbox = hitboxGo.GetComponent<RemoteAllyHitboxProxy>();
+            if (hitbox == null)
+                hitbox = hitboxGo.AddComponent<RemoteAllyHitboxProxy>();
+            hitbox.Bind(avatar, sr);
+
+            var rig = new AllyRig
+            {
+                Renderer = sr,
+                Animator = anim,
+                Hitbox = hitbox,
+                AppliedClass = (CharacterClassType)(-1)
+            };
+            allyRigs[clientId] = rig;
+            return rig;
+        }
+
+        private void ApplyClassArtIfChanged(AllyRig rig, CharacterClassType classType)
+        {
+            if (rig.AppliedClass == classType)
+                return;
+
+            rig.AppliedClass = classType;
+            RuntimeAnimatorController ctrl = ResolveClassAnimator(classType);
+            if (rig.Animator != null && ctrl != null)
+            {
+                if (rig.Animator.runtimeAnimatorController != ctrl)
+                    rig.Animator.runtimeAnimatorController = ctrl;
+                rig.HasMoveParams = HasAnimatorParam(rig.Animator, IsWalkingHash);
+            }
+            else
+            {
+                rig.HasMoveParams = false;
+            }
+
+            Sprite idle = ResolveClassSprite(classType);
+            if (idle != null && rig.Renderer != null)
+                rig.Renderer.sprite = idle;
+        }
+
+        private static bool HasAnimatorParam(Animator anim, int hash)
+        {
+            if (anim == null || anim.runtimeAnimatorController == null)
+                return false;
+            AnimatorControllerParameter[] parameters = anim.parameters;
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                if (parameters[i].nameHash == hash)
+                    return true;
+            }
+            return false;
+        }
+
+        private ClassDefinition ResolveRuntimeClassDefinition(CharacterClassType classType)
+        {
+            if (runtimeClassCache.TryGetValue(classType, out ClassDefinition cached) && cached != null)
+                return cached;
+
+            ClassDefinition source = null;
+            if (classDefinitions != null)
+            {
+                for (int i = 0; i < classDefinitions.Length; i++)
+                {
+                    if (classDefinitions[i] != null && classDefinitions[i].ClassType == classType)
+                    {
+                        source = classDefinitions[i];
+                        break;
+                    }
+                }
+            }
+
+            ClassDefinition clone = source != null ? source.CloneForRuntime() : ClassDefinition.CreateDefault(classType);
+            SkillVfxSet vfx = ResolveClassVfxSet(classType);
+            if (vfx != null)
+                vfx.ApplyTo(clone);
+
+            runtimeClassCache[classType] = clone;
+            return clone;
+        }
+
+        private SkillVfxSet ResolveClassVfxSet(CharacterClassType classType)
+        {
+            if (classVfxSets == null)
+                return null;
+
+            for (int i = 0; i < classVfxSets.Length; i++)
+            {
+                if (classVfxSets[i] != null && classVfxSets[i].ClassType == classType)
+                    return classVfxSets[i];
+            }
+            return null;
+        }
+
+        private RuntimeAnimatorController ResolveClassAnimator(CharacterClassType classType)
+        {
+            if (classAnimators == null || classAnimators.Length == 0)
+                return null;
+
+            int idx = ClassToIndex(classType);
+            return idx < classAnimators.Length ? classAnimators[idx] : null;
         }
 
         private Sprite ResolveClassSprite(CharacterClassType classType)
@@ -214,15 +549,28 @@ namespace Eldoria.Integration
             if (classIdleSprites == null || classIdleSprites.Length == 0)
                 return null;
 
-            int idx = classType switch
-            {
-                CharacterClassType.FlameWeaver => 1,
-                CharacterClassType.Hellblade => 2,
-                _ => 0
-            };
+            int idx = ClassToIndex(classType);
             if (idx < classIdleSprites.Length && classIdleSprites[idx] != null)
                 return classIdleSprites[idx];
             return classIdleSprites[0];
+        }
+
+        private static int ClassToIndex(CharacterClassType classType) => classType switch
+        {
+            CharacterClassType.FlameWeaver => 1,
+            CharacterClassType.Hellblade => 2,
+            _ => 0
+        };
+
+        private NetworkPlayerAvatar FindAvatarByClientId(ulong clientId)
+        {
+            for (int i = 0; i < spawnedAvatars.Count; i++)
+            {
+                NetworkPlayerAvatar av = spawnedAvatars[i];
+                if (av != null && av.NetworkOwnerClientId == clientId)
+                    return av;
+            }
+            return null;
         }
 
         private static bool RosterEquals(IReadOnlyList<PartyMemberInfo> current, List<PartyMemberInfo> next)
@@ -274,7 +622,8 @@ namespace Eldoria.Integration
                 float guiY = Screen.height - sp.y;
                 float x = sp.x - 56f;
                 Rect nameRect = new Rect(x, guiY - 22f, 112f, 16f);
-                GUI.Label(nameRect, $"{av.DisplayName} · Lv.{av.Level}", nameplateStyle);
+                string deadTag = av.IsDead ? " [DEAD]" : string.Empty;
+                GUI.Label(nameRect, $"{av.DisplayName} · Lv.{av.Level}{deadTag}", nameplateStyle);
 
                 Rect barBg = new Rect(sp.x - 28f, guiY - 5f, 56f, 6f);
                 GUI.DrawTexture(barBg, darkBarTex);

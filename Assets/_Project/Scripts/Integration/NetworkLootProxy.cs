@@ -1,0 +1,240 @@
+using Eldoria.Combat;
+using Eldoria.Combat.Inventory;
+using Eldoria.Combat.Loot;
+using Eldoria.Core;
+using Eldoria.Gameplay;
+using Eldoria.Network;
+using Eldoria.PhysicsSystems;
+using UnityEngine;
+
+namespace Eldoria.Integration
+{
+    /// <summary>
+    /// Client-side networked representation of Host's WorldLootDrop.
+    /// Renders the matching item/currency/potion icon + rarity beam, supports auto-pickup for currencies/orbs
+    /// and [G] interaction for gear, forwarding pickup claims authoritatively to Host.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class NetworkLootProxy : MonoBehaviour, IInteractable
+    {
+        private static Sprite fallbackIconSprite;
+        private static Sprite beamSprite;
+
+        private NetworkLootSyncController syncOwner;
+        private CircleCollider2D triggerCol;
+        private SpriteRenderer iconRenderer;
+        private SpriteRenderer beamRenderer;
+
+        private float spawnTime;
+        private float pickupRetryTimer;
+        private bool isConsumed;
+
+        public int LootId { get; private set; }
+        public byte ZoneByte { get; private set; }
+        public WorldDropKind DropKind { get; private set; }
+        public int CurrencyAmount { get; private set; }
+        public ItemInstance Item { get; private set; }
+
+        public string InteractPrompt
+        {
+            get
+            {
+                if (DropKind == WorldDropKind.GearItem && Item != null)
+                    return $"[G] Pick up {Item.DisplayName} ({Item.Rarity})";
+                if (DropKind == WorldDropKind.AshShards)
+                    return $"[G] {CurrencyAmount} Ash Shards";
+                if (DropKind == WorldDropKind.UnstableEmber)
+                    return $"[G] {CurrencyAmount} Unstable Ember";
+                return "[G] Health Potion Orb";
+            }
+        }
+
+        public void Initialize(NetworkLootState state, ItemInstance reconstructedItem, NetworkLootSyncController owner)
+        {
+            syncOwner = owner;
+            LootId = state.LootId;
+            ZoneByte = state.ZoneByte;
+            DropKind = (WorldDropKind)Mathf.Clamp(state.DropKindByte, 0, (int)WorldDropKind.PotionOrb);
+            CurrencyAmount = state.CurrencyAmount;
+            Item = reconstructedItem;
+            spawnTime = Time.time;
+
+            gameObject.name = DropKind == WorldDropKind.GearItem && Item != null
+                ? $"NetLoot_{Item.DisplayName}_{LootId}"
+                : $"NetLoot_{DropKind}_{LootId}";
+            transform.position = state.Position;
+
+            triggerCol = GetComponent<CircleCollider2D>();
+            if (triggerCol == null)
+                triggerCol = gameObject.AddComponent<CircleCollider2D>();
+            triggerCol.isTrigger = true;
+            triggerCol.radius = 0.65f;
+
+            SetupVisuals();
+        }
+
+        public void ApplySnapshot(NetworkLootState state)
+        {
+            ZoneByte = state.ZoneByte;
+            if (Vector2.Distance(transform.position, state.Position) > 0.25f)
+                transform.position = state.Position;
+        }
+
+        public void MarkConsumed()
+        {
+            isConsumed = true;
+            if (triggerCol != null)
+                triggerCol.enabled = false;
+        }
+
+        public bool CanInteract(ulong clientId) => !isConsumed;
+
+        public void InteractServer(ulong clientId)
+        {
+            if (isConsumed || syncOwner == null)
+                return;
+
+            TryRequestPickup();
+        }
+
+        private void Update()
+        {
+            if (isConsumed || syncOwner == null)
+                return;
+
+            if (pickupRetryTimer > 0f)
+                pickupRetryTimer -= Time.deltaTime;
+
+            if (DropKind == WorldDropKind.GearItem || Time.time - spawnTime < 0.35f || pickupRetryTimer > 0f)
+                return;
+
+            int playerLayer = PhysicsLayers.PlayerLayer;
+            if (playerLayer < 0)
+                return;
+
+            Collider2D hit = Physics2D.OverlapCircle(transform.position, 1.15f, 1 << playerLayer);
+            if (hit != null && hit.TryGetComponent(out PlayerCombatant pc) && !pc.IsDead)
+                TryRequestPickup(pc);
+        }
+
+        private void TryRequestPickup(PlayerCombatant knownPlayer = null)
+        {
+            if (pickupRetryTimer > 0f || isConsumed || syncOwner == null)
+                return;
+
+            PlayerCombatant player = knownPlayer != null ? knownPlayer : FindFirstObjectByType<PlayerCombatant>(FindObjectsInactive.Exclude);
+            if (player == null || player.IsDead)
+                return;
+
+            if (DropKind == WorldDropKind.GearItem)
+            {
+                PlayerInventory inv = player.GetComponent<PlayerInventory>();
+                if (inv == null || inv.Container.Bag.Count >= InventoryContainer.BagCapacity)
+                {
+                    CombatEvents.RaiseStatusBanner("Inventory full! Salvage gear [I] first.");
+                    pickupRetryTimer = 0.5f;
+                    return;
+                }
+            }
+            else if (DropKind == WorldDropKind.PotionOrb && player.PotionCharges >= PlayerCombatant.MaxPotionCharges)
+            {
+                pickupRetryTimer = 0.5f;
+                return;
+            }
+
+            pickupRetryTimer = 0.5f;
+            syncOwner.RequestPickup(LootId);
+        }
+
+        private void SetupVisuals()
+        {
+            int playerSortingId = SortingLayer.NameToID("Player");
+
+            Sprite icon = null;
+            Color tint = Color.white;
+            bool showBeam = false;
+
+            switch (DropKind)
+            {
+                case WorldDropKind.GearItem:
+                    if (Item != null)
+                    {
+                        icon = Item.CachedIcon != null ? Item.CachedIcon : ItemIconRegistry.GetIcon(Item.BaseData?.IconResourceKey);
+                        tint = ItemInstance.GetRarityColor(Item.Rarity);
+                    }
+                    showBeam = true;
+                    break;
+                case WorldDropKind.UnstableEmber:
+                    icon = ItemIconRegistry.GetCurrencyIcon(CurrencyType.UnstableEmber);
+                    tint = new Color32(0xFF, 0x6B, 0x1A, 0xFF);
+                    showBeam = true;
+                    break;
+                case WorldDropKind.AshShards:
+                    icon = ItemIconRegistry.GetCurrencyIcon(CurrencyType.AshShards);
+                    tint = new Color(0.82f, 0.85f, 0.90f, 1f);
+                    break;
+                case WorldDropKind.PotionOrb:
+                    icon = ItemIconRegistry.GetPotionOrbIcon();
+                    tint = new Color32(0x3A, 0x5F, 0x43, 0xFF);
+                    break;
+            }
+
+            iconRenderer = GetComponent<SpriteRenderer>();
+            if (iconRenderer == null)
+                iconRenderer = gameObject.AddComponent<SpriteRenderer>();
+            iconRenderer.sprite = icon != null ? icon : GetFallbackIconSprite();
+            iconRenderer.color = icon != null ? Color.Lerp(Color.white, tint, 0.2f) : tint;
+            if (playerSortingId != 0)
+                iconRenderer.sortingLayerID = playerSortingId;
+            iconRenderer.sortingOrder = 8;
+            transform.localScale = icon == null ? Vector3.one * 0.45f : Vector3.one * 0.85f;
+
+            if (showBeam && beamRenderer == null)
+            {
+                var beamGo = new GameObject("RarityBeam");
+                beamGo.transform.SetParent(transform, false);
+                beamGo.transform.localPosition = new Vector3(0f, 0.85f, 0f);
+                beamGo.transform.localScale = new Vector3(0.22f, 1.8f, 1f);
+                beamRenderer = beamGo.AddComponent<SpriteRenderer>();
+                beamRenderer.sprite = GetBeamSprite();
+                beamRenderer.color = new Color(tint.r, tint.g, tint.b, 0.68f);
+                if (playerSortingId != 0)
+                    beamRenderer.sortingLayerID = playerSortingId;
+                beamRenderer.sortingOrder = 7;
+            }
+        }
+
+        private static Sprite GetFallbackIconSprite()
+        {
+            if (fallbackIconSprite != null) return fallbackIconSprite;
+            var tex = new Texture2D(16, 16, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+            {
+                bool border = x == 0 || y == 0 || x == 15 || y == 15;
+                tex.SetPixel(x, y, border ? Color.white : new Color(0.8f, 0.8f, 0.8f, 0.85f));
+            }
+            tex.Apply();
+            fallbackIconSprite = Sprite.Create(tex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.5f), 16f);
+            return fallbackIconSprite;
+        }
+
+        private static Sprite GetBeamSprite()
+        {
+            if (beamSprite != null) return beamSprite;
+            var tex = new Texture2D(4, 32, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            for (int y = 0; y < 32; y++)
+            {
+                float alpha = Mathf.Pow(1f - (y / 31f), 1.6f);
+                for (int x = 0; x < 4; x++)
+                {
+                    float edge = (x == 0 || x == 3) ? 0.45f : 1f;
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha * edge));
+                }
+            }
+            tex.Apply();
+            beamSprite = Sprite.Create(tex, new Rect(0, 0, 4, 32), new Vector2(0.5f, 0.1f), 16f);
+            return beamSprite;
+        }
+    }
+}

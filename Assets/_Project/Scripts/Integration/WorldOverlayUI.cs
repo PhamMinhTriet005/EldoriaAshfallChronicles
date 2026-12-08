@@ -366,6 +366,25 @@ namespace Eldoria.Integration
                 DrawObsidianBox(box, null, goldBorder: false);
                 GUI.Label(box, richTag, eliteTagStyle);
             }
+
+            NetworkEnemyProxy[] netProxies = FindObjectsByType<NetworkEnemyProxy>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < netProxies.Length; i++)
+            {
+                NetworkEnemyProxy proxy = netProxies[i];
+                if (proxy == null || proxy.IsDead || !proxy.IsElite || proxy.EliteAffixes.Count == 0) continue;
+
+                string richTag = CorruptedEliteDecorator.FormatAffixRichTag(proxy.EliteAffixes);
+                if (string.IsNullOrEmpty(richTag)) continue;
+
+                Vector3 worldPos = proxy.transform.position + new Vector3(0f, 0.72f * proxy.transform.localScale.y, 0f);
+                Vector3 sp = cam.WorldToScreenPoint(worldPos);
+                if (sp.z <= 0f) continue;
+
+                float guiY = Screen.height - sp.y;
+                Rect box = new Rect(sp.x - 80f, guiY - 10f, 160f, 20f);
+                DrawObsidianBox(box, null, goldBorder: false);
+                GUI.Label(box, richTag, eliteTagStyle);
+            }
         }
 
         private void DrawInteractPrompt()

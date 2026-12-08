@@ -16,6 +16,10 @@ namespace Eldoria.Network
         [SerializeField] private bool matchAnyLocalSender = true;
 
         private float remainingSeconds;
+        private ulong lastSenderClientId;
+
+        public ulong LastSenderClientId => lastSenderClientId;
+        public bool IsVisible => remainingSeconds > 0f;
 
         public void Configure(Text textLabel, CanvasGroup group, ulong clientId, bool anyLocal = true)
         {
@@ -58,7 +62,7 @@ namespace Eldoria.Network
             SetVisible(true);
         }
 
-        private void HandleChatMessage(ChatMessageData msg)
+        public void HandleChatMessage(ChatMessageData msg)
         {
             if (msg.SenderName == "System")
                 return;
@@ -66,6 +70,7 @@ namespace Eldoria.Network
             if (!matchAnyLocalSender && msg.SenderClientId != ownerClientId)
                 return;
 
+            lastSenderClientId = msg.SenderClientId;
             ShowMessage($"[{msg.Channel}] {msg.SenderName}: {msg.Body}");
         }
 

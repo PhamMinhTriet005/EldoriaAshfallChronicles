@@ -687,8 +687,7 @@ namespace Eldoria.UI.Editor
 
             GameObject logWell = CreateRectPanel(chatBox, "ChatLogWell", new Color(0.04f, 0.05f, 0.07f, 0.92f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(496f, 132f));
             AddFrameOutline(logWell, new Color(0.28f, 0.22f, 0.12f, 0.8f), 1f);
-            Text chatLog = CreateLabel(logWell, "ChatLog", "[System] Entered the realm.", 12, TextLight, font, Vector2.zero, new Vector2(480f, 122f));
-            chatLog.alignment = TextAnchor.LowerLeft;
+            Text chatLog = CreateScrollableChatLog(logWell, font, barSprite);
 
             InputField chatInput = CreateInputField(chatBox, "ChatInput", "", "Message...", font, null, new Vector2(-46f, -84f), new Vector2(398f, 34f));
             Button sendBtn = CreateButton(chatBox, "Btn_SendChat", "Send", BtnPrimary, boldFont, null, new Vector2(204f, -84f), new Vector2(86f, 34f));
@@ -1236,6 +1235,81 @@ namespace Eldoria.UI.Editor
             slider.handleRect = handle.GetComponent<RectTransform>();
             slider.targetGraphic = handle.GetComponent<Image>();
             return slider;
+        }
+
+        private static Text CreateScrollableChatLog(GameObject logWell, Font font, Sprite solidSprite)
+        {
+            var vpGo = new GameObject("ChatViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+            vpGo.transform.SetParent(logWell.transform, false);
+            var vpRt = vpGo.GetComponent<RectTransform>();
+            vpRt.anchorMin = Vector2.zero;
+            vpRt.anchorMax = Vector2.one;
+            vpRt.offsetMin = new Vector2(8f, 5f);
+            vpRt.offsetMax = new Vector2(-18f, -5f);
+            var vpImg = vpGo.GetComponent<Image>();
+            vpImg.color = new Color(0f, 0f, 0f, 0.001f);
+            vpImg.raycastTarget = true;
+
+            Text chatLog = CreateLabel(vpGo, "ChatLog", "[System] Entered the realm.", 12, TextLight, font, Vector2.zero, Vector2.zero);
+            RectTransform textRt = chatLog.rectTransform;
+            textRt.anchorMin = new Vector2(0f, 1f);
+            textRt.anchorMax = new Vector2(1f, 1f);
+            textRt.pivot = new Vector2(0.5f, 1f);
+            textRt.anchoredPosition = Vector2.zero;
+            textRt.sizeDelta = Vector2.zero;
+            chatLog.alignment = TextAnchor.UpperLeft;
+            chatLog.horizontalOverflow = HorizontalWrapMode.Wrap;
+            chatLog.verticalOverflow = VerticalWrapMode.Overflow;
+            chatLog.raycastTarget = false;
+
+            var fitter = chatLog.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var sbGo = new GameObject("ChatScrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            sbGo.transform.SetParent(logWell.transform, false);
+            var sbRt = sbGo.GetComponent<RectTransform>();
+            sbRt.anchorMin = new Vector2(1f, 0f);
+            sbRt.anchorMax = new Vector2(1f, 1f);
+            sbRt.pivot = new Vector2(1f, 0.5f);
+            sbRt.anchoredPosition = new Vector2(-4f, 0f);
+            sbRt.sizeDelta = new Vector2(10f, -10f);
+            var sbBg = sbGo.GetComponent<Image>();
+            sbBg.sprite = solidSprite;
+            sbBg.color = new Color(0.03f, 0.04f, 0.06f, 0.85f);
+
+            var slidingArea = new GameObject("SlidingArea", typeof(RectTransform));
+            slidingArea.transform.SetParent(sbGo.transform, false);
+            var slideRt = slidingArea.GetComponent<RectTransform>();
+            slideRt.anchorMin = Vector2.zero;
+            slideRt.anchorMax = Vector2.one;
+            slideRt.offsetMin = new Vector2(1f, 2f);
+            slideRt.offsetMax = new Vector2(-1f, -2f);
+
+            var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handleGo.transform.SetParent(slidingArea.transform, false);
+            var handleRt = handleGo.GetComponent<RectTransform>();
+            handleRt.sizeDelta = Vector2.zero;
+            var handleImg = handleGo.GetComponent<Image>();
+            handleImg.sprite = solidSprite;
+            handleImg.color = new Color(0.66f, 0.49f, 0.22f, 0.92f);
+
+            var scrollbar = sbGo.GetComponent<Scrollbar>();
+            scrollbar.targetGraphic = handleImg;
+            scrollbar.handleRect = handleRt;
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+            var scroll = logWell.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 24f;
+            scroll.viewport = vpRt;
+            scroll.content = textRt;
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+
+            return chatLog;
         }
 
         private static void DestroyIfPresent(string objectName)

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using Eldoria.AI;
 using Eldoria.AI.Dungeon;
 using Eldoria.AI.Sandbox;
@@ -42,6 +44,7 @@ namespace Eldoria.Integration
         [SerializeField] private RemoteAllyVisualController remoteAllies;
         [SerializeField] private FloatingDamageNumbersController floatingDamageNumbers;
         [SerializeField] private NetworkEnemySyncController enemySync;
+        [SerializeField] private NetworkLootSyncController lootSync;
         [SerializeField] private MinimapController minimap;
 
         private PlayerCombatant combatant;
@@ -51,6 +54,9 @@ namespace Eldoria.Integration
         private PlayerProgression progression;
         private PlayerInventory inventory;
         private M2SandboxUI m2SandboxUi;
+        private FloatingChatBubble floatingBubble;
+        private static readonly FieldInfo CombatantFactionField =
+            typeof(PlayerCombatant).GetField("faction", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private bool bound;
         private bool wasCombatScreen;
@@ -110,7 +116,8 @@ namespace Eldoria.Integration
             RemoteAllyVisualController allies = null,
             FloatingDamageNumbersController floatingNumbers = null,
             NetworkEnemySyncController enemySyncCtrl = null,
-            MinimapController minimapCtrl = null)
+            MinimapController minimapCtrl = null,
+            NetworkLootSyncController lootSyncCtrl = null)
         {
             m2Bootstrap = bootstrap;
             mapModeController = mapMode;
@@ -126,13 +133,26 @@ namespace Eldoria.Integration
             remoteAllies = allies;
             floatingDamageNumbers = floatingNumbers;
             enemySync = enemySyncCtrl;
+            lootSync = lootSyncCtrl;
             minimap = minimapCtrl;
             if (enemySync != null)
                 enemySync.Configure(zoneRouter);
+            if (lootSync != null)
+                lootSync.Configure(zoneRouter);
             if (minimap != null)
                 minimap.Configure(screenFlow, zoneRouter, settingsOverlay, worldOverlay, m2Bootstrap, mapModeController, remoteAllies, enemySync);
             if (screenFlow != null)
                 screenFlow.ExternalModalBlockingCheck = () => worldOverlay != null && worldOverlay.IsBlockingCombatInput;
+        }
+
+        private void OnEnable()
+        {
+            NetworkPlayerAvatar.NetworkPlayerDamageReceived += HandleIncomingNetworkPlayerDamage;
+        }
+
+        private void OnDisable()
+        {
+            NetworkPlayerAvatar.NetworkPlayerDamageReceived -= HandleIncomingNetworkPlayerDamage;
         }
 
         private void OnDestroy()
@@ -168,7 +188,11 @@ namespace Eldoria.Integration
             controller.ReadLocalInput = inCombat && !typingInUi && !settingsOpen && !overlayBlocking;
             combatant.PvPEnabled = pvpController != null && pvpController.IsPvPEnabled;
             if (activeAvatar != null)
+            {
                 combatant.ClientId = activeAvatar.NetworkOwnerClientId;
+                if (CombatantFactionField != null && combatant.Faction != activeAvatar.Faction)
+                    CombatantFactionField.SetValue(combatant, activeAvatar.Faction);
+            }
 
             if (inHubMenu && !wasHubScreen)
             {
@@ -262,6 +286,12 @@ namespace Eldoria.Integration
                 enemySync = gameObject.AddComponent<NetworkEnemySyncController>();
             enemySync.Configure(zoneRouter);
 
+            if (lootSync == null)
+                lootSync = GetComponent<NetworkLootSyncController>();
+            if (lootSync == null)
+                lootSync = gameObject.AddComponent<NetworkLootSyncController>();
+            lootSync.Configure(zoneRouter);
+
             if (minimap == null)
                 minimap = GetComponent<MinimapController>();
             if (minimap == null)
@@ -281,7 +311,12 @@ namespace Eldoria.Integration
             if (caster != null)
             {
                 caster.SkillStarted += HandleSkillStarted;
+                caster.SkillReleased += HandleSkillReleased;
                 caster.SkillHit += HandleSkillHit;
+            }
+            if (controller != null)
+            {
+                controller.Dodged += HandlePlayerDodged;
             }
             if (combatant != null)
             {
@@ -330,7 +365,12 @@ namespace Eldoria.Integration
             if (caster != null)
             {
                 caster.SkillStarted -= HandleSkillStarted;
+                caster.SkillReleased -= HandleSkillReleased;
                 caster.SkillHit -= HandleSkillHit;
+            }
+            if (controller != null)
+            {
+                controller.Dodged -= HandlePlayerDodged;
             }
             if (combatant != null)
             {
@@ -458,7 +498,24 @@ namespace Eldoria.Integration
             }
 
             if (kb.f5Key.wasPressedThisFrame)
-                m2Bootstrap?.ResetFullDungeon();
+            {
+                bool isClientOnly = activeAvatar != null && activeAvatar.IsNetworkSpawned && !IsServerListening();
+                if (!isClientOnly)
+                {
+                    m2Bootstrap?.ResetFullDungeon();
+                    activeAvatar?.BroadcastDungeonReset();
+                }
+            }
+        }
+
+        private static bool IsServerListening()
+        {
+#if ELDORIA_NGO
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            return nm == null || !nm.IsListening || nm.IsServer;
+#else
+            return true;
+#endif
         }
 
         private void SwitchClassFromHotkey(NetworkPlayerAvatar activeAvatar, CharacterClassType classType, int level)
@@ -735,7 +792,37 @@ namespace Eldoria.Integration
             if (floatingBubbleRect == null || combatant == null || Camera.main == null)
                 return;
 
-            Vector3 screenPos = Camera.main.WorldToScreenPoint(combatant.transform.position + Vector3.up * 1.4f);
+            if (floatingBubble == null)
+                floatingBubble = floatingBubbleRect.GetComponent<FloatingChatBubble>();
+
+            Vector3 targetWorldPos = combatant.transform.position + Vector3.up * 1.4f;
+            if (floatingBubble != null && floatingBubble.IsVisible)
+            {
+                NetworkPlayerAvatar localAvatar = ResolveActiveAvatar();
+                ulong localId = localAvatar != null ? localAvatar.NetworkOwnerClientId : CoreInterfaceBridge.GetLocalClientIdOrDefault();
+                if (floatingBubble.LastSenderClientId != localId && remoteAllies != null)
+                {
+                    ZoneId activeZone = zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders;
+                    IReadOnlyList<NetworkPlayerAvatar> avatars = remoteAllies.SpawnedAvatars;
+                    for (int i = 0; i < avatars.Count; i++)
+                    {
+                        NetworkPlayerAvatar av = avatars[i];
+                        if (av == null || av.NetworkOwnerClientId != floatingBubble.LastSenderClientId)
+                            continue;
+
+                        if (av.CurrentZone != activeZone)
+                        {
+                            floatingBubbleRect.position = new Vector3(-9999f, -9999f, 0f);
+                            return;
+                        }
+
+                        targetWorldPos = av.transform.position + Vector3.up * 1.4f;
+                        break;
+                    }
+                }
+            }
+
+            Vector3 screenPos = Camera.main.WorldToScreenPoint(targetWorldPos);
             if (screenPos.z >= 0f)
                 floatingBubbleRect.position = screenPos;
         }
@@ -749,6 +836,70 @@ namespace Eldoria.Integration
                 ? AudioCueId.SfxFireCast
                 : AudioCueId.SfxMeleeSwing;
             audioMix.PlaySfx(cue);
+        }
+
+        private void HandleSkillReleased(SkillDefinition skill)
+        {
+            if (skill == null || combatant == null || controller == null)
+                return;
+
+            NetworkPlayerAvatar activeAvatar = ResolveActiveAvatar();
+            if (activeAvatar == null || !activeAvatar.IsNetworkSpawned)
+                return;
+
+            byte zoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
+            activeAvatar.BroadcastSkillCast(
+                zoneByte,
+                (byte)combatant.ClassType,
+                (byte)skill.Slot,
+                combatant.transform.position,
+                controller.AimDirection);
+        }
+
+        private void HandlePlayerDodged()
+        {
+            if (combatant == null || controller == null)
+                return;
+
+            NetworkPlayerAvatar activeAvatar = ResolveActiveAvatar();
+            if (activeAvatar == null || !activeAvatar.IsNetworkSpawned)
+                return;
+
+            byte zoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
+            activeAvatar.BroadcastSkillCast(
+                zoneByte,
+                (byte)combatant.ClassType,
+                RemoteAllyVisualController.DodgeSlotSentinel,
+                combatant.transform.position,
+                controller.AimDirection);
+        }
+
+        private void HandleIncomingNetworkPlayerDamage(NetworkIncomingDamagePacket packet)
+        {
+            if (combatant == null || combatant.IsDead)
+                return;
+
+            NetworkPlayerAvatar activeAvatar = ResolveActiveAvatar();
+            if (activeAvatar == null || !activeAvatar.IsNetworkSpawned || packet.TargetClientId != activeAvatar.NetworkOwnerClientId)
+                return;
+
+            var payload = new DamagePayload
+            {
+                AttackerClientId = packet.AttackerClientId,
+                AttackerFaction = (FactionType)packet.AttackerFactionByte,
+                AttackerLevel = packet.AttackerLevel,
+                WeaponDamage = packet.WeaponDamage,
+                PrimaryAttribute = packet.PrimaryAttribute,
+                SkillMultiplier = packet.SkillMultiplier,
+                CritChance = packet.CritChance,
+                CritDamageBonus = packet.CritDamageBonus,
+                PoiseDamage = packet.PoiseDamage,
+                Type = (DamageType)packet.DamageTypeByte,
+                IsPvP = packet.IsPvP,
+                HitOrigin = packet.HitOrigin
+            };
+
+            combatant.ReceiveDamageServer(payload, out _, out _);
         }
 
         private void HandleSkillHit(SkillDefinition skill, HitResult hit)

@@ -10,6 +10,7 @@
         "Eldoria.AI",
         "Eldoria.Combat",
         "Eldoria.Network",
+        "Eldoria.UI",
         "Eldoria.Integration",
         "UnityEngine.UI"
     ],
