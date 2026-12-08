@@ -1,3 +1,4 @@
+using System;
 using Eldoria.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -23,6 +24,9 @@ namespace Eldoria.Network
         [SerializeField] private bool allowKeyboardMovement = true;
 
         public static NetworkPlayerAvatar LocalInstance { get; private set; }
+        public static event Action<ChatMessageData> NetworkChatReceived;
+        public static event Action<NetworkEnemySnapshotBatch> NetworkEnemiesSynced;
+        public static event Action<NetworkEnemyHitRequest> NetworkEnemyHitRequested;
 
         [Header("Offline Backing State")]
         [SerializeField] private string displayName = "Ashborn";
@@ -503,6 +507,33 @@ namespace Eldoria.Network
             };
         }
 
+        public void SubmitChatMessage(ChatChannel channel, ulong senderId, string senderName, string targetName, string body)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned)
+            {
+                SubmitChatServerRpc((byte)channel, senderId, senderName ?? "Ashborn", targetName ?? string.Empty, body ?? string.Empty);
+                return;
+            }
+#endif
+        }
+
+        public void BroadcastEnemiesSnapshot(NetworkEnemySnapshotBatch batch)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsServer)
+                SyncEnemiesClientRpc(batch);
+#endif
+        }
+
+        public void SubmitEnemyHit(NetworkEnemyHitRequest request)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned)
+                SubmitEnemyHitServerRpc(request);
+#endif
+        }
+
         public void PublishSnapshotIfLocal()
         {
             if (!suppressLocalHudPublish && IsLocalAuthority())
@@ -556,6 +587,38 @@ namespace Eldoria.Network
         private void SyncRuntimeStateServerRpc(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur)
         {
             ApplyServerRuntimeState(worldPos, isFacingLeft, newLevel, hp, hpMax, emberCur);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void SubmitChatServerRpc(byte channelByte, ulong senderId, FixedString64Bytes senderName, FixedString64Bytes targetName, FixedString128Bytes rawBody)
+        {
+            BroadcastChatClientRpc(channelByte, senderId, senderName, targetName, rawBody);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void BroadcastChatClientRpc(byte channelByte, ulong senderId, FixedString64Bytes senderName, FixedString64Bytes targetName, FixedString128Bytes cleanBody)
+        {
+            NetworkChatReceived?.Invoke(new ChatMessageData
+            {
+                Channel = (ChatChannel)channelByte,
+                SenderClientId = senderId,
+                SenderName = senderName.ToString(),
+                TargetName = targetName.ToString(),
+                Body = cleanBody.ToString(),
+                TimestampUtcSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+            });
+        }
+
+        [Rpc(SendTo.NotServer)]
+        private void SyncEnemiesClientRpc(NetworkEnemySnapshotBatch batch)
+        {
+            NetworkEnemiesSynced?.Invoke(batch);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        private void SubmitEnemyHitServerRpc(NetworkEnemyHitRequest request)
+        {
+            NetworkEnemyHitRequested?.Invoke(request);
         }
 
         private void ApplyServerRuntimeState(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur)

@@ -67,6 +67,8 @@ namespace Eldoria.Integration.Editor
             var bagOverlay = integrationRoot.AddComponent<InventoryBagOverlayUI>();
             var overlay = integrationRoot.AddComponent<WorldOverlayUI>();
             var remoteAllies = integrationRoot.AddComponent<RemoteAllyVisualController>();
+            var floatingNumbers = integrationRoot.AddComponent<FloatingDamageNumbersController>();
+            var enemySync = integrationRoot.AddComponent<NetworkEnemySyncController>();
             var bridge = integrationRoot.AddComponent<WorldHudBridge>();
 
             var bootstrap = Object.FindFirstObjectByType<M2DungeonBootstrap>(FindObjectsInactive.Include);
@@ -93,11 +95,13 @@ namespace Eldoria.Integration.Editor
                 FirstAnimationFrame("Assets/_Project/Art/Animations/HellBlade/IdleDown.anim")
             };
 
+            Sprite[] enemyArchetypeSprites = ExtractArchetypeSprites(bootstrap);
             remoteAllies.Configure(party, router, classIdleSprites);
+            enemySync.Configure(router, enemyArchetypeSprites);
             overlay.Configure(flow, settings, quickTestDock, bootstrap, mapMode, bagOverlay);
             bridge.Configure(
                 bootstrap, mapMode, flow, router, pvp, settings, avatar, audio,
-                bubbleRect, quickTestDock, overlay, remoteAllies);
+                bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers, enemySync);
 
             EditorSceneManager.SaveScene(mainScene, IntegratedScenePath);
             Debug.Log("[IntegrationSceneBuilder] Built Eldoria_Integrated.unity (M1 + M2 + M3 + Bag + LAN Co-op) cleanly!");
@@ -131,6 +135,22 @@ namespace Eldoria.Integration.Editor
                     return go;
             }
             return null;
+        }
+
+        private static Sprite[] ExtractArchetypeSprites(M2DungeonBootstrap bootstrap)
+        {
+            if (bootstrap == null)
+                return null;
+
+            var so = new SerializedObject(bootstrap);
+            SerializedProperty prop = so.FindProperty("archetypeSprites");
+            if (prop == null || !prop.isArray || prop.arraySize == 0)
+                return null;
+
+            var sprites = new Sprite[prop.arraySize];
+            for (int i = 0; i < prop.arraySize; i++)
+                sprites[i] = prop.GetArrayElementAtIndex(i).objectReferenceValue as Sprite;
+            return sprites;
         }
 
         private static Sprite FirstAnimationFrame(string clipPath)

@@ -1,5 +1,9 @@
 using System;
 using Eldoria.Core;
+using UnityEngine;
+#if ELDORIA_NGO
+using Unity.Netcode;
+#endif
 
 namespace Eldoria.Network
 {
@@ -115,6 +119,109 @@ namespace Eldoria.Network
         public float EmberCost;
         public bool IsUnlocked;
         public bool HasEnoughEmber;
+    }
+
+    [Serializable]
+    public struct NetworkEnemyState
+#if ELDORIA_NGO
+        : INetworkSerializable
+#endif
+    {
+        public int EnemyId;
+        public byte ArchetypeByte;
+        public byte ZoneByte;
+        public Vector2 Position;
+        public bool FacingLeft;
+        public bool IsElite;
+        public bool IsStaggered;
+        public int CurrentHp;
+        public int MaxHp;
+        public float CurrentPoise;
+        public float MaxPoise;
+        public byte Phase;
+
+#if ELDORIA_NGO
+        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            serializer.SerializeValue(ref EnemyId);
+            serializer.SerializeValue(ref ArchetypeByte);
+            serializer.SerializeValue(ref ZoneByte);
+            serializer.SerializeValue(ref Position);
+            serializer.SerializeValue(ref FacingLeft);
+            serializer.SerializeValue(ref IsElite);
+            serializer.SerializeValue(ref IsStaggered);
+            serializer.SerializeValue(ref CurrentHp);
+            serializer.SerializeValue(ref MaxHp);
+            serializer.SerializeValue(ref CurrentPoise);
+            serializer.SerializeValue(ref MaxPoise);
+            serializer.SerializeValue(ref Phase);
+        }
+#endif
+    }
+
+    [Serializable]
+    public struct NetworkEnemySnapshotBatch
+#if ELDORIA_NGO
+        : INetworkSerializable
+#endif
+    {
+        public byte ClearedZoneMask;
+        public NetworkEnemyState[] Enemies;
+
+#if ELDORIA_NGO
+        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            serializer.SerializeValue(ref ClearedZoneMask);
+            int count = Enemies != null ? Enemies.Length : 0;
+            serializer.SerializeValue(ref count);
+            if (serializer.IsReader)
+                Enemies = count > 0 ? new NetworkEnemyState[count] : Array.Empty<NetworkEnemyState>();
+            for (int i = 0; i < count; i++)
+                Enemies[i].NetworkSerialize(serializer);
+        }
+#endif
+    }
+
+    [Serializable]
+    public struct NetworkEnemyHitRequest
+#if ELDORIA_NGO
+        : INetworkSerializable
+#endif
+    {
+        public int EnemyId;
+        public ulong AttackerClientId;
+        public byte AttackerFactionByte;
+        public byte AttackerLevel;
+        public float WeaponDamage;
+        public float PrimaryAttribute;
+        public float SkillMultiplier;
+        public float CritChance;
+        public float CritDamageBonus;
+        public float PoiseDamage;
+        public byte DamageTypeByte;
+        public bool IsPvP;
+        public Vector2 HitOrigin;
+        public float KnockbackImpulse;
+
+#if ELDORIA_NGO
+        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            serializer.SerializeValue(ref EnemyId);
+            serializer.SerializeValue(ref AttackerClientId);
+            serializer.SerializeValue(ref AttackerFactionByte);
+            serializer.SerializeValue(ref AttackerLevel);
+            serializer.SerializeValue(ref WeaponDamage);
+            serializer.SerializeValue(ref PrimaryAttribute);
+            serializer.SerializeValue(ref SkillMultiplier);
+            serializer.SerializeValue(ref CritChance);
+            serializer.SerializeValue(ref CritDamageBonus);
+            serializer.SerializeValue(ref PoiseDamage);
+            serializer.SerializeValue(ref DamageTypeByte);
+            serializer.SerializeValue(ref IsPvP);
+            serializer.SerializeValue(ref HitOrigin);
+            serializer.SerializeValue(ref KnockbackImpulse);
+        }
+#endif
     }
 
     /// <summary>

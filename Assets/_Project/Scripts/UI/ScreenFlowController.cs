@@ -57,6 +57,7 @@ namespace Eldoria.UI
         private FactionType pendingFaction = FactionType.AshesOrder;
         private GameScreenId currentScreen = GameScreenId.Login;
         private bool pendingClientJoin;
+        private bool isSessionRequestInFlight;
         private float pendingJoinTimeout;
         private string pendingJoinAddress = string.Empty;
         private string cachedHostLanIp = string.Empty;
@@ -188,9 +189,12 @@ namespace Eldoria.UI
                     pendingJoinTimeout -= Time.unscaledDeltaTime;
                     if (nm == null || !nm.IsClient || pendingJoinTimeout <= 0f)
                     {
+                        bool wasRelay = sessionController != null && sessionController.IsUsingRelay;
                         pendingClientJoin = false;
                         sessionController?.Shutdown();
-                        HandleSessionStatus($"No server found at {pendingJoinAddress}");
+                        HandleSessionStatus(wasRelay
+                            ? $"Relay connection timed out ({pendingJoinAddress})"
+                            : $"No server found at {pendingJoinAddress}");
                     }
 #else
                     pendingClientJoin = false;
@@ -323,8 +327,7 @@ namespace Eldoria.UI
                 hostIpBannerRoot.SetActive(isHosting);
             if (isHosting)
             {
-                if (string.IsNullOrEmpty(cachedHostLanIp))
-                    cachedHostLanIp = NetworkSessionController.GetLocalLanIPv4();
+                cachedHostLanIp = sessionController.ActiveRoomCode;
                 if (hostIpLabel != null)
                     hostIpLabel.text = $"ROOM CODE:  {cachedHostLanIp}";
                 if (copyHostIpButtonLabel != null)
@@ -334,7 +337,9 @@ namespace Eldoria.UI
 
         public void CopyHostIpToClipboard()
         {
-            if (string.IsNullOrEmpty(cachedHostLanIp))
+            if (sessionController != null && sessionController.IsConnected && !sessionController.IsOfflineSandbox)
+                cachedHostLanIp = sessionController.ActiveRoomCode;
+            else if (string.IsNullOrEmpty(cachedHostLanIp))
                 cachedHostLanIp = NetworkSessionController.GetLocalLanIPv4();
             GUIUtility.systemCopyBuffer = cachedHostLanIp;
             if (copyHostIpButtonLabel != null)
@@ -368,29 +373,83 @@ namespace Eldoria.UI
             EnterZone(ZoneId.SanctuaryOfCinders);
         }
 
-        public void StartHostAndProceed()
+        public async void StartHostAndProceed()
         {
+            if (isSessionRequestInFlight)
+                return;
+
+            isSessionRequestInFlight = true;
             pendingClientJoin = false;
-            string address = ReadAddress();
-            if (sessionController != null)
-                sessionController.StartHost(address, NetworkSessionController.DefaultPort);
-            ShowScreen(GameScreenId.CharacterSelect);
+            try
+            {
+                if (!HasValidPlayerName())
+                    return;
+
+                string address = ReadAddress();
+                if (sessionController != null)
+                {
+                    bool ok = await sessionController.StartRelayHostAsync(address, NetworkSessionController.DefaultPort);
+                    if (this == null || !ok)
+                        return;
+                    cachedHostLanIp = sessionController.ActiveRoomCode;
+                }
+
+                if (this != null)
+                    ShowScreen(GameScreenId.CharacterSelect);
+            }
+            finally
+            {
+                isSessionRequestInFlight = false;
+            }
         }
 
-        public void JoinClientAndProceed()
+        public async void JoinClientAndProceed()
         {
-            string address = ReadAddress();
-            bool started = sessionController != null && sessionController.StartClient(address, NetworkSessionController.DefaultPort);
-            if (!started)
-            {
-                pendingClientJoin = false;
-                HandleSessionStatus("Unable to connect");
+            if (isSessionRequestInFlight)
                 return;
-            }
 
-            pendingClientJoin = true;
-            pendingJoinAddress = address;
-            pendingJoinTimeout = 4.5f;
+            isSessionRequestInFlight = true;
+            pendingClientJoin = false;
+            try
+            {
+                if (!HasValidPlayerName())
+                    return;
+
+                string rawInput = serverAddressInput != null ? serverAddressInput.text.Trim() : string.Empty;
+                if (string.IsNullOrWhiteSpace(rawInput))
+                {
+                    HandleSessionStatus("Enter a 6-char Room Code");
+                    return;
+                }
+
+                string target = rawInput;
+                if (sessionController == null)
+                {
+                    HandleSessionStatus("Unable to connect");
+                    return;
+                }
+
+                bool started = await sessionController.JoinSmartAsync(target, NetworkSessionController.DefaultPort);
+                if (this == null)
+                    return;
+
+                if (!started)
+                {
+                    if (sessionStatusLabel != null && string.IsNullOrEmpty(sessionStatusLabel.text))
+                        HandleSessionStatus("Unable to connect");
+                    return;
+                }
+
+                pendingClientJoin = true;
+                pendingJoinAddress = NetworkSessionController.IsLikelyIpAddress(target)
+                    ? target
+                    : NetworkSessionController.NormalizeJoinCode(target);
+                pendingJoinTimeout = sessionController.IsUsingRelay ? 10.0f : 4.5f;
+            }
+            finally
+            {
+                isSessionRequestInFlight = false;
+            }
         }
 
         public void StartOfflineAndProceed()
@@ -465,6 +524,16 @@ namespace Eldoria.UI
             cachedHostLanIp = string.Empty;
             sessionController?.Shutdown();
             ShowScreen(GameScreenId.Login);
+        }
+
+        private bool HasValidPlayerName()
+        {
+            if (playerNameInput == null || !string.IsNullOrWhiteSpace(playerNameInput.text))
+                return true;
+
+            HandleSessionStatus("Please enter your character name");
+            playerNameInput.ActivateInputField();
+            return false;
         }
 
         private string ReadAddress()
