@@ -1,5 +1,6 @@
 using Eldoria.AI.Dungeon;
 using Eldoria.Audio;
+using Eldoria.Gameplay;
 using Eldoria.Network;
 using Eldoria.UI;
 using UnityEditor;
@@ -69,6 +70,8 @@ namespace Eldoria.Integration.Editor
             var remoteAllies = integrationRoot.AddComponent<RemoteAllyVisualController>();
             var floatingNumbers = integrationRoot.AddComponent<FloatingDamageNumbersController>();
             var enemySync = integrationRoot.AddComponent<NetworkEnemySyncController>();
+            var lootSync = integrationRoot.AddComponent<NetworkLootSyncController>();
+            var minimap = integrationRoot.AddComponent<MinimapController>();
             var bridge = integrationRoot.AddComponent<WorldHudBridge>();
 
             var bootstrap = Object.FindFirstObjectByType<M2DungeonBootstrap>(FindObjectsInactive.Include);
@@ -95,13 +98,36 @@ namespace Eldoria.Integration.Editor
                 FirstAnimationFrame("Assets/_Project/Art/Animations/HellBlade/IdleDown.anim")
             };
 
+            RuntimeAnimatorController[] classAnimators =
+            {
+                AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Project/Art/Animations/AshWarden/AshWarden.controller"),
+                AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Project/Art/Animations/FlameWeaver/Flame Weaver.controller"),
+                AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Project/Art/Animations/HellBlade/HellBlade.controller")
+            };
+
+            ClassDefinition[] classDefs =
+            {
+                AssetDatabase.LoadAssetAtPath<ClassDefinition>("Assets/_Project/Prefabs/Player/Classes/Class_AshWarden.asset"),
+                AssetDatabase.LoadAssetAtPath<ClassDefinition>("Assets/_Project/Prefabs/Player/Classes/Class_FlameWeaver.asset"),
+                AssetDatabase.LoadAssetAtPath<ClassDefinition>("Assets/_Project/Prefabs/Player/Classes/Class_Hellblade.asset")
+            };
+
+            SkillVfxSet[] classVfxSets =
+            {
+                AssetDatabase.LoadAssetAtPath<SkillVfxSet>("Assets/_Project/Art/VFX/Skills/AshWarden/AshWarden_SkillVfx.asset"),
+                AssetDatabase.LoadAssetAtPath<SkillVfxSet>("Assets/_Project/Art/VFX/Skills/FlameWeaver/FlameWeaver_SkillVfx.asset"),
+                AssetDatabase.LoadAssetAtPath<SkillVfxSet>("Assets/_Project/Art/VFX/Skills/Hellblade/Hellblade_SkillVfx.asset")
+            };
+
             Sprite[] enemyArchetypeSprites = ExtractArchetypeSprites(bootstrap);
-            remoteAllies.Configure(party, router, classIdleSprites);
+            remoteAllies.Configure(party, router, classIdleSprites, classAnimators, classDefs, classVfxSets);
             enemySync.Configure(router, enemyArchetypeSprites);
+            lootSync.Configure(router);
             overlay.Configure(flow, settings, quickTestDock, bootstrap, mapMode, bagOverlay);
+            minimap.Configure(flow, router, settings, overlay, bootstrap, mapMode, remoteAllies, enemySync);
             bridge.Configure(
                 bootstrap, mapMode, flow, router, pvp, settings, avatar, audio,
-                bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers, enemySync);
+                bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers, enemySync, minimap, lootSync);
 
             EditorSceneManager.SaveScene(mainScene, IntegratedScenePath);
             Debug.Log("[IntegrationSceneBuilder] Built Eldoria_Integrated.unity (M1 + M2 + M3 + Bag + LAN Co-op) cleanly!");

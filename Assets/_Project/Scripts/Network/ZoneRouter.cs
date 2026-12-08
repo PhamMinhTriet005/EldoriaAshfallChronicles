@@ -54,6 +54,12 @@ namespace Eldoria.Network
             M3EventBus.RaiseZoneChanged(currentZone);
         }
 
+        public void SetSyncedRiftState(bool active, float remainingSeconds)
+        {
+            isRiftActive = active;
+            riftRemainingSeconds = Mathf.Clamp(remainingSeconds, 0f, RiftDurationSeconds);
+        }
+
         public static string GetDisplayName(ZoneId zone)
         {
             return zone switch
