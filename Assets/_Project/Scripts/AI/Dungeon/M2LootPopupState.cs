@@ -193,6 +193,12 @@ namespace Eldoria.AI.Dungeon
                 return false;
             }
 
+            if (e.SourceDrop != null && !e.SourceDrop.CanLocalPlayerLoot(out float rem))
+            {
+                CombatEvents.RaiseStatusBanner(WorldLootDrop.FormatLockedMessage(e.SourceDrop.OwnerName, rem));
+                return false;
+            }
+
             switch (e.Kind)
             {
                 case LootEntryKind.Gear:

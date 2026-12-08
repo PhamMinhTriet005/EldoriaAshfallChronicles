@@ -22,6 +22,8 @@ namespace Eldoria.Combat.Inventory
     [DisallowMultipleComponent]
     public class WorldLootDrop : MonoBehaviour, IInteractable
     {
+        public const float DefaultOwnershipLockSeconds = 10f;
+
         private static Sprite fallbackIconSprite;
         private static Sprite beamSprite;
 
@@ -42,9 +44,20 @@ namespace Eldoria.Combat.Inventory
         private static void ResetLootStaticHooks()
         {
             OnInteractIntercept = null;
+            ResolveLocalClientId = null;
+            ArePartyMatesResolver = null;
         }
 
         public static System.Func<WorldLootDrop, bool> OnInteractIntercept;
+        public static System.Func<ulong> ResolveLocalClientId;
+        public static System.Func<ulong, ulong, bool> ArePartyMatesResolver;
+
+        public ulong OwnerClientId { get; private set; }
+        public string OwnerName { get; private set; } = string.Empty;
+        public float OwnershipUnlockTime { get; private set; }
+        public bool IsPartyShared { get; private set; }
+        public bool HasOwnershipLock => !IsPartyShared && !string.IsNullOrEmpty(OwnerName) && Time.time < OwnershipUnlockTime;
+        public float OwnershipRemainingSeconds => HasOwnershipLock ? Mathf.Max(0f, OwnershipUnlockTime - Time.time) : 0f;
 
         public ItemInstance Item => item;
         public WorldDropKind DropKind => dropKind;
@@ -52,17 +65,64 @@ namespace Eldoria.Combat.Inventory
         public CurrencyType Currency => dropKind == WorldDropKind.UnstableEmber ? CurrencyType.UnstableEmber : CurrencyType.AshShards;
         public bool IsConsumed => consumed;
 
+        public void ConfigureOwnership(ulong ownerClientId, string ownerName, float lockDurationSeconds, bool isPartyShared)
+        {
+            OwnerClientId = ownerClientId;
+            OwnerName = ownerName ?? string.Empty;
+            IsPartyShared = isPartyShared;
+            OwnershipUnlockTime = (!isPartyShared && !string.IsNullOrEmpty(OwnerName) && lockDurationSeconds > 0f)
+                ? Time.time + lockDurationSeconds
+                : 0f;
+        }
+
+        public bool CanBeLootedBy(ulong claimerClientId, bool isPartyMateWithOwner, out float remainingSeconds)
+        {
+            if (IsPartyShared || !HasOwnershipLock || claimerClientId == OwnerClientId)
+            {
+                remainingSeconds = 0f;
+                return true;
+            }
+
+            remainingSeconds = OwnershipRemainingSeconds;
+            return false;
+        }
+
+        public bool CanLocalPlayerLoot(out float remainingSeconds)
+        {
+            ulong localId = ResolveLocalClientId != null ? ResolveLocalClientId() : 0UL;
+            bool sameParty = ArePartyMatesResolver != null && ArePartyMatesResolver(OwnerClientId, localId);
+            return CanBeLootedBy(localId, sameParty, out remainingSeconds);
+        }
+
+        public static string FormatLockedMessage(string ownerName, float remainingSeconds)
+        {
+            int secs = Mathf.Max(1, Mathf.CeilToInt(remainingSeconds));
+            return $"This item belongs to {ownerName} ({secs}s left)";
+        }
+
+        public static string FormatLockedPrompt(string ownerName, float remainingSeconds)
+        {
+            int secs = Mathf.Max(1, Mathf.CeilToInt(remainingSeconds));
+            return $"Belongs to {ownerName} ({secs}s)";
+        }
+
         public string InteractPrompt
         {
             get
             {
+                string basePrompt;
                 if (dropKind == WorldDropKind.GearItem && item != null)
-                    return $"[G] Pick up {item.DisplayName} ({item.Rarity})";
-                if (dropKind == WorldDropKind.AshShards)
-                    return $"[G] {currencyAmount} Ash Shards";
-                if (dropKind == WorldDropKind.UnstableEmber)
-                    return $"[G] {currencyAmount} Unstable Ember";
-                return "[G] Health Potion Orb";
+                    basePrompt = $"[G] Pick up {item.DisplayName} ({item.Rarity})";
+                else if (dropKind == WorldDropKind.AshShards)
+                    basePrompt = $"[G] {currencyAmount} Ash Shards";
+                else if (dropKind == WorldDropKind.UnstableEmber)
+                    basePrompt = $"[G] {currencyAmount} Unstable Ember";
+                else
+                    basePrompt = "[G] Health Potion Orb";
+
+                if (!CanLocalPlayerLoot(out float rem))
+                    return $"{basePrompt} — {FormatLockedPrompt(OwnerName, rem)}";
+                return basePrompt;
             }
         }
 
@@ -164,6 +224,8 @@ namespace Eldoria.Combat.Inventory
 
             if (dropKind != WorldDropKind.GearItem && age > 0.3f)
             {
+                if (!CanLocalPlayerLoot(out _)) return;
+
                 int playerLayer = PhysicsLayers.PlayerLayer;
                 if (playerLayer >= 0)
                 {
@@ -181,6 +243,12 @@ namespace Eldoria.Combat.Inventory
         public void InteractServer(ulong clientId)
         {
             if (consumed) return;
+            bool sameParty = ArePartyMatesResolver != null && ArePartyMatesResolver(OwnerClientId, clientId);
+            if (!CanBeLootedBy(clientId, sameParty, out float rem))
+            {
+                CombatEvents.RaiseStatusBanner(FormatLockedMessage(OwnerName, rem));
+                return;
+            }
             if (OnInteractIntercept != null && OnInteractIntercept(this)) return;
 
             int playerLayer = PhysicsLayers.PlayerLayer;
@@ -197,7 +265,10 @@ namespace Eldoria.Combat.Inventory
             if (consumed) return;
             consumed = true;
             if (pickupClip != null) AudioSource.PlayClipAtPoint(pickupClip, transform.position, 0.7f);
-            Destroy(gameObject);
+            if (Application.isPlaying)
+                Destroy(gameObject);
+            else
+                DestroyImmediate(gameObject);
         }
 
         private void TryCollectBy(GameObject playerGo)

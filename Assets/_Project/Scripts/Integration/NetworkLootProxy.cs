@@ -35,6 +35,7 @@ namespace Eldoria.Integration
 
         private float spawnTime;
         private float pickupRetryTimer;
+        private float lockExpireLocalTime;
         private bool isConsumed;
 
         public int LootId { get; private set; }
@@ -42,19 +43,49 @@ namespace Eldoria.Integration
         public WorldDropKind DropKind { get; private set; }
         public int CurrencyAmount { get; private set; }
         public ItemInstance Item { get; private set; }
+        public ulong OwnerClientId { get; private set; }
+        public string OwnerName { get; private set; } = string.Empty;
+        public bool IsPartyShared { get; private set; }
         public bool IsConsumed => isConsumed;
+
+        public bool IsLockedForLocalPlayer(out float remainingSeconds)
+        {
+            if (IsPartyShared || string.IsNullOrEmpty(OwnerName) || lockExpireLocalTime <= Time.time)
+            {
+                remainingSeconds = 0f;
+                return false;
+            }
+
+            ulong localId = WorldLootDrop.ResolveLocalClientId != null
+                ? WorldLootDrop.ResolveLocalClientId()
+                : CoreInterfaceBridge.GetLocalClientIdOrDefault();
+            if (localId == OwnerClientId)
+            {
+                remainingSeconds = 0f;
+                return false;
+            }
+
+            remainingSeconds = Mathf.Max(0f, lockExpireLocalTime - Time.time);
+            return remainingSeconds > 0f;
+        }
 
         public string InteractPrompt
         {
             get
             {
+                string basePrompt;
                 if (DropKind == WorldDropKind.GearItem && Item != null)
-                    return $"[G] Pick up {Item.DisplayName} ({Item.Rarity})";
-                if (DropKind == WorldDropKind.AshShards)
-                    return $"[G] {CurrencyAmount} Ash Shards";
-                if (DropKind == WorldDropKind.UnstableEmber)
-                    return $"[G] {CurrencyAmount} Unstable Ember";
-                return "[G] Health Potion Orb";
+                    basePrompt = $"[G] Pick up {Item.DisplayName} ({Item.Rarity})";
+                else if (DropKind == WorldDropKind.AshShards)
+                    basePrompt = $"[G] {CurrencyAmount} Ash Shards";
+                else if (DropKind == WorldDropKind.UnstableEmber)
+                    basePrompt = $"[G] {CurrencyAmount} Unstable Ember";
+                else
+                    basePrompt = "[G] Health Potion Orb";
+
+                if (IsLockedForLocalPlayer(out float rem))
+                    return $"{basePrompt} — {WorldLootDrop.FormatLockedPrompt(OwnerName, rem)}";
+                return basePrompt;
             }
         }
 
@@ -66,6 +97,12 @@ namespace Eldoria.Integration
             DropKind = (WorldDropKind)Mathf.Clamp(state.DropKindByte, 0, (int)WorldDropKind.PotionOrb);
             CurrencyAmount = state.CurrencyAmount;
             Item = reconstructedItem;
+            OwnerClientId = state.OwnerClientId;
+            OwnerName = state.OwnerName ?? string.Empty;
+            IsPartyShared = state.IsPartyShared;
+            lockExpireLocalTime = (!state.IsPartyShared && state.LockSecondsRemaining > 0f)
+                ? Time.time + state.LockSecondsRemaining
+                : 0f;
             spawnTime = Time.time;
 
             gameObject.name = DropKind == WorldDropKind.GearItem && Item != null
@@ -85,6 +122,12 @@ namespace Eldoria.Integration
         public void ApplySnapshot(NetworkLootState state)
         {
             ZoneByte = state.ZoneByte;
+            OwnerClientId = state.OwnerClientId;
+            OwnerName = state.OwnerName ?? string.Empty;
+            IsPartyShared = state.IsPartyShared;
+            lockExpireLocalTime = (!state.IsPartyShared && state.LockSecondsRemaining > 0f)
+                ? Time.time + state.LockSecondsRemaining
+                : 0f;
             if (Vector2.Distance(transform.position, state.Position) > 0.25f)
                 transform.position = state.Position;
         }
@@ -103,16 +146,22 @@ namespace Eldoria.Integration
             if (isConsumed || syncOwner == null)
                 return;
 
+            if (IsLockedForLocalPlayer(out float rem))
+            {
+                CombatEvents.RaiseStatusBanner(WorldLootDrop.FormatLockedMessage(OwnerName, rem));
+                return;
+            }
+
             if (OnInteractIntercept != null && OnInteractIntercept(this))
                 return;
 
             TryRequestPickup();
         }
 
-        public void RequestPickupFromUi(PlayerCombatant knownPlayer = null)
+        public bool RequestPickupFromUi(PlayerCombatant knownPlayer = null)
         {
             pickupRetryTimer = 0f;
-            TryRequestPickup(knownPlayer);
+            return TryRequestPickup(knownPlayer);
         }
 
         private void Update()
@@ -126,6 +175,9 @@ namespace Eldoria.Integration
             if (DropKind == WorldDropKind.GearItem || Time.time - spawnTime < 0.35f || pickupRetryTimer > 0f)
                 return;
 
+            if (IsLockedForLocalPlayer(out _))
+                return;
+
             int playerLayer = PhysicsLayers.PlayerLayer;
             if (playerLayer < 0)
                 return;
@@ -135,14 +187,21 @@ namespace Eldoria.Integration
                 TryRequestPickup(pc);
         }
 
-        private void TryRequestPickup(PlayerCombatant knownPlayer = null)
+        private bool TryRequestPickup(PlayerCombatant knownPlayer = null)
         {
             if (pickupRetryTimer > 0f || isConsumed || syncOwner == null)
-                return;
+                return false;
+
+            if (IsLockedForLocalPlayer(out float rem))
+            {
+                CombatEvents.RaiseStatusBanner(WorldLootDrop.FormatLockedMessage(OwnerName, rem));
+                pickupRetryTimer = 0.35f;
+                return false;
+            }
 
             PlayerCombatant player = knownPlayer != null ? knownPlayer : FindFirstObjectByType<PlayerCombatant>(FindObjectsInactive.Exclude);
             if (player == null || player.IsDead)
-                return;
+                return false;
 
             if (DropKind == WorldDropKind.GearItem)
             {
@@ -151,17 +210,18 @@ namespace Eldoria.Integration
                 {
                     CombatEvents.RaiseStatusBanner("Inventory full! Salvage gear [I] first.");
                     pickupRetryTimer = 0.5f;
-                    return;
+                    return false;
                 }
             }
             else if (DropKind == WorldDropKind.PotionOrb && player.PotionCharges >= PlayerCombatant.MaxPotionCharges)
             {
                 pickupRetryTimer = 0.5f;
-                return;
+                return false;
             }
 
             pickupRetryTimer = 0.5f;
             syncOwner.RequestPickup(LootId);
+            return true;
         }
 
         private void SetupVisuals()

@@ -168,13 +168,48 @@ namespace Eldoria.Integration
 
             if (IsClientLootOpen)
             {
-                for (int i = 0; i < clientEntries.Count; i++)
+                bool anyRequested = false;
+                bool anyLocked = false;
+                string firstLockedOwner = string.Empty;
+                float firstLockedRem = 0f;
+
+                for (int i = clientEntries.Count - 1; i >= 0; i--)
                 {
                     NetworkLootProxy proxy = clientEntries[i];
-                    if (proxy != null && !proxy.IsConsumed)
-                        proxy.RequestPickupFromUi(player);
+                    if (proxy == null || proxy.IsConsumed)
+                    {
+                        clientEntries.RemoveAt(i);
+                        continue;
+                    }
+
+                    if (proxy.IsLockedForLocalPlayer(out float rem))
+                    {
+                        anyLocked = true;
+                        if (string.IsNullOrEmpty(firstLockedOwner))
+                        {
+                            firstLockedOwner = proxy.OwnerName;
+                            firstLockedRem = rem;
+                        }
+                        continue;
+                    }
+
+                    if (proxy.RequestPickupFromUi(player))
+                    {
+                        anyRequested = true;
+                        clientEntries.RemoveAt(i);
+                    }
                 }
-                CloseClientLoot();
+
+                if (anyLocked && !anyRequested)
+                    CombatEvents.RaiseStatusBanner(WorldLootDrop.FormatLockedMessage(firstLockedOwner, firstLockedRem));
+
+                if (clientEntries.Count == 0)
+                    CloseClientLoot();
+                else
+                {
+                    lastRenderedSignature = 0;
+                    SyncVisualState();
+                }
             }
         }
 
@@ -290,7 +325,13 @@ namespace Eldoria.Integration
                 Sprite sp = entry.Item != null && entry.Item.CachedIcon != null
                     ? entry.Item.CachedIcon
                     : ItemIconRegistry.GetIcon(entry.IconKey);
-                ApplyRowVisuals(row, sp, entry.RarityColor, entry.DisplayLabel, entry.Subtitle, entry.QuickStats);
+                string subtitle = entry.Subtitle;
+                if (entry.SourceDrop != null && !entry.SourceDrop.CanLocalPlayerLoot(out float rem))
+                {
+                    string lockText = WorldLootDrop.FormatLockedPrompt(entry.SourceDrop.OwnerName, rem);
+                    subtitle = $"<color=#FF785A>{lockText}</color>";
+                }
+                ApplyRowVisuals(row, sp, entry.RarityColor, entry.DisplayLabel, subtitle, entry.QuickStats);
             }
 
             if (hoveredIndex < 0 || hoveredIndex >= entries.Count)
@@ -391,9 +432,14 @@ namespace Eldoria.Integration
 
             if (IsClientLootOpen && row.Proxy != null)
             {
-                if (!row.Proxy.IsConsumed)
-                    row.Proxy.RequestPickupFromUi(player);
-                clientEntries.Remove(row.Proxy);
+                if (row.Proxy.IsConsumed)
+                {
+                    clientEntries.Remove(row.Proxy);
+                }
+                else if (row.Proxy.RequestPickupFromUi(player))
+                {
+                    clientEntries.Remove(row.Proxy);
+                }
                 if (clientEntries.Count == 0)
                     clientPopupOpen = false;
                 lastRenderedSignature = 0;
@@ -492,6 +538,12 @@ namespace Eldoria.Integration
                     subtitle = pEntry.Subtitle;
                     quickStats = pEntry.QuickStats;
                     break;
+            }
+
+            if (proxy.IsLockedForLocalPlayer(out float rem))
+            {
+                string lockText = WorldLootDrop.FormatLockedPrompt(proxy.OwnerName, rem);
+                subtitle = $"<color=#FF785A>{lockText}</color>";
             }
         }
 
@@ -754,6 +806,10 @@ namespace Eldoria.Integration
                 h = unchecked(h * 31 + e.Amount);
                 h = unchecked(h * 31 + (e.DisplayLabel != null ? e.DisplayLabel.GetHashCode() : 0));
                 h = unchecked(h * 31 + (e.Item != null && e.Item.IsIdentified ? 1 : 0));
+                int lockSecs = (e.SourceDrop != null && !e.SourceDrop.CanLocalPlayerLoot(out float rem))
+                    ? Mathf.Max(1, Mathf.CeilToInt(rem))
+                    : 0;
+                h = unchecked(h * 31 + lockSecs);
             }
             return h;
         }
@@ -768,6 +824,8 @@ namespace Eldoria.Integration
                 NetworkLootProxy p = proxies[i];
                 if (p == null) continue;
                 h = unchecked(h * 31 + p.LootId);
+                int lockSecs = p.IsLockedForLocalPlayer(out float rem) ? Mathf.Max(1, Mathf.CeilToInt(rem)) : 0;
+                h = unchecked(h * 31 + lockSecs);
             }
             return h;
         }

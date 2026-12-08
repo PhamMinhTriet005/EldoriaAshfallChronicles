@@ -434,6 +434,10 @@ namespace Eldoria.Network
         public int CurrencyAmount;
         public bool HasItemData;
         public NetworkLootItemData ItemData;
+        public ulong OwnerClientId;
+        public string OwnerName;
+        public float LockSecondsRemaining;
+        public bool IsPartyShared;
 
 #if ELDORIA_NGO
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
@@ -446,6 +450,14 @@ namespace Eldoria.Network
             serializer.SerializeValue(ref HasItemData);
             if (HasItemData)
                 ItemData.NetworkSerialize(serializer);
+
+            serializer.SerializeValue(ref OwnerClientId);
+            FixedString64Bytes owner = OwnerName ?? string.Empty;
+            serializer.SerializeValue(ref owner);
+            if (serializer.IsReader)
+                OwnerName = owner.ToString();
+            serializer.SerializeValue(ref LockSecondsRemaining);
+            serializer.SerializeValue(ref IsPartyShared);
         }
 #endif
     }

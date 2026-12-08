@@ -20,6 +20,14 @@ namespace Eldoria.AI.Dungeon
         private static readonly Color32 GlowColor = new Color32(0xF4, 0xC4, 0x30, 0x88);
         private static readonly Color32 DimGlowColor = new Color32(0xF4, 0xC4, 0x30, 0x18);
 
+        public static System.Func<bool> UseSharedFloorLootInCoop;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetChestHooks()
+        {
+            UseSharedFloorLootInCoop = null;
+        }
+
         [SerializeField] private string chestLabel = "Boss Ember Chest";
         [SerializeField] private bool useExistingMapVisual;
         [SerializeField] private int rewardVariant;
@@ -174,6 +182,13 @@ namespace Eldoria.AI.Dungeon
                 PopulateChestContents();
                 if (glowRenderer != null) glowRenderer.color = DimGlowColor;
                 if (sr != null && sr.enabled) sr.color = new Color(0.55f, 0.45f, 0.25f, 1f);
+
+                if (UseSharedFloorLootInCoop != null && UseSharedFloorLootInCoop())
+                {
+                    SpawnSharedPartyFloorLoot(clientId);
+                    CombatEvents.RaiseStatusBanner($"{chestLabel}: Shared party loot dropped!");
+                    return;
+                }
             }
 
             if (contents.Count > 0)
@@ -181,6 +196,39 @@ namespace Eldoria.AI.Dungeon
                 M2LootPopupState.OpenForChest(chestLabel, transform.position, contents);
                 CombatEvents.RaiseStatusBanner($"{chestLabel}: Click items to loot or press [E]/[Space] to Loot All!");
             }
+        }
+
+        private void SpawnSharedPartyFloorLoot(ulong openerClientId)
+        {
+            Vector2 origin = (Vector2)transform.position + new Vector2(0f, -1.0f);
+            for (int i = 0; i < contents.Count; i++)
+            {
+                LootPopupEntry entry = contents[i];
+                if (entry == null) continue;
+
+                float angle = (i * 0.9f) - 1.2f;
+                Vector2 pos = origin + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 0.55f;
+                WorldLootDrop drop = null;
+                if (entry.Kind == LootEntryKind.Gear && entry.Item != null)
+                {
+                    drop = WorldLootDrop.SpawnGear(entry.Item, pos);
+                }
+                else if (entry.Kind == LootEntryKind.Currency)
+                {
+                    CurrencyType cur = entry.Currency == CurrencyType.EmberSparks
+                        ? CurrencyType.UnstableEmber
+                        : entry.Currency;
+                    int amt = entry.Currency == CurrencyType.EmberSparks ? Mathf.Max(25, entry.Amount * 25) : entry.Amount;
+                    drop = WorldLootDrop.SpawnCurrency(cur, amt, pos);
+                }
+                else if (entry.Kind == LootEntryKind.PotionOrb)
+                {
+                    drop = WorldLootDrop.SpawnPotionOrb(pos);
+                }
+
+                drop?.ConfigureOwnership(openerClientId, string.Empty, 0f, isPartyShared: true);
+            }
+            contents.Clear();
         }
 
         private void PopulateChestContents()

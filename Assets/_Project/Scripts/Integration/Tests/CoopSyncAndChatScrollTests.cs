@@ -42,6 +42,13 @@ namespace Eldoria.Integration.Tests
                 if (ep != null)
                     Object.DestroyImmediate(ep.gameObject);
             }
+            foreach (WorldLootDrop drop in Object.FindObjectsByType<WorldLootDrop>(FindObjectsInactive.Include))
+            {
+                if (drop != null)
+                    Object.DestroyImmediate(drop.gameObject);
+            }
+            WorldLootDrop.ResolveLocalClientId = null;
+            WorldLootDrop.ArePartyMatesResolver = null;
         }
 
         [Test]
@@ -668,6 +675,121 @@ namespace Eldoria.Integration.Tests
                 AccountSaveRepository.OverrideLocalSaveDirectoryForTests = null;
                 if (System.IO.Directory.Exists(tempDir))
                     System.IO.Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void WorldLootDrop_SharedPartyLoot_PlayerAConsumes1Of3Leaving2ForParty()
+        {
+            WorldLootDrop d1 = WorldLootDrop.SpawnCurrency(CurrencyType.AshShards, 25, new Vector2(0f, 0f));
+            WorldLootDrop d2 = WorldLootDrop.SpawnCurrency(CurrencyType.UnstableEmber, 15, new Vector2(1f, 0f));
+            WorldLootDrop d3 = WorldLootDrop.SpawnPotionOrb(new Vector2(2f, 0f));
+
+            d1.ConfigureOwnership(1UL, string.Empty, 0f, isPartyShared: true);
+            d2.ConfigureOwnership(1UL, string.Empty, 0f, isPartyShared: true);
+            d3.ConfigureOwnership(1UL, string.Empty, 0f, isPartyShared: true);
+
+            Assert.IsTrue(d1.CanBeLootedBy(2UL, true, out _), "Party member B must be allowed to loot shared dungeon drop");
+            d1.ConsumeSilent();
+
+            WorldLootDrop[] remaining = Object.FindObjectsByType<WorldLootDrop>(FindObjectsInactive.Exclude);
+            Assert.AreEqual(2, remaining.Length, "After Player A loots 1 of 3 shared drops, exactly 2 must remain for the party");
+        }
+
+        [Test]
+        public void WorldLootDrop_NormalMode_10SecOwnershipLockBlocksOtherPlayerWithOwnerCountdown_ThenUnlocks()
+        {
+            var gen = new LootGenerator(seed: 5150);
+            ItemInstance relic = gen.GenerateItem(ItemRarity.Rare, 5, identifiedOverride: true);
+            WorldLootDrop drop = WorldLootDrop.SpawnGear(relic, Vector2.zero);
+            drop.ConfigureOwnership(1UL, "trietdeptrai", WorldLootDrop.DefaultOwnershipLockSeconds, isPartyShared: false);
+
+            Assert.IsTrue(drop.HasOwnershipLock);
+            Assert.IsTrue(drop.CanBeLootedBy(1UL, false, out _), "Killer (ClientId 1) must be allowed to loot immediately");
+            Assert.IsFalse(drop.CanBeLootedBy(2UL, true, out float rem), "Other player must be blocked during 10s normal-mode lock even in a party list");
+            Assert.Greater(rem, 8f);
+            Assert.AreEqual("Belongs to trietdeptrai (8s)", WorldLootDrop.FormatLockedPrompt("trietdeptrai", 7.2f));
+            Assert.AreEqual("This item belongs to trietdeptrai (8s left)", WorldLootDrop.FormatLockedMessage("trietdeptrai", 7.2f));
+
+            string lastBanner = null;
+            System.Action<string> onBanner = msg => lastBanner = msg;
+            CombatEvents.StatusBanner += onBanner;
+            try
+            {
+                drop.InteractServer(2UL);
+                Assert.IsFalse(drop.IsConsumed, "Locked drop must not be consumed when another player presses [G]");
+                Assert.IsNotNull(lastBanner);
+                StringAssert.Contains("trietdeptrai", lastBanner);
+                StringAssert.Contains("left", lastBanner);
+            }
+            finally
+            {
+                CombatEvents.StatusBanner -= onBanner;
+            }
+
+            // Once 10s expires, any player can loot freely
+            drop.ConfigureOwnership(1UL, "trietdeptrai", 0f, isPartyShared: false);
+            Assert.IsFalse(drop.HasOwnershipLock);
+            Assert.IsTrue(drop.CanBeLootedBy(2UL, false, out _), "After 10s lock expires, other players can loot");
+        }
+
+        [Test]
+        public void NetworkLootState_AndProxy_PreservesOwnershipAndBlocksLockedClientLootWithBanner()
+        {
+            var router = rootGo.AddComponent<ZoneRouter>();
+            router.TravelToZone(ZoneId.ContestedFrontier);
+            var lootSync = rootGo.AddComponent<NetworkLootSyncController>();
+            lootSync.Configure(router);
+
+            var gen = new LootGenerator(seed: 8080);
+            ItemInstance axe = gen.GenerateItem(ItemRarity.EmberForged, 5, identifiedOverride: true);
+
+            lootSync.ApplyLootSnapshotBatch(new NetworkLootSnapshotBatch
+            {
+                Drops = new[]
+                {
+                    new NetworkLootState
+                    {
+                        LootId = 501,
+                        ZoneByte = (byte)ZoneId.ContestedFrontier,
+                        DropKindByte = (byte)WorldDropKind.GearItem,
+                        Position = new Vector2(3f, 4f),
+                        HasItemData = true,
+                        ItemData = NetworkLootSyncController.ToNetworkItemData(axe),
+                        OwnerClientId = 1UL,
+                        OwnerName = "trietdeptrai",
+                        LockSecondsRemaining = 8.5f,
+                        IsPartyShared = false
+                    }
+                }
+            });
+
+            NetworkLootProxy proxy = Object.FindFirstObjectByType<NetworkLootProxy>();
+            Assert.IsNotNull(proxy);
+            Assert.AreEqual(1UL, proxy.OwnerClientId);
+            Assert.AreEqual("trietdeptrai", proxy.OwnerName);
+            Assert.IsFalse(proxy.IsPartyShared);
+
+            WorldLootDrop.ResolveLocalClientId = () => 2UL;
+            string banner = null;
+            System.Action<string> onBanner = msg => banner = msg;
+            CombatEvents.StatusBanner += onBanner;
+            try
+            {
+                Assert.IsTrue(proxy.IsLockedForLocalPlayer(out float rem));
+                Assert.Greater(rem, 7f);
+                StringAssert.Contains("Belongs to trietdeptrai", proxy.InteractPrompt);
+
+                proxy.InteractServer(2UL);
+                Assert.IsFalse(proxy.IsConsumed);
+                Assert.IsNotNull(banner);
+                StringAssert.Contains("This item belongs to trietdeptrai", banner);
+                StringAssert.Contains("left", banner);
+            }
+            finally
+            {
+                CombatEvents.StatusBanner -= onBanner;
+                WorldLootDrop.ResolveLocalClientId = null;
             }
         }
     }

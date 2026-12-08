@@ -170,7 +170,7 @@ namespace Eldoria.Integration.Editor
             Sprite[] enemyArchetypeSprites = ExtractArchetypeSprites(bootstrap);
             remoteAllies.Configure(party, router, classIdleSprites, classAnimators, classDefs, classVfxSets);
             enemySync.Configure(router, enemyArchetypeSprites);
-            lootSync.Configure(router);
+            lootSync.Configure(router, party);
 
             if (!forDedicatedServer)
             {

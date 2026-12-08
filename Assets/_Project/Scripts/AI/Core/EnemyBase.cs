@@ -67,8 +67,19 @@ namespace Eldoria.AI
         private bool hasWalkFrames;
         private float walkAnimTimer;
         private float lastMoveSpeedSq;
+        private ulong lastDamagerClientId;
 
         private static readonly System.Random SharedRng = new System.Random();
+
+        public static Func<ulong, string> ResolvePlayerDisplayName;
+        public static Func<bool> IsSharedPartyLootZone;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetEnemyLootHooks()
+        {
+            ResolvePlayerDisplayName = null;
+            IsSharedPartyLootZone = null;
+        }
 
         public event Action<EnemyBase> Died;
         public event Action<int> Damaged;
@@ -658,6 +669,7 @@ namespace Eldoria.AI
 
             if (finalDamage <= 0) return;
 
+            lastDamagerClientId = payload.AttackerClientId;
             currentHp = Mathf.Max(0f, currentHp - finalDamage);
             hitFlashTimer = 0.07f;
             if (spriteRenderer != null) spriteRenderer.color = Color.white;
@@ -750,19 +762,29 @@ namespace Eldoria.AI
         {
             LootTableData table = Data.LootTable ?? ItemCatalogFactory.CreateTier1LootTable();
             Vector2 pos = transform.position;
+            bool isPartyShared = IsSharedPartyLootZone != null && IsSharedPartyLootZone();
+            string ownerName = isPartyShared
+                ? string.Empty
+                : (ResolvePlayerDisplayName != null ? ResolvePlayerDisplayName(lastDamagerClientId) : string.Empty);
 
             int shards = SharedRng.Next(table.MinAshShards, table.MaxAshShards + 1);
-            if (shards > 0) WorldLootDrop.SpawnCurrency(CurrencyType.AshShards, shards, pos);
+            if (shards > 0)
+            {
+                WorldLootDrop d = WorldLootDrop.SpawnCurrency(CurrencyType.AshShards, shards, pos);
+                d?.ConfigureOwnership(lastDamagerClientId, ownerName, WorldLootDrop.DefaultOwnershipLockSeconds, isPartyShared);
+            }
 
             if (SharedRng.NextDouble() < table.UnstableEmberChance)
             {
                 int ember = SharedRng.Next(table.MinUnstableEmber, table.MaxUnstableEmber + 1);
-                WorldLootDrop.SpawnCurrency(CurrencyType.UnstableEmber, ember, pos);
+                WorldLootDrop d = WorldLootDrop.SpawnCurrency(CurrencyType.UnstableEmber, ember, pos);
+                d?.ConfigureOwnership(lastDamagerClientId, ownerName, WorldLootDrop.DefaultOwnershipLockSeconds, isPartyShared);
             }
 
             if (SharedRng.NextDouble() < table.PotionOrbChance)
             {
-                WorldLootDrop.SpawnPotionOrb(pos);
+                WorldLootDrop d = WorldLootDrop.SpawnPotionOrb(pos);
+                d?.ConfigureOwnership(lastDamagerClientId, ownerName, WorldLootDrop.DefaultOwnershipLockSeconds, isPartyShared);
             }
 
             int gearCount = table.MinGearDrops;
@@ -782,7 +804,8 @@ namespace Eldoria.AI
                 {
                     ItemRarity rarity = table.RollRarity(SharedRng);
                     ItemInstance item = gen.GenerateItem(rarity, Data.ZoneLevel);
-                    WorldLootDrop.SpawnGear(item, pos);
+                    WorldLootDrop d = WorldLootDrop.SpawnGear(item, pos);
+                    d?.ConfigureOwnership(lastDamagerClientId, ownerName, WorldLootDrop.DefaultOwnershipLockSeconds, isPartyShared);
                 }
             }
         }

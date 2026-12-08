@@ -24,6 +24,7 @@ namespace Eldoria.Integration
         private const float SyncInterval = 0.12f;
 
         [SerializeField] private ZoneRouter zoneRouter;
+        [SerializeField] private OptionalPartyManager partyManager;
 
         private readonly Dictionary<WorldLootDrop, int> hostLootIds = new Dictionary<WorldLootDrop, int>();
         private readonly Dictionary<int, WorldLootDrop> hostLootLookup = new Dictionary<int, WorldLootDrop>();
@@ -44,9 +45,11 @@ namespace Eldoria.Integration
 
         public IReadOnlyCollection<NetworkLootProxy> ClientProxies => clientProxies.Values;
 
-        public void Configure(ZoneRouter router)
+        public void Configure(ZoneRouter router, OptionalPartyManager party = null)
         {
             zoneRouter = router;
+            if (party != null)
+                partyManager = party;
         }
 
         private void OnEnable()
@@ -54,6 +57,12 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkLootSynced += HandleClientLootSynced;
             NetworkPlayerAvatar.NetworkLootPickupRequested += HandleHostPickupRequested;
             NetworkPlayerAvatar.NetworkLootGranted += HandleLootGranted;
+
+            WorldLootDrop.ResolveLocalClientId = ResolveLocalClientId;
+            WorldLootDrop.ArePartyMatesResolver = ArePartyMatesStatic;
+            Eldoria.AI.EnemyBase.ResolvePlayerDisplayName = ResolveDisplayNameForClient;
+            Eldoria.AI.EnemyBase.IsSharedPartyLootZone = IsSharedPartyLootZoneActive;
+            Eldoria.AI.Dungeon.BossEmberChest.UseSharedFloorLootInCoop = ShouldUseSharedChestFloorLoot;
         }
 
         private void OnDisable()
@@ -61,7 +70,87 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkLootSynced -= HandleClientLootSynced;
             NetworkPlayerAvatar.NetworkLootPickupRequested -= HandleHostPickupRequested;
             NetworkPlayerAvatar.NetworkLootGranted -= HandleLootGranted;
+
+            if (WorldLootDrop.ResolveLocalClientId == ResolveLocalClientId)
+                WorldLootDrop.ResolveLocalClientId = null;
+            if (WorldLootDrop.ArePartyMatesResolver == ArePartyMatesStatic)
+                WorldLootDrop.ArePartyMatesResolver = null;
+            if (Eldoria.AI.EnemyBase.ResolvePlayerDisplayName == ResolveDisplayNameForClient)
+                Eldoria.AI.EnemyBase.ResolvePlayerDisplayName = null;
+            if (Eldoria.AI.EnemyBase.IsSharedPartyLootZone == IsSharedPartyLootZoneActive)
+                Eldoria.AI.EnemyBase.IsSharedPartyLootZone = null;
+            if (Eldoria.AI.Dungeon.BossEmberChest.UseSharedFloorLootInCoop == ShouldUseSharedChestFloorLoot)
+                Eldoria.AI.Dungeon.BossEmberChest.UseSharedFloorLootInCoop = null;
+
             ClearClientProxies();
+        }
+
+        private OptionalPartyManager ResolvePartyManager()
+        {
+            if (partyManager == null)
+                partyManager = FindFirstObjectByType<OptionalPartyManager>(FindObjectsInactive.Include);
+            return partyManager;
+        }
+
+        private static ulong ResolveLocalClientId()
+        {
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
+            if (local != null && local.IsNetworkSpawned)
+                return local.NetworkOwnerClientId;
+            return CoreInterfaceBridge.GetLocalClientIdOrDefault();
+        }
+
+        private bool ArePartyMatesStatic(ulong clientA, ulong clientB)
+        {
+            OptionalPartyManager pm = ResolvePartyManager();
+            return pm != null && pm.ArePartyMates(clientA, clientB);
+        }
+
+        private bool IsSharedPartyLootZoneActive()
+        {
+            if (zoneRouter == null || zoneRouter.CurrentZone != ZoneId.ForgottenCrypt)
+                return false;
+            OptionalPartyManager pm = ResolvePartyManager();
+            return pm != null && pm.IsInParty;
+        }
+
+        private bool ShouldUseSharedChestFloorLoot()
+        {
+#if ELDORIA_NGO
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening)
+                return false;
+#endif
+            return IsSharedPartyLootZoneActive();
+        }
+
+        private string ResolveDisplayNameForClient(ulong clientId)
+        {
+            OptionalPartyManager pm = ResolvePartyManager();
+            if (pm != null && pm.Members != null)
+            {
+                for (int i = 0; i < pm.Members.Count; i++)
+                {
+                    if (pm.Members[i].ClientId == clientId && !string.IsNullOrWhiteSpace(pm.Members[i].DisplayName))
+                        return pm.Members[i].DisplayName;
+                }
+            }
+
+            NetworkPlayerAvatar[] avatars = FindObjectsByType<NetworkPlayerAvatar>(FindObjectsInactive.Include);
+            for (int i = 0; i < avatars.Length; i++)
+            {
+                NetworkPlayerAvatar av = avatars[i];
+                if (av != null && av.NetworkOwnerClientId == clientId && !string.IsNullOrWhiteSpace(av.DisplayName))
+                    return av.DisplayName;
+            }
+
+            if (clientId == ResolveLocalClientId() && AccountSaveRepository.ActiveProfile != null &&
+                !string.IsNullOrWhiteSpace(AccountSaveRepository.ActiveProfile.DisplayName))
+            {
+                return AccountSaveRepository.ActiveProfile.DisplayName;
+            }
+
+            return $"Hero {clientId}";
         }
 
         private void LateUpdate()
@@ -119,7 +208,8 @@ namespace Eldoria.Integration
 
                 int id = ResolveHostLootId(drop);
                 hostLootLookup[id] = drop;
-                structureHash = unchecked(structureHash * 31 + id);
+                int lockSec = drop.HasOwnershipLock ? Mathf.Max(1, Mathf.CeilToInt(drop.OwnershipRemainingSeconds)) : 0;
+                structureHash = unchecked(structureHash * 31 + id * 397 + lockSec);
 
                 NetworkLootState state = BuildLootState(id, activeZoneByte, drop);
                 hostBuffer.Add(state);
@@ -152,6 +242,11 @@ namespace Eldoria.Integration
                 return;
 #endif
             if (!hostLootLookup.TryGetValue(req.LootId, out WorldLootDrop drop) || drop == null || drop.IsConsumed)
+                return;
+
+            OptionalPartyManager pm = ResolvePartyManager();
+            bool sameParty = pm != null && pm.ArePartyMates(drop.OwnerClientId, req.ClaimerClientId);
+            if (!drop.CanBeLootedBy(req.ClaimerClientId, sameParty, out _))
                 return;
 
             byte activeZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
@@ -309,7 +404,11 @@ namespace Eldoria.Integration
                 Position = drop.transform.position,
                 CurrencyAmount = drop.CurrencyAmount,
                 HasItemData = isGear,
-                ItemData = isGear ? ToNetworkItemData(drop.Item) : default
+                ItemData = isGear ? ToNetworkItemData(drop.Item) : default,
+                OwnerClientId = drop.OwnerClientId,
+                OwnerName = drop.OwnerName ?? string.Empty,
+                LockSecondsRemaining = drop.OwnershipRemainingSeconds,
+                IsPartyShared = drop.IsPartyShared
             };
         }
 
