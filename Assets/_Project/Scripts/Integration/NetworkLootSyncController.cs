@@ -101,8 +101,7 @@ namespace Eldoria.Integration
 
         private void TickHostBroadcast()
         {
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local == null || !local.IsNetworkSpawned)
+            if (!ServerWorldRelay.CanBroadcastFromServer)
                 return;
 
             WorldLootDrop[] drops = FindObjectsByType<WorldLootDrop>(FindObjectsInactive.Exclude);
@@ -140,7 +139,7 @@ namespace Eldoria.Integration
             lastBroadcastCount = hostBuffer.Count;
             lastStructureHash = structureHash;
 
-            local.BroadcastLootSnapshot(new NetworkLootSnapshotBatch
+            ServerWorldRelay.DispatchOrFallbackLootSnapshot(new NetworkLootSnapshotBatch
             {
                 Drops = hostBuffer.ToArray()
             });
@@ -164,19 +163,15 @@ namespace Eldoria.Integration
             lastBroadcastCount = -1; // trigger immediate snapshot update
             LootStateChanged?.Invoke();
 
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local != null && local.IsNetworkSpawned)
+            ServerWorldRelay.DispatchOrFallbackLootGrant(new NetworkLootGrantResult
             {
-                local.BroadcastLootGrant(new NetworkLootGrantResult
-                {
-                    LootId = req.LootId,
-                    WinnerClientId = req.ClaimerClientId,
-                    DropKindByte = state.DropKindByte,
-                    CurrencyAmount = state.CurrencyAmount,
-                    HasItemData = state.HasItemData,
-                    ItemData = state.ItemData
-                });
-            }
+                LootId = req.LootId,
+                WinnerClientId = req.ClaimerClientId,
+                DropKindByte = state.DropKindByte,
+                CurrencyAmount = state.CurrencyAmount,
+                HasItemData = state.HasItemData,
+                ItemData = state.ItemData
+            });
         }
 
         private void HandleClientLootSynced(NetworkLootSnapshotBatch batch)

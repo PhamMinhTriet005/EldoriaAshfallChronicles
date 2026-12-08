@@ -25,9 +25,11 @@ namespace Eldoria.Network
         public const ushort DefaultPort = 7777;
         public const string DefaultAddress = "127.0.0.1";
         public const int MaxRelayPlayers = 4;
+        private const string LastServerIpPrefKey = "Eldoria_LastServerIp";
 
         [SerializeField] private string currentAddress = DefaultAddress;
         [SerializeField] private ushort currentPort = DefaultPort;
+        [SerializeField] private GameObject serverWorldRelayPrefab;
 
         private bool isOfflineSandbox;
         private bool isUsingRelay;
@@ -55,6 +57,130 @@ namespace Eldoria.Network
         public string AuthenticatedPlayerId => ResolveAuthenticatedPlayerId();
         public bool IsAccountSignedIn => ResolveIsAccountSignedIn();
         public bool IsOnlineSessionActive => IsConnected && !isOfflineSandbox;
+        public static string SavedLastServerAddress => PlayerPrefs.GetString(LastServerIpPrefKey, string.Empty);
+
+        public static bool IsDedicatedServerEnvironment
+        {
+            get
+            {
+                ParseDedicatedServerArgs(Environment.GetCommandLineArgs(), out bool serverMode, out _, out _);
+                return serverMode;
+            }
+        }
+
+        public bool IsDedicatedServerMode => IsDedicatedServerEnvironment;
+
+        public bool IsDedicatedServerRunning
+        {
+            get
+            {
+#if ELDORIA_NGO
+                NetworkManager nm = NetworkManager.Singleton;
+                return nm != null && nm.IsListening && nm.IsServer && !nm.IsClient;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public ushort DedicatedServerPort
+        {
+            get
+            {
+                ParseDedicatedServerArgs(Environment.GetCommandLineArgs(), out _, out ushort port, out _);
+                return port;
+            }
+        }
+
+        public ZoneId DedicatedServerZone
+        {
+            get
+            {
+                ParseDedicatedServerArgs(Environment.GetCommandLineArgs(), out _, out _, out ZoneId zone);
+                return zone;
+            }
+        }
+
+        public void ConfigureServerRelayPrefab(GameObject prefab)
+        {
+            serverWorldRelayPrefab = prefab;
+        }
+
+        public static void ParseDedicatedServerArgs(
+            string[] args,
+            out bool dedicatedMode,
+            out ushort port,
+            out ZoneId initialZone)
+        {
+#if UNITY_SERVER
+            dedicatedMode = true;
+#else
+            dedicatedMode = false;
+#endif
+            port = DefaultPort;
+            initialZone = ZoneId.ContestedFrontier;
+
+            if (args == null)
+                return;
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                string arg = args[i];
+                if (string.IsNullOrWhiteSpace(arg))
+                    continue;
+
+                if (string.Equals(arg, "--server", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(arg, "-server", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(arg, "--dedicated", StringComparison.OrdinalIgnoreCase))
+                {
+                    dedicatedMode = true;
+                }
+                else if (arg.StartsWith("--port=", StringComparison.OrdinalIgnoreCase) &&
+                         ushort.TryParse(arg.Substring(7), out ushort inlinePort) && inlinePort > 0)
+                {
+                    port = inlinePort;
+                }
+                else if (string.Equals(arg, "--port", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length &&
+                         ushort.TryParse(args[i + 1], out ushort nextPort) && nextPort > 0)
+                {
+                    port = nextPort;
+                    i++;
+                }
+                else if (arg.StartsWith("--zone=", StringComparison.OrdinalIgnoreCase))
+                {
+                    initialZone = ParseZoneArg(arg.Substring(7), initialZone);
+                }
+                else if (string.Equals(arg, "--zone", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    initialZone = ParseZoneArg(args[i + 1], initialZone);
+                    i++;
+                }
+            }
+        }
+
+        private static ZoneId ParseZoneArg(string raw, ZoneId fallback)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return fallback;
+
+            string key = raw.Trim().ToLowerInvariant();
+            return key switch
+            {
+                "crypt" or "forgottencrypt" or "dungeon" => ZoneId.ForgottenCrypt,
+                "sanctuary" or "hub" or "sanctuaryofcinders" => ZoneId.SanctuaryOfCinders,
+                "frontier" or "contestedfrontier" or "openmap" => ZoneId.ContestedFrontier,
+                _ => fallback
+            };
+        }
+
+        public static void SaveLastJoinedAddress(string rawInput)
+        {
+            if (string.IsNullOrWhiteSpace(rawInput) || !IsLikelyIpAddress(rawInput))
+                return;
+
+            PlayerPrefs.SetString(LastServerIpPrefKey, rawInput.Trim());
+            PlayerPrefs.Save();
+        }
 
         public static bool CanEnterZoneForMode(ZoneId zone, bool isOnlineSessionActive)
         {
@@ -134,22 +260,14 @@ namespace Eldoria.Network
         private void OnEnable()
         {
 #if ELDORIA_NGO
-            if (NetworkManager.Singleton != null)
-            {
-                NetworkManager.Singleton.OnClientConnectedCallback += HandleClientConnected;
-                NetworkManager.Singleton.OnClientDisconnectCallback += HandleClientDisconnected;
-            }
+            HookNetworkManagerCallbacks();
 #endif
         }
 
         private void OnDisable()
         {
 #if ELDORIA_NGO
-            if (NetworkManager.Singleton != null)
-            {
-                NetworkManager.Singleton.OnClientConnectedCallback -= HandleClientConnected;
-                NetworkManager.Singleton.OnClientDisconnectCallback -= HandleClientDisconnected;
-            }
+            UnhookNetworkManagerCallbacks();
 #endif
         }
 
@@ -412,6 +530,7 @@ namespace Eldoria.Network
             {
                 await CleanupRelaySessionAsync();
                 ShutdownNgoIfListening();
+                HookNetworkManagerCallbacks();
                 EnsureTransportComponent();
 
                 SessionStateChanged?.Invoke("Connecting to Unity Relay...");
@@ -484,6 +603,7 @@ namespace Eldoria.Network
             {
                 await CleanupRelaySessionAsync();
                 ShutdownNgoIfListening();
+                HookNetworkManagerCallbacks();
                 EnsureTransportComponent();
 
                 SessionStateChanged?.Invoke("Signing in to Unity Relay...");
@@ -533,6 +653,7 @@ namespace Eldoria.Network
                 if (nm.IsListening)
                     nm.Shutdown();
 
+                HookNetworkManagerCallbacks();
                 ConfigureTransport(currentAddress, currentPort, listenAllInterfaces: true);
                 if (nm.StartHost())
                 {
@@ -545,6 +666,40 @@ namespace Eldoria.Network
             isOfflineSandbox = true;
             SessionStateChanged?.Invoke("Playing solo");
             return true;
+        }
+
+        public bool StartDedicatedServer(ushort port = 0)
+        {
+            CleanupRelaySessionFireAndForget();
+            ushort listenPort = port > 0 ? port : DedicatedServerPort;
+            currentAddress = "0.0.0.0";
+            currentPort = listenPort;
+            isOfflineSandbox = false;
+            isUsingRelay = false;
+            activeJoinCode = string.Empty;
+            cachedLanIp = GetLocalLanIPv4();
+
+#if ELDORIA_NGO
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm != null)
+            {
+                if (nm.IsListening)
+                    nm.Shutdown();
+
+                HookNetworkManagerCallbacks();
+                ConfigureTransport("0.0.0.0", listenPort, listenAllInterfaces: true);
+                if (nm.StartServer())
+                {
+                    SpawnServerWorldRelayIfNeeded();
+                    Debug.Log($"[DedicatedServer] Listening on UDP {listenPort} ({cachedLanIp}) · Zone={DedicatedServerZone}");
+                    SessionStateChanged?.Invoke($"Dedicated Server listening on UDP {listenPort}");
+                    return true;
+                }
+            }
+#endif
+            Debug.LogError("[DedicatedServer] Failed to start NGO NetworkManager.StartServer().");
+            SessionStateChanged?.Invoke("Failed to start Dedicated Server.");
+            return false;
         }
 
         public bool StartClient(string address = DefaultAddress, ushort port = DefaultPort)
@@ -565,6 +720,7 @@ namespace Eldoria.Network
                 ConfigureTransport(currentAddress, currentPort, listenAllInterfaces: false);
                 if (nm.StartClient())
                 {
+                    SaveLastJoinedAddress(currentPort == DefaultPort ? currentAddress : $"{currentAddress}:{currentPort}");
                     SessionStateChanged?.Invoke($"Connecting to {currentAddress}...");
                     return true;
                 }
@@ -819,6 +975,88 @@ namespace Eldoria.Network
                 transport.SetConnectionData(address, port, "0.0.0.0");
             else
                 transport.SetConnectionData(address, port);
+        }
+
+        private void HookNetworkManagerCallbacks()
+        {
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm == null)
+                return;
+
+            nm.OnClientConnectedCallback -= HandleClientConnected;
+            nm.OnClientConnectedCallback += HandleClientConnected;
+            nm.OnClientDisconnectCallback -= HandleClientDisconnected;
+            nm.OnClientDisconnectCallback += HandleClientDisconnected;
+            nm.OnServerStarted -= HandleServerStarted;
+            nm.OnServerStarted += HandleServerStarted;
+        }
+
+        private void UnhookNetworkManagerCallbacks()
+        {
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm == null)
+                return;
+
+            nm.OnClientConnectedCallback -= HandleClientConnected;
+            nm.OnClientDisconnectCallback -= HandleClientDisconnected;
+            nm.OnServerStarted -= HandleServerStarted;
+        }
+
+        private void HandleServerStarted()
+        {
+            SpawnServerWorldRelayIfNeeded();
+        }
+
+        private void SpawnServerWorldRelayIfNeeded()
+        {
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening || !nm.IsServer)
+                return;
+
+            if (ServerWorldRelay.Instance != null && ServerWorldRelay.Instance.IsNetworkSpawned)
+                return;
+
+            GameObject prefab = ResolveServerWorldRelayPrefab(nm);
+            if (prefab == null)
+                return;
+
+            GameObject instance = Instantiate(prefab);
+            NetworkObject netObj = instance.GetComponent<NetworkObject>();
+            if (netObj != null)
+                netObj.Spawn(destroyWithScene: true);
+        }
+
+        private GameObject ResolveServerWorldRelayPrefab(NetworkManager nm)
+        {
+            if (serverWorldRelayPrefab != null && serverWorldRelayPrefab.GetComponent<ServerWorldRelay>() != null)
+                return serverWorldRelayPrefab;
+
+            if (nm != null && nm.NetworkConfig?.Prefabs != null)
+            {
+                var prefabs = nm.NetworkConfig.Prefabs.Prefabs;
+                for (int i = 0; i < prefabs.Count; i++)
+                {
+                    GameObject candidate = prefabs[i].Prefab;
+                    if (candidate != null && candidate.GetComponent<ServerWorldRelay>() != null)
+                        return candidate;
+                }
+
+                var lists = nm.NetworkConfig.Prefabs.NetworkPrefabsLists;
+                for (int k = 0; k < lists.Count; k++)
+                {
+                    NetworkPrefabsList list = lists[k];
+                    if (list == null) continue;
+                    var listPrefabs = list.PrefabList;
+                    for (int i = 0; i < listPrefabs.Count; i++)
+                    {
+                        GameObject candidate = listPrefabs[i].Prefab;
+                        if (candidate != null && candidate.GetComponent<ServerWorldRelay>() != null)
+                            return candidate;
+                    }
+                }
+            }
+
+            return null;
         }
 
         private void HandleClientConnected(ulong clientId)

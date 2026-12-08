@@ -93,6 +93,7 @@ namespace Eldoria.Integration
         private CharacterClassType lastClassType;
         private float nonDungeonRespawnTimer = -1f;
         private const float NonDungeonRespawnDelaySeconds = 2.5f;
+        private bool serverDummyPlayerNeutralized;
 
         private int lastBossHp = -1;
         private float lastBossPoise = -1f;
@@ -182,6 +183,24 @@ namespace Eldoria.Integration
 
             if (!bound || combatant == null || controller == null)
                 return;
+
+            if (IsDedicatedHeadlessServer())
+            {
+                NeutralizeLocalServerPlayer();
+                controller.ReadLocalInput = false;
+                combatant.SetInvulnerable(10f);
+                if (remoteAllies != null)
+                    remoteAllies.UpdateContext(null, Vector3.zero, true);
+                if (floatingDamageNumbers != null)
+                    floatingDamageNumbers.SetWorldVisible(false);
+
+                SyncDungeonDeathRuleForActiveZone();
+                if (zoneRouter != null && mapModeController != null && ZoneToMapMode(zoneRouter.CurrentZone) != mapModeController.CurrentMode)
+                    SyncZoneToMapMode(forceDungeonReset: false);
+                else
+                    SyncZoneAndMapModeTwoWay(null);
+                return;
+            }
 
             GameScreenId currentScreen = screenFlow != null ? screenFlow.CurrentScreen : GameScreenId.Combat;
             bool inCombat = currentScreen == GameScreenId.Combat;
@@ -344,11 +363,19 @@ namespace Eldoria.Integration
             if (mapModeController != null)
                 lastSyncedMapMode = mapModeController.CurrentMode;
 
+            if (sessionController == null)
+                sessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+
             NetworkPlayerAvatar activeAvatar = ResolveActiveAvatar();
-            progressSync.Bind(combatant, progression, wallet, inventory, activeAvatar);
-            bool restoredFromAccount = progressSync.TryRestoreActiveProfileIfNeeded(activeAvatar);
-            if (restoredFromAccount)
-                lastAppliedAvatarClass = combatant.ClassType;
+            bool restoredFromAccount = false;
+            bool skipProfileSync = IsDedicatedHeadlessServer() || (sessionController != null && sessionController.IsDedicatedServerMode);
+            if (!skipProfileSync)
+            {
+                progressSync.Bind(combatant, progression, wallet, inventory, activeAvatar);
+                restoredFromAccount = progressSync.TryRestoreActiveProfileIfNeeded(activeAvatar);
+                if (restoredFromAccount)
+                    lastAppliedAvatarClass = combatant.ClassType;
+            }
 
             if (wallet != null)
             {
@@ -661,6 +688,43 @@ namespace Eldoria.Integration
                     m2Bootstrap?.ResetFullDungeon();
                     activeAvatar?.BroadcastDungeonReset();
                 }
+            }
+        }
+
+        private static bool IsDedicatedHeadlessServer()
+        {
+#if ELDORIA_NGO
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            return nm != null && nm.IsListening && nm.IsServer && !nm.IsClient;
+#else
+            return false;
+#endif
+        }
+
+        private void NeutralizeLocalServerPlayer()
+        {
+            if (combatant == null)
+                return;
+
+            if (combatant.gameObject.layer != 2)
+                combatant.gameObject.layer = 2; // Keep M2_Player off PlayerLayer so AI & DifficultyScaler only target Clients
+
+            Collider2D[] cols = combatant.GetComponentsInChildren<Collider2D>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] != null && cols[i].enabled)
+                    cols[i].enabled = false;
+            }
+
+            if (!serverDummyPlayerNeutralized)
+            {
+                SpriteRenderer[] renderers = combatant.GetComponentsInChildren<SpriteRenderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (renderers[i] != null)
+                        renderers[i].enabled = false;
+                }
+                serverDummyPlayerNeutralized = true;
             }
         }
 

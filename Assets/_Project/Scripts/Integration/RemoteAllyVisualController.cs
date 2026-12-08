@@ -128,10 +128,12 @@ namespace Eldoria.Integration
         private void SyncPartyAndScaling()
         {
             bool ngoListening = false;
+            bool isDedicatedServer = false;
 #if ELDORIA_NGO
             ngoListening = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+            isDedicatedServer = ngoListening && NetworkManager.Singleton.IsServer && !NetworkManager.Singleton.IsClient;
 #endif
-            if (!ngoListening || spawnedAvatars.Count < 2)
+            if (!ngoListening || (!isDedicatedServer && spawnedAvatars.Count < 2) || (isDedicatedServer && spawnedAvatars.Count == 0))
             {
                 if (wasNetworkPartySynced && partyManager != null)
                 {
@@ -180,11 +182,11 @@ namespace Eldoria.Integration
                 if (av.CurrentZone != activeZone)
                     continue;
                 sameZoneCount++;
-                if (av.IsRemoteProxy && Vector2.Distance(localPlayerPosition, av.transform.position) <= DifficultyScaler.OpenWorldProximityRadius)
+                if (!isDedicatedServer && av.IsRemoteProxy && Vector2.Distance(localPlayerPosition, av.transform.position) <= DifficultyScaler.OpenWorldProximityRadius)
                     nearbyRemoteCount++;
             }
 
-            ApplyPlayerCountScaling(Mathf.Clamp(sameZoneCount, 1, 4), Mathf.Clamp(nearbyRemoteCount, 0, 3));
+            ApplyPlayerCountScaling(Mathf.Clamp(sameZoneCount, 1, 4), isDedicatedServer ? 0 : Mathf.Clamp(nearbyRemoteCount, 0, 3));
         }
 
         private void ApplyPlayerCountScaling(int instanceCount, int nearbyRemoteCount)

@@ -23,6 +23,7 @@ namespace Eldoria.UI.Editor
         private const string ScenePath = "Assets/Scenes/Sandboxes/Sandbox_M3_NetUI.unity";
         private const string PrefabPath = "Assets/_Project/Prefabs/UI_Network/M3_SandboxSystem.prefab";
         private const string AvatarPrefabPath = "Assets/_Project/Prefabs/UI_Network/M3_PlayerAvatar.prefab";
+        private const string ServerRelayPrefabPath = "Assets/_Project/Prefabs/UI_Network/M3_ServerWorldRelay.prefab";
 
         private static readonly Color BgDark = new Color(0.03f, 0.04f, 0.06f, 0.96f);
         private static readonly Color PanelCard = new Color(0.07f, 0.08f, 0.12f, 0.97f);
@@ -70,6 +71,7 @@ namespace Eldoria.UI.Editor
             GameObject playerAvatarPrefab = BuildAndRegisterPlayerAvatarPrefab(netMgr);
             if (playerAvatarPrefab != null)
                 netMgr.NetworkConfig.PlayerPrefab = playerAvatarPrefab;
+            GameObject serverRelayPrefab = BuildAndRegisterServerRelayPrefab(netMgr);
 #endif
 
             GameObject chatRelayGo = new GameObject("M3_ChatRelay");
@@ -88,6 +90,10 @@ namespace Eldoria.UI.Editor
             var party = netRoot.AddComponent<OptionalPartyManager>();
             var pvp = netRoot.AddComponent<PvPFlagController>();
             var zoneRouter = netRoot.AddComponent<ZoneRouter>();
+#if ELDORIA_NGO
+            if (serverRelayPrefab != null)
+                session.ConfigureServerRelayPrefab(serverRelayPrefab);
+#endif
 
             // 2. Audio Root
             GameObject audioRoot = CreateChild(root, "M3_AudioRoot");
@@ -254,7 +260,7 @@ namespace Eldoria.UI.Editor
 
             Text ipHdr = CreateLabel(roomPanel, "Lbl_Ip", "ROOM CODE / HOST IP", 11, AccentGold, boldFont, new Vector2(0f, 34f), new Vector2(540f, 18f));
             ipHdr.alignment = TextAnchor.MiddleLeft;
-            addrInput = CreateInputField(roomPanel, "Input_Address", "", "Enter 6-char Room Code...", font, null, new Vector2(0f, 2f), new Vector2(540f, 42f));
+            addrInput = CreateInputField(roomPanel, "Input_Address", "", "Room Code or VPS Server IP...", font, null, new Vector2(0f, 2f), new Vector2(540f, 42f));
             AddFrameOutline(addrInput.gameObject, BronzeTrim, 1.2f);
 
             CreateDividerLine(roomPanel, -34f, 560f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
@@ -1428,6 +1434,32 @@ namespace Eldoria.UI.Editor
         }
 
 #if ELDORIA_NGO
+        private static GameObject BuildAndRegisterServerRelayPrefab(NetworkManager netMgr)
+        {
+            GameObject temp = new GameObject("M3_ServerWorldRelay");
+            temp.AddComponent<NetworkObject>();
+            temp.AddComponent<ServerWorldRelay>();
+            PrefabUtility.SaveAsPrefabAsset(temp, ServerRelayPrefabPath);
+            Object.DestroyImmediate(temp);
+
+            GameObject prefabAsset = AssetDatabase.LoadAssetAtPath<GameObject>(ServerRelayPrefabPath);
+            NetworkPrefabsList defaultList = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>("Assets/DefaultNetworkPrefabs.asset");
+            if (defaultList != null && prefabAsset != null)
+            {
+                if (!defaultList.Contains(prefabAsset))
+                {
+                    defaultList.Add(new NetworkPrefab { Prefab = prefabAsset });
+                    EditorUtility.SetDirty(defaultList);
+                    AssetDatabase.SaveAssets();
+                }
+
+                if (netMgr != null && !netMgr.NetworkConfig.Prefabs.NetworkPrefabsLists.Contains(defaultList))
+                    netMgr.NetworkConfig.Prefabs.NetworkPrefabsLists.Add(defaultList);
+            }
+
+            return prefabAsset;
+        }
+
         private static GameObject BuildAndRegisterPlayerAvatarPrefab(NetworkManager netMgr)
         {
             GameObject temp = new GameObject("M3_PlayerAvatar");

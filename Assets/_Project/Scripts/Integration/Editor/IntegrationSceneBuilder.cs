@@ -132,7 +132,21 @@ namespace Eldoria.Integration.Editor
                 bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers, enemySync, minimap, lootSync, progressSync);
 
             EditorSceneManager.SaveScene(mainScene, IntegratedScenePath);
+            EnsureSceneInBuildSettings(IntegratedScenePath);
             Debug.Log("[IntegrationSceneBuilder] Built Eldoria_Integrated.unity (M1 + M2 + M3 + Bag + LAN Co-op) cleanly!");
+        }
+
+        private static void EnsureSceneInBuildSettings(string scenePath)
+        {
+            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>();
+            scenes.Add(new EditorBuildSettingsScene(scenePath, true));
+            EditorBuildSettingsScene[] existing = EditorBuildSettings.scenes;
+            for (int i = 0; i < existing.Length; i++)
+            {
+                if (existing[i] != null && existing[i].path != scenePath)
+                    scenes.Add(existing[i]);
+            }
+            EditorBuildSettings.scenes = scenes.ToArray();
         }
 
         private static bool IsM3TransferRoot(string objectName)

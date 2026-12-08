@@ -41,6 +41,16 @@ namespace Eldoria.Network
         public static event Action NetworkDungeonCompletedReviveReceived;
         public static event Action<byte> NetworkNodeHarvestRequested;
 
+        public static void DispatchEnemiesSynced(NetworkEnemySnapshotBatch batch) => NetworkEnemiesSynced?.Invoke(batch);
+        public static void DispatchEnemyKilledSynced(NetworkEnemyKillEvent evt) => NetworkEnemyKilledSynced?.Invoke(evt);
+        public static void DispatchPlayerDamageReceived(NetworkIncomingDamagePacket packet) => NetworkPlayerDamageReceived?.Invoke(packet);
+        public static void DispatchLootSynced(NetworkLootSnapshotBatch batch) => NetworkLootSynced?.Invoke(batch);
+        public static void DispatchLootGranted(NetworkLootGrantResult grant) => NetworkLootGranted?.Invoke(grant);
+        public static void DispatchWorldFxSynced(NetworkWorldFxBatch batch) => NetworkWorldFxSynced?.Invoke(batch);
+        public static void DispatchStatusBannerReceived(string message) => NetworkStatusBannerReceived?.Invoke(message);
+        public static void DispatchDungeonResetReceived() => NetworkDungeonResetReceived?.Invoke();
+        public static void DispatchDungeonCompletedReviveReceived() => NetworkDungeonCompletedReviveReceived?.Invoke();
+
         [Header("Offline Backing State")]
         [SerializeField] private string displayName = "Ashborn";
         [SerializeField] private CharacterClassType classType = CharacterClassType.AshWarden;
@@ -709,6 +719,8 @@ namespace Eldoria.Network
         {
 #if ELDORIA_NGO
             if (IsSpawned) return IsOwner;
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !NetworkManager.Singleton.IsClient)
+                return false;
 #endif
             return true;
         }

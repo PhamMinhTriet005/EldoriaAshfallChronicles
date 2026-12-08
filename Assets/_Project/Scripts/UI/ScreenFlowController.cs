@@ -188,13 +188,37 @@ namespace Eldoria.UI
 
         private void Start()
         {
+            if (sessionController != null && sessionController.IsDedicatedServerMode)
+            {
+                BootDedicatedServerFlow();
+                return;
+            }
+
             ShowScreen(GameScreenId.Login);
             UpdateSelectionLabel();
             if (usernameInput != null && string.IsNullOrEmpty(usernameInput.text) && !string.IsNullOrEmpty(NetworkSessionController.SavedUsername))
                 usernameInput.text = NetworkSessionController.SavedUsername;
+            if (serverAddressInput != null && string.IsNullOrEmpty(serverAddressInput.text) && !string.IsNullOrEmpty(NetworkSessionController.SavedLastServerAddress))
+                serverAddressInput.text = NetworkSessionController.SavedLastServerAddress;
             RefreshLoginPanels();
             if (NetworkSessionController.HasRememberedLogin)
                 _ = TryRestoreRememberedAccountAndLoadAsync();
+        }
+
+        private void BootDedicatedServerFlow()
+        {
+            pendingClientJoin = false;
+            SetActiveSafe(loginScreen, false);
+            SetActiveSafe(characterSelectScreen, false);
+            SetActiveSafe(hubScreen, false);
+            SetActiveSafe(combatScreen, false);
+            SetActiveSafe(rewardSummaryScreen, false);
+            currentScreen = GameScreenId.Combat;
+
+            ZoneId serverZone = sessionController.DedicatedServerZone;
+            sessionController.StartDedicatedServer(sessionController.DedicatedServerPort);
+            zoneRouter?.TravelToZone(serverZone);
+            pvpController?.SetCurrentZone(serverZone);
         }
 
         private async System.Threading.Tasks.Task TryRestoreRememberedAccountAndLoadAsync()

@@ -104,11 +104,10 @@ namespace Eldoria.Integration
             if (linkedSprite != null)
                 linkedSprite.color = new Color(1f, 0.45f, 0.45f, 1f);
 
-            NetworkPlayerAvatar sender = NetworkPlayerAvatar.LocalInstance;
-            if (sender == null || !sender.IsNetworkSpawned)
+            if (!ServerWorldRelay.CanBroadcastFromServer)
                 return;
 
-            sender.SubmitPlayerDamage(new NetworkIncomingDamagePacket
+            ServerWorldRelay.DispatchOrFallbackPlayerDamage(new NetworkIncomingDamagePacket
             {
                 TargetClientId = targetAvatar.NetworkOwnerClientId,
                 AttackerClientId = payload.AttackerClientId,
