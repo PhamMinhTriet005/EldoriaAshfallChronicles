@@ -42,6 +42,7 @@ namespace Eldoria.Integration
         [SerializeField] private RemoteAllyVisualController remoteAllies;
         [SerializeField] private FloatingDamageNumbersController floatingDamageNumbers;
         [SerializeField] private NetworkEnemySyncController enemySync;
+        [SerializeField] private MinimapController minimap;
 
         private PlayerCombatant combatant;
         private PlayerController controller;
@@ -108,7 +109,8 @@ namespace Eldoria.Integration
             WorldOverlayUI overlay,
             RemoteAllyVisualController allies = null,
             FloatingDamageNumbersController floatingNumbers = null,
-            NetworkEnemySyncController enemySyncCtrl = null)
+            NetworkEnemySyncController enemySyncCtrl = null,
+            MinimapController minimapCtrl = null)
         {
             m2Bootstrap = bootstrap;
             mapModeController = mapMode;
@@ -124,8 +126,11 @@ namespace Eldoria.Integration
             remoteAllies = allies;
             floatingDamageNumbers = floatingNumbers;
             enemySync = enemySyncCtrl;
+            minimap = minimapCtrl;
             if (enemySync != null)
                 enemySync.Configure(zoneRouter);
+            if (minimap != null)
+                minimap.Configure(screenFlow, zoneRouter, settingsOverlay, worldOverlay, m2Bootstrap, mapModeController, remoteAllies, enemySync);
             if (screenFlow != null)
                 screenFlow.ExternalModalBlockingCheck = () => worldOverlay != null && worldOverlay.IsBlockingCombatInput;
         }
@@ -257,6 +262,12 @@ namespace Eldoria.Integration
                 enemySync = gameObject.AddComponent<NetworkEnemySyncController>();
             enemySync.Configure(zoneRouter);
 
+            if (minimap == null)
+                minimap = GetComponent<MinimapController>();
+            if (minimap == null)
+                minimap = gameObject.AddComponent<MinimapController>();
+            minimap.Configure(screenFlow, zoneRouter, settingsOverlay, worldOverlay, m2Bootstrap, mapModeController, remoteAllies, enemySync);
+
             if (screenFlow != null && screenFlow.ExternalModalBlockingCheck == null)
                 screenFlow.ExternalModalBlockingCheck = () => worldOverlay != null && worldOverlay.IsBlockingCombatInput;
 
@@ -382,6 +393,7 @@ namespace Eldoria.Integration
             if (mapModeController.CurrentMode != targetMode)
             {
                 floatingDamageNumbers?.ClearAll();
+                minimap?.InvalidateTerrainCache();
                 switch (targetMode)
                 {
                     case SandboxMapMode.ForgottenCryptDungeon:

@@ -49,6 +49,8 @@ namespace Eldoria.Integration
         private byte appliedClientGateMask;
         private bool wasClientSuppressing;
 
+        public IReadOnlyCollection<NetworkEnemyProxy> ClientProxies => clientProxies.Values;
+
         public void Configure(ZoneRouter router, Sprite[] enemySprites = null)
         {
             zoneRouter = router;

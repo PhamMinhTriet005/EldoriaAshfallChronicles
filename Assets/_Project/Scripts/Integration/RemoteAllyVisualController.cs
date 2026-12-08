@@ -37,6 +37,8 @@ namespace Eldoria.Integration
         private Texture2D fillGreenTex;
         private Texture2D fillGoldTex;
 
+        public IReadOnlyList<NetworkPlayerAvatar> SpawnedAvatars => spawnedAvatars;
+
         public void Configure(OptionalPartyManager party, ZoneRouter router, Sprite[] idleSprites)
         {
             partyManager = party;
