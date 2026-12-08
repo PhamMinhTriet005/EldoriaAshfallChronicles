@@ -126,7 +126,11 @@ namespace Eldoria.UI.Editor
             canvasGo.AddComponent<GraphicRaycaster>();
 
             // 5 Screens
-            GameObject loginScreen = BuildLoginScreen(canvasGo, font, boldFont, screenFlow, settingsOverlay, creditsOverlay, out InputField nameInput, out InputField addrInput, out Text sessionStatus);
+            GameObject loginScreen = BuildLoginScreen(
+                canvasGo, font, boldFont, screenFlow, settingsOverlay, creditsOverlay,
+                out InputField nameInput, out InputField addrInput, out Text sessionStatus,
+                out GameObject authPanel, out GameObject roomPanel,
+                out InputField userInput, out InputField passInput, out Text accountSummary);
             GameObject selectScreen = BuildSelectScreen(canvasGo, font, boldFont, screenFlow, out Text selectSummary);
             GameObject hubScreen = BuildHubScreen(canvasGo, font, boldFont, screenFlow, settingsOverlay, seasonOverlay);
             GameObject combatScreen = BuildCombatScreen(
@@ -137,6 +141,7 @@ namespace Eldoria.UI.Editor
             screenFlow.Configure(
                 loginScreen, selectScreen, hubScreen, combatScreen, rewardScreen,
                 session, avatar, zoneRouter, pvp, nameInput, addrInput, sessionStatus, selectSummary, rewardLabel);
+            screenFlow.ConfigureAccountAuthUi(authPanel, roomPanel, userInput, passInput, accountSummary);
 
             // Overlays (always on top, inactive at rest)
             hubScreen.transform.SetSiblingIndex(combatScreen.transform.GetSiblingIndex());
@@ -160,47 +165,127 @@ namespace Eldoria.UI.Editor
         private static GameObject BuildLoginScreen(
             GameObject canvas, Font font, Font boldFont, ScreenFlowController flow,
             SettingsOverlayUI settings, CreditsOverlayUI credits,
-            out InputField nameInput, out InputField addrInput, out Text statusLabel)
+            out InputField nameInput, out InputField addrInput, out Text statusLabel,
+            out GameObject authPanel, out GameObject roomPanel,
+            out InputField userInput, out InputField passInput, out Text accountSummaryLabel)
         {
+            Sprite logoSprite = EnsureAndLoadUiSprite("Assets/_Project/Art/UI/Eldoria_Logo.png", pointFilter: true);
+            bool hasLogo = logoSprite != null;
+
             GameObject panel = CreatePanel(canvas, "Screen_Login", BgDark, null);
-            GameObject card = CreateAnchoredBox(panel, "LoginCard", new Vector2(680f, 560f), PanelCard, null);
+            GameObject card = CreateAnchoredBox(panel, "LoginCard", new Vector2(680f, hasLogo ? 710f : 620f), PanelCard, null);
             AddFrameOutline(card, GoldTrim, 1.8f);
 
-            CreateLabel(card, "Title", "ELDORIA", 36, AccentGold, boldFont, new Vector2(0f, 226f), new Vector2(600f, 46f));
-            CreateLabel(card, "Sub", "ASHFALL CHRONICLES", 13, TextMuted, boldFont, new Vector2(0f, 186f), new Vector2(600f, 24f));
-            CreateDividerLine(card, 160f, 560f, BronzeTrim);
+            float panelsCenterY;
+            float statusY;
+            if (hasLogo)
+            {
+                GameObject logoFrame = CreateRectPanel(card, "LogoBanner", new Color(0.06f, 0.07f, 0.09f, 1f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 222f), new Vector2(400f, 224f));
+                AddFrameOutline(logoFrame, GoldTrim, 1.5f);
+                GameObject logoImgGo = CreateRectPanel(logoFrame, "LogoImage", Color.white, logoSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(394f, 218f));
+                Image logoImg = logoImgGo.GetComponent<Image>();
+                logoImg.type = Image.Type.Simple;
+                logoImg.preserveAspect = true;
+                logoImg.raycastTarget = false;
 
-            Text nameHdr = CreateLabel(card, "Lbl_Name", "CHARACTER NAME", 11, AccentGold, boldFont, new Vector2(0f, 130f), new Vector2(540f, 18f));
+                CreateDividerLine(card, 96f, 560f, BronzeTrim);
+                panelsCenterY = -98f;
+                statusY = -318f;
+            }
+            else
+            {
+                CreateLabel(card, "Title", "ELDORIA", 36, AccentGold, boldFont, new Vector2(0f, 256f), new Vector2(600f, 46f));
+                CreateLabel(card, "Sub", "ASHFALL CHRONICLES", 13, TextMuted, boldFont, new Vector2(0f, 216f), new Vector2(600f, 24f));
+                CreateDividerLine(card, 190f, 560f, BronzeTrim);
+                panelsCenterY = -14f;
+                statusY = -242f;
+            }
+
+            // Step 1: Account Sign In / Register (Unity Authentication)
+            authPanel = CreateRectPanel(card, "Panel_AccountAuth", new Color(0f, 0f, 0f, 0f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, panelsCenterY), new Vector2(560f, 360f));
+            Text userHdr = CreateLabel(authPanel, "Lbl_Username", "ACCOUNT USERNAME", 11, AccentGold, boldFont, new Vector2(0f, 152f), new Vector2(540f, 18f));
+            userHdr.alignment = TextAnchor.MiddleLeft;
+            userInput = CreateInputField(authPanel, "Input_Username", "", "Enter username (3-20 chars)...", font, null, new Vector2(0f, 118f), new Vector2(540f, 44f));
+            AddFrameOutline(userInput.gameObject, BronzeTrim, 1.2f);
+
+            Text passHdr = CreateLabel(authPanel, "Lbl_Password", "PASSWORD", 11, AccentGold, boldFont, new Vector2(0f, 64f), new Vector2(540f, 18f));
+            passHdr.alignment = TextAnchor.MiddleLeft;
+            passInput = CreateInputField(authPanel, "Input_Password", "", "8-30 chars (Aa1! required)...", font, null, new Vector2(0f, 30f), new Vector2(540f, 44f));
+            passInput.contentType = InputField.ContentType.Password;
+            AddFrameOutline(passInput.gameObject, BronzeTrim, 1.2f);
+
+            Text passHint = CreateLabel(authPanel, "Lbl_PassHint", "Unity Account rule: 8-30 chars with uppercase, lowercase, digit & symbol.", 11, TextMuted, font, new Vector2(0f, -6f), new Vector2(540f, 20f));
+            passHint.alignment = TextAnchor.MiddleLeft;
+
+            CreateDividerLine(authPanel, -26f, 560f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
+
+            Button signInBtn = CreateButton(authPanel, "Btn_SignIn", "Sign In", BtnPrimary, boldFont, null, new Vector2(-138f, -68f), new Vector2(262f, 50f));
+            AddFrameOutline(signInBtn.gameObject, GoldTrim, 1.5f);
+            UnityEventTools.AddVoidPersistentListener(signInBtn.onClick, flow.SignInAccountClicked);
+
+            Button registerBtn = CreateButton(authPanel, "Btn_Register", "Register", BtnSecondary, boldFont, null, new Vector2(138f, -68f), new Vector2(262f, 50f));
+            AddFrameOutline(registerBtn.gameObject, BronzeTrim, 1.3f);
+            UnityEventTools.AddVoidPersistentListener(registerBtn.onClick, flow.RegisterAccountClicked);
+
+            Button authOptionsBtn = CreateButton(authPanel, "Btn_AuthOptions", "Settings", BtnSecondary, boldFont, null, new Vector2(-138f, -132f), new Vector2(262f, 44f));
+            AddFrameOutline(authOptionsBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(authOptionsBtn.onClick, settings.Toggle);
+
+            Button authCreditsBtn = CreateButton(authPanel, "Btn_AuthCredits", "Credits", BtnSecondary, boldFont, null, new Vector2(138f, -132f), new Vector2(262f, 44f));
+            AddFrameOutline(authCreditsBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(authCreditsBtn.onClick, credits.Open);
+
+            // Step 2: Room Connection (after Sign In + Cloud Save load)
+            roomPanel = CreateRectPanel(card, "Panel_RoomConnect", new Color(0f, 0f, 0f, 0f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, panelsCenterY), new Vector2(560f, 360f));
+            GameObject accountBanner = CreateRectPanel(roomPanel, "AccountBanner", new Color(0.05f, 0.06f, 0.09f, 0.95f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 152f), new Vector2(540f, 34f));
+            AddFrameOutline(accountBanner, BronzeTrim, 1f);
+            accountSummaryLabel = CreateLabel(accountBanner, "AccountSummary", "Account", 12, AccentGold, boldFont, new Vector2(-58f, 0f), new Vector2(404f, 26f));
+            accountSummaryLabel.alignment = TextAnchor.MiddleLeft;
+            Button logoutBtn = CreateButton(accountBanner, "Btn_Logout", "Logout", BtnSecondary, boldFont, null, new Vector2(210f, 0f), new Vector2(106f, 26f));
+            Text logoutTxt = logoutBtn.GetComponentInChildren<Text>();
+            if (logoutTxt != null) logoutTxt.fontSize = 12;
+            AddFrameOutline(logoutBtn.gameObject, BronzeTrim, 1f);
+            UnityEventTools.AddVoidPersistentListener(logoutBtn.onClick, flow.SignOutAccountClicked);
+
+            Text nameHdr = CreateLabel(roomPanel, "Lbl_Name", "CHARACTER NAME", 11, AccentGold, boldFont, new Vector2(0f, 114f), new Vector2(540f, 18f));
             nameHdr.alignment = TextAnchor.MiddleLeft;
-            nameInput = CreateInputField(card, "Input_PlayerName", "", "Enter your character name...", font, null, new Vector2(0f, 94f), new Vector2(540f, 44f));
+            nameInput = CreateInputField(roomPanel, "Input_PlayerName", "", "Enter your character name...", font, null, new Vector2(0f, 82f), new Vector2(540f, 42f));
             AddFrameOutline(nameInput.gameObject, BronzeTrim, 1.2f);
 
-            Text ipHdr = CreateLabel(card, "Lbl_Ip", "ROOM CODE", 11, AccentGold, boldFont, new Vector2(0f, 42f), new Vector2(540f, 18f));
+            Text ipHdr = CreateLabel(roomPanel, "Lbl_Ip", "ROOM CODE / HOST IP", 11, AccentGold, boldFont, new Vector2(0f, 34f), new Vector2(540f, 18f));
             ipHdr.alignment = TextAnchor.MiddleLeft;
-            addrInput = CreateInputField(card, "Input_Address", "", "Enter 6-char Room Code...", font, null, new Vector2(0f, 6f), new Vector2(540f, 44f));
+            addrInput = CreateInputField(roomPanel, "Input_Address", "", "Enter 6-char Room Code...", font, null, new Vector2(0f, 2f), new Vector2(540f, 42f));
             AddFrameOutline(addrInput.gameObject, BronzeTrim, 1.2f);
 
-            CreateDividerLine(card, -36f, 560f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
+            CreateDividerLine(roomPanel, -34f, 560f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
 
-            Button hostBtn = CreateButton(card, "Btn_Host", "Start / Host Game", BtnPrimary, boldFont, null, new Vector2(0f, -82f), new Vector2(540f, 52f));
+            Button hostBtn = CreateButton(roomPanel, "Btn_Host", "Host Server", BtnPrimary, boldFont, null, new Vector2(-138f, -74f), new Vector2(262f, 50f));
             Text hostLbl = hostBtn.GetComponentInChildren<Text>();
             if (hostLbl != null) hostLbl.fontSize = 15;
             AddFrameOutline(hostBtn.gameObject, GoldTrim, 1.5f);
             UnityEventTools.AddVoidPersistentListener(hostBtn.onClick, flow.StartHostAndProceed);
 
-            Button joinBtn = CreateButton(card, "Btn_Join", "Join Game", BtnSecondary, boldFont, null, new Vector2(-185f, -148f), new Vector2(170f, 46f));
-            AddFrameOutline(joinBtn.gameObject, BronzeTrim, 1.2f);
+            Button joinBtn = CreateButton(roomPanel, "Btn_Join", "Join Server", BtnSecondary, boldFont, null, new Vector2(138f, -74f), new Vector2(262f, 50f));
+            AddFrameOutline(joinBtn.gameObject, BronzeTrim, 1.3f);
             UnityEventTools.AddVoidPersistentListener(joinBtn.onClick, flow.JoinClientAndProceed);
 
-            Button optionsBtn = CreateButton(card, "Btn_Options", "Settings", BtnSecondary, boldFont, null, new Vector2(0f, -148f), new Vector2(170f, 46f));
+            Button offlineBtn = CreateButton(roomPanel, "Btn_Offline", "Offline", BtnSecondary, boldFont, null, new Vector2(-185f, -138f), new Vector2(170f, 44f));
+            Text offlineLbl = offlineBtn.GetComponentInChildren<Text>();
+            if (offlineLbl != null) offlineLbl.fontSize = 13;
+            AddFrameOutline(offlineBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(offlineBtn.onClick, flow.StartOfflineAndProceed);
+
+            Button optionsBtn = CreateButton(roomPanel, "Btn_Options", "Settings", BtnSecondary, boldFont, null, new Vector2(0f, -138f), new Vector2(170f, 44f));
             AddFrameOutline(optionsBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(optionsBtn.onClick, settings.Toggle);
 
-            Button creditsBtn = CreateButton(card, "Btn_Credits", "Credits", BtnSecondary, boldFont, null, new Vector2(185f, -148f), new Vector2(170f, 46f));
+            Button creditsBtn = CreateButton(roomPanel, "Btn_Credits", "Credits", BtnSecondary, boldFont, null, new Vector2(185f, -138f), new Vector2(170f, 44f));
             AddFrameOutline(creditsBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(creditsBtn.onClick, credits.Open);
 
-            statusLabel = CreateLabel(card, "SessionStatus", "", 13, AccentGold, font, new Vector2(0f, -214f), new Vector2(560f, 28f));
+            roomPanel.SetActive(false);
+
+            statusLabel = CreateLabel(card, "SessionStatus", "", 13, AccentGold, font, new Vector2(0f, statusY), new Vector2(580f, 36f));
             return panel;
         }
 
@@ -420,7 +505,7 @@ namespace Eldoria.UI.Editor
             AddFrameOutline(exploreBtn.gameObject, GoldTrim, 1.3f);
             UnityEventTools.AddVoidPersistentListener(exploreBtn.onClick, flow.CloseHubToWorld);
 
-            flow.ConfigureHubRestrictions(changeHeroBtn, ashfallBtn, hubTitle, hubSub);
+            flow.ConfigureHubRestrictions(changeHeroBtn, ashfallBtn, hubTitle, hubSub, frontierBtn);
             flow.ConfigureHostIpBanner(hostIpBar, hostIpText, copyIpLabel);
             return panel;
         }
@@ -676,18 +761,21 @@ namespace Eldoria.UI.Editor
             // Bottom-Right 4-Tab Chat Box
             GameObject chatBox = CreateRectPanel(panel, "ChatBox", new Color(0.06f, 0.07f, 0.10f, 0.94f), null, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-280f, 128f), new Vector2(524f, 224f));
             AddFrameOutline(chatBox, BronzeTrim, 1.3f);
-            Text channelLabel = CreateLabel(chatBox, "ActiveChannel", "Channel: All", 12, AccentGold, boldFont, new Vector2(-170f, 92f), new Vector2(156f, 24f));
+            Text channelLabel = CreateLabel(chatBox, "ActiveChannel", "Channel: All", 12, AccentGold, boldFont, new Vector2(-182f, 92f), new Vector2(138f, 24f));
             string[] tabNames = { "All", "Zone", "Party", "Whisper" };
             for (int c = 0; c < tabNames.Length; c++)
             {
-                Button tabBtn = CreateButton(chatBox, $"Tab_{tabNames[c]}", tabNames[c], BtnSecondary, boldFont, null, new Vector2(-25f + c * 74f, 92f), new Vector2(68f, 24f));
+                Button tabBtn = CreateButton(chatBox, $"Tab_{tabNames[c]}", tabNames[c], BtnSecondary, boldFont, null, new Vector2(-46f + c * 78f, 92f), new Vector2(74f, 24f));
+                Text tabTxt = tabBtn.GetComponentInChildren<Text>();
+                if (tabTxt != null)
+                    tabTxt.fontSize = 12;
                 AddFrameOutline(tabBtn.gameObject, BronzeTrim, 1f);
                 UnityEventTools.AddIntPersistentListener(tabBtn.onClick, hud.SetChatChannel, c);
             }
 
             GameObject logWell = CreateRectPanel(chatBox, "ChatLogWell", new Color(0.04f, 0.05f, 0.07f, 0.92f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(496f, 132f));
             AddFrameOutline(logWell, new Color(0.28f, 0.22f, 0.12f, 0.8f), 1f);
-            Text chatLog = CreateScrollableChatLog(logWell, font, barSprite);
+            Text chatLog = CreateScrollableChatLog(logWell, font, barSprite, out ScrollRect chatScroll);
 
             InputField chatInput = CreateInputField(chatBox, "ChatInput", "", "Message...", font, null, new Vector2(-46f, -84f), new Vector2(398f, 34f));
             Button sendBtn = CreateButton(chatBox, "Btn_SendChat", "Send", BtnPrimary, boldFont, null, new Vector2(204f, -84f), new Vector2(86f, 34f));
@@ -706,6 +794,7 @@ namespace Eldoria.UI.Editor
                 hpFill, hpTrail, shieldFill, emberFill, vitalsText, potionText, skillLabels,
                 zoneTimer, pvpBadge, partyRoster, bossRoot, bossHpFill, bossPoiseFill, bossTitle,
                 chatLog, chatInput, channelLabel, router, pvp, chat, settingsMgr, avatar, party);
+            hud.ConfigureChatScrollRect(chatScroll);
             hud.ConfigureBarValueLabels(hpBarValue, emberBarValue);
             hud.ConfigureSkillSlotVisuals(skillBgs, skillCdFills, skillCdTexts, skillCostTexts);
             hud.ConfigureDarkFantasyVisuals(
@@ -866,18 +955,35 @@ namespace Eldoria.UI.Editor
 
         private static void BuildCreditsOverlay(GameObject canvas, Font font, Font boldFont, CreditsOverlayUI credits)
         {
+            Sprite logoSprite = EnsureAndLoadUiSprite("Assets/_Project/Art/UI/Eldoria_Logo.png", pointFilter: true);
+            bool hasLogo = logoSprite != null;
+
             GameObject panel = CreatePanel(canvas, "Overlay_Credits", new Color(0.02f, 0.03f, 0.05f, 0.88f), null);
-            GameObject card = CreateAnchoredBox(panel, "CreditsCard", new Vector2(700f, 490f), PanelCard, null);
+            GameObject card = CreateAnchoredBox(panel, "CreditsCard", new Vector2(700f, hasLogo ? 560f : 490f), PanelCard, null);
             AddFrameOutline(card, GoldTrim, 1.8f);
 
-            CreateLabel(card, "Title", "CREDITS", 22, AccentGold, boldFont, new Vector2(0f, 198f), new Vector2(640f, 32f));
-            CreateDividerLine(card, 172f, 620f, BronzeTrim);
+            if (hasLogo)
+            {
+                GameObject logoFrame = CreateRectPanel(card, "LogoBanner", new Color(0.06f, 0.07f, 0.09f, 1f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 194f), new Vector2(240f, 134f));
+                AddFrameOutline(logoFrame, GoldTrim, 1.3f);
+                GameObject logoImgGo = CreateRectPanel(logoFrame, "LogoImage", Color.white, logoSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(236f, 130f));
+                Image logoImg = logoImgGo.GetComponent<Image>();
+                logoImg.type = Image.Type.Simple;
+                logoImg.preserveAspect = true;
+                logoImg.raycastTarget = false;
+                CreateDividerLine(card, 114f, 620f, BronzeTrim);
+            }
+            else
+            {
+                CreateLabel(card, "Title", "CREDITS", 22, AccentGold, boldFont, new Vector2(0f, 198f), new Vector2(640f, 32f));
+                CreateDividerLine(card, 172f, 620f, BronzeTrim);
+            }
 
-            GameObject bodyWell = CreateRectPanel(card, "CreditsWell", new Color(0.05f, 0.06f, 0.09f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(620f, 286f));
+            GameObject bodyWell = CreateRectPanel(card, "CreditsWell", new Color(0.05f, 0.06f, 0.09f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, hasLogo ? -28f : 6f), new Vector2(620f, hasLogo ? 256f : 286f));
             AddFrameOutline(bodyWell, BronzeTrim, 1.1f);
-            Text body = CreateLabel(bodyWell, "CreditsBody", "", 14, TextLight, font, Vector2.zero, new Vector2(580f, 260f));
+            Text body = CreateLabel(bodyWell, "CreditsBody", "", 14, TextLight, font, Vector2.zero, new Vector2(580f, hasLogo ? 236f : 260f));
 
-            Button closeBtn = CreateButton(card, "Btn_CloseCredits", "Close", BtnPrimary, boldFont, null, new Vector2(0f, -186f), new Vector2(190f, 44f));
+            Button closeBtn = CreateButton(card, "Btn_CloseCredits", "Close", BtnPrimary, boldFont, null, new Vector2(0f, hasLogo ? -216f : -186f), new Vector2(190f, 44f));
             AddFrameOutline(closeBtn.gameObject, GoldTrim, 1.4f);
             UnityEventTools.AddVoidPersistentListener(closeBtn.onClick, credits.Close);
             credits.Configure(panel, body);
@@ -1237,20 +1343,20 @@ namespace Eldoria.UI.Editor
             return slider;
         }
 
-        private static Text CreateScrollableChatLog(GameObject logWell, Font font, Sprite solidSprite)
+        private static Text CreateScrollableChatLog(GameObject logWell, Font font, Sprite solidSprite, out ScrollRect scroll)
         {
             var vpGo = new GameObject("ChatViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
             vpGo.transform.SetParent(logWell.transform, false);
             var vpRt = vpGo.GetComponent<RectTransform>();
             vpRt.anchorMin = Vector2.zero;
             vpRt.anchorMax = Vector2.one;
-            vpRt.offsetMin = new Vector2(8f, 5f);
+            vpRt.offsetMin = new Vector2(8f, 6f);
             vpRt.offsetMax = new Vector2(-18f, -5f);
             var vpImg = vpGo.GetComponent<Image>();
             vpImg.color = new Color(0f, 0f, 0f, 0.001f);
             vpImg.raycastTarget = true;
 
-            Text chatLog = CreateLabel(vpGo, "ChatLog", "[System] Entered the realm.", 12, TextLight, font, Vector2.zero, Vector2.zero);
+            Text chatLog = CreateLabel(vpGo, "ChatLog", "[System] Entered the realm.", 14, TextLight, font, Vector2.zero, Vector2.zero);
             RectTransform textRt = chatLog.rectTransform;
             textRt.anchorMin = new Vector2(0f, 1f);
             textRt.anchorMax = new Vector2(1f, 1f);
@@ -1260,6 +1366,8 @@ namespace Eldoria.UI.Editor
             chatLog.alignment = TextAnchor.UpperLeft;
             chatLog.horizontalOverflow = HorizontalWrapMode.Wrap;
             chatLog.verticalOverflow = VerticalWrapMode.Overflow;
+            chatLog.supportRichText = true;
+            chatLog.lineSpacing = 1.08f;
             chatLog.raycastTarget = false;
 
             var fitter = chatLog.gameObject.AddComponent<ContentSizeFitter>();
@@ -1299,7 +1407,7 @@ namespace Eldoria.UI.Editor
             scrollbar.handleRect = handleRt;
             scrollbar.direction = Scrollbar.Direction.BottomToTop;
 
-            var scroll = logWell.AddComponent<ScrollRect>();
+            scroll = logWell.AddComponent<ScrollRect>();
             scroll.horizontal = false;
             scroll.vertical = true;
             scroll.movementType = ScrollRect.MovementType.Clamped;

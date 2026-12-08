@@ -20,6 +20,14 @@ namespace Eldoria.Integration
         private static Sprite fallbackIconSprite;
         private static Sprite beamSprite;
 
+        public static System.Func<NetworkLootProxy, bool> OnInteractIntercept;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetProxyStaticHooks()
+        {
+            OnInteractIntercept = null;
+        }
+
         private NetworkLootSyncController syncOwner;
         private CircleCollider2D triggerCol;
         private SpriteRenderer iconRenderer;
@@ -34,6 +42,7 @@ namespace Eldoria.Integration
         public WorldDropKind DropKind { get; private set; }
         public int CurrencyAmount { get; private set; }
         public ItemInstance Item { get; private set; }
+        public bool IsConsumed => isConsumed;
 
         public string InteractPrompt
         {
@@ -94,7 +103,16 @@ namespace Eldoria.Integration
             if (isConsumed || syncOwner == null)
                 return;
 
+            if (OnInteractIntercept != null && OnInteractIntercept(this))
+                return;
+
             TryRequestPickup();
+        }
+
+        public void RequestPickupFromUi(PlayerCombatant knownPlayer = null)
+        {
+            pickupRetryTimer = 0f;
+            TryRequestPickup(knownPlayer);
         }
 
         private void Update()

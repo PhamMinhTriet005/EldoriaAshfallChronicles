@@ -36,6 +36,13 @@ namespace Eldoria.UI
         [SerializeField] private Text selectionSummaryLabel;
         [SerializeField] private Text rewardSummaryLabel;
 
+        [Header("Account Auth UI (Optional)")]
+        [SerializeField] private GameObject accountAuthPanel;
+        [SerializeField] private GameObject roomConnectPanel;
+        [SerializeField] private InputField usernameInput;
+        [SerializeField] private InputField passwordInput;
+        [SerializeField] private Text accountSummaryLabel;
+
         [Header("Selection Card Highlights (Optional)")]
         [SerializeField] private Outline[] classCardOutlines;
         [SerializeField] private Image[] classCardBackgrounds;
@@ -47,6 +54,7 @@ namespace Eldoria.UI
         [Header("Hub Action Restrictions (Optional)")]
         [SerializeField] private Button changeHeroButton;
         [SerializeField] private Button ashfallResetButton;
+        [SerializeField] private Button contestedFrontierButton;
         [SerializeField] private Text hubTitleLabel;
         [SerializeField] private Text hubSubtitleLabel;
         [SerializeField] private GameObject hostIpBannerRoot;
@@ -99,6 +107,20 @@ namespace Eldoria.UI
             rewardSummaryLabel = rewardLabel;
         }
 
+        public void ConfigureAccountAuthUi(
+            GameObject authPanel,
+            GameObject roomPanel,
+            InputField userField,
+            InputField passField,
+            Text summaryLabel)
+        {
+            accountAuthPanel = authPanel;
+            roomConnectPanel = roomPanel;
+            usernameInput = userField;
+            passwordInput = passField;
+            accountSummaryLabel = summaryLabel;
+        }
+
         public void ConfigureSelectionVisuals(
             Outline[] classOutlines,
             Image[] classBgs,
@@ -119,12 +141,15 @@ namespace Eldoria.UI
             Button changeHero,
             Button ashfallReset,
             Text titleLabel,
-            Text subtitleLabel)
+            Text subtitleLabel,
+            Button contestedFrontier = null)
         {
             changeHeroButton = changeHero;
             ashfallResetButton = ashfallReset;
             hubTitleLabel = titleLabel;
             hubSubtitleLabel = subtitleLabel;
+            if (contestedFrontier != null)
+                contestedFrontierButton = contestedFrontier;
         }
 
         public void ConfigureHostIpBanner(GameObject bannerRoot, Text ipLabel, Text copyLabel)
@@ -165,6 +190,49 @@ namespace Eldoria.UI
         {
             ShowScreen(GameScreenId.Login);
             UpdateSelectionLabel();
+            if (usernameInput != null && string.IsNullOrEmpty(usernameInput.text) && !string.IsNullOrEmpty(NetworkSessionController.SavedUsername))
+                usernameInput.text = NetworkSessionController.SavedUsername;
+            RefreshLoginPanels();
+            if (NetworkSessionController.HasRememberedLogin)
+                _ = TryRestoreRememberedAccountAndLoadAsync();
+        }
+
+        private async System.Threading.Tasks.Task TryRestoreRememberedAccountAndLoadAsync()
+        {
+            if (sessionController == null || isSessionRequestInFlight)
+                return;
+
+            isSessionRequestInFlight = true;
+            try
+            {
+                bool ok = await sessionController.TryAutoSignInRememberedAccountAsync();
+                if (this == null || !ok)
+                    return;
+
+                await LoadAndApplyAccountProfileAsync();
+            }
+            finally
+            {
+                isSessionRequestInFlight = false;
+            }
+        }
+
+        private async System.Threading.Tasks.Task LoadAndApplyAccountProfileAsync()
+        {
+            if (sessionController == null)
+                return;
+
+            HandleSessionStatus("Loading saved character progress...");
+            PlayerSaveProfile profile = await AccountSaveRepository.LoadForAccountAsync(
+                sessionController.AuthenticatedPlayerId,
+                sessionController.AuthenticatedUsername);
+
+            if (this == null)
+                return;
+
+            ApplyLoadedProfilePreview(profile);
+            HandleSessionStatus(AccountSaveRepository.LastSaveStatus);
+            RefreshLoginPanels();
         }
 
         private void Update()
@@ -182,7 +250,15 @@ namespace Eldoria.UI
                     if (nm != null && nm.IsConnectedClient)
                     {
                         pendingClientJoin = false;
-                        ShowScreen(GameScreenId.CharacterSelect);
+                        if (AccountSaveRepository.HasSavedCharacter)
+                        {
+                            ApplySavedSelectionToAvatar();
+                            ShowScreen(GameScreenId.Hub);
+                        }
+                        else
+                        {
+                            ShowScreen(GameScreenId.CharacterSelect);
+                        }
                         return;
                     }
 
@@ -246,6 +322,11 @@ namespace Eldoria.UI
             SetActiveSafe(hubScreen, screen == GameScreenId.Hub);
             SetActiveSafe(combatScreen, screen == GameScreenId.Combat || screen == GameScreenId.Hub);
             SetActiveSafe(rewardSummaryScreen, screen == GameScreenId.RewardSummary);
+
+            if (screen == GameScreenId.Login)
+                RefreshLoginPanels();
+            else if (screen == GameScreenId.CharacterSelect)
+                UpdateSelectionLabel();
 
             EnsureHubOverlaySiblingOrder();
 
@@ -321,6 +402,20 @@ namespace Eldoria.UI
             SetHubActionButtonState(changeHeroButton, inSanctuary, "Change Hero", "Change Hero (Hub Only)");
             SetHubActionButtonState(ashfallResetButton, inSanctuary, "The Great Ashfall", "Ashfall (Hub Only)");
 
+            bool canOpenFrontier = sessionController == null || sessionController.CanEnterZone(ZoneId.ContestedFrontier);
+            if (contestedFrontierButton != null)
+            {
+                contestedFrontierButton.interactable = canOpenFrontier;
+                Transform tagTr = contestedFrontierButton.transform.Find("Tag");
+                if (tagTr != null && tagTr.TryGetComponent(out Text tagTxt))
+                {
+                    tagTxt.text = canOpenFrontier ? "WORLD BOSS · FACTION PVP" : "SERVER ONLY · HOST OR JOIN";
+                    tagTxt.color = canOpenFrontier
+                        ? new Color(0.56f, 0.84f, 1f, 1f)
+                        : new Color(0.85f, 0.52f, 0.45f, 0.9f);
+                }
+            }
+
             bool isHosting = sessionController != null && sessionController.IsConnected &&
                              sessionController.IsServer && !sessionController.IsOfflineSandbox;
             if (hostIpBannerRoot != null)
@@ -373,6 +468,111 @@ namespace Eldoria.UI
             EnterZone(ZoneId.SanctuaryOfCinders);
         }
 
+        public async void SignInAccountClicked()
+        {
+            await ExecuteAccountAuthAsync(isRegister: false);
+        }
+
+        public async void RegisterAccountClicked()
+        {
+            await ExecuteAccountAuthAsync(isRegister: true);
+        }
+
+        public void SignOutAccountClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            cachedHostLanIp = string.Empty;
+            sessionController?.SignOutAccount();
+            if (passwordInput != null)
+                passwordInput.text = string.Empty;
+            RefreshLoginPanels();
+        }
+
+        private async System.Threading.Tasks.Task ExecuteAccountAuthAsync(bool isRegister)
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            if (sessionController == null)
+            {
+                HandleSessionStatus("Session controller unavailable.");
+                return;
+            }
+
+            string user = usernameInput != null ? usernameInput.text : string.Empty;
+            string pass = passwordInput != null ? passwordInput.text : string.Empty;
+
+            isSessionRequestInFlight = true;
+            try
+            {
+                var result = isRegister
+                    ? await sessionController.RegisterWithAccountAsync(user, pass)
+                    : await sessionController.SignInWithAccountAsync(user, pass);
+
+                if (this == null || !result.success)
+                    return;
+
+                await LoadAndApplyAccountProfileAsync();
+            }
+            finally
+            {
+                isSessionRequestInFlight = false;
+            }
+        }
+
+        private void ApplyLoadedProfilePreview(PlayerSaveProfile profile)
+        {
+            if (profile == null)
+                return;
+
+            string resolvedName = !string.IsNullOrWhiteSpace(profile.DisplayName)
+                ? profile.DisplayName
+                : profile.Username;
+
+            if (playerNameInput != null && !string.IsNullOrWhiteSpace(resolvedName))
+                playerNameInput.text = resolvedName;
+
+            if (profile.HasSavedCharacter)
+            {
+                if (Enum.IsDefined(typeof(CharacterClassType), profile.ClassType))
+                    pendingClass = (CharacterClassType)profile.ClassType;
+                if (Enum.IsDefined(typeof(FactionType), profile.Faction))
+                    pendingFaction = (FactionType)profile.Faction;
+                UpdateSelectionLabel();
+            }
+        }
+
+        private void RefreshLoginPanels()
+        {
+            if (accountAuthPanel == null || roomConnectPanel == null)
+                return;
+
+            bool signedIn = sessionController != null && sessionController.IsAccountSignedIn;
+            SetActiveSafe(accountAuthPanel, !signedIn);
+            SetActiveSafe(roomConnectPanel, signedIn);
+
+            if (signedIn && accountSummaryLabel != null)
+            {
+                PlayerSaveProfile profile = AccountSaveRepository.ActiveProfile;
+                string userLabel = !string.IsNullOrWhiteSpace(sessionController.AuthenticatedUsername)
+                    ? sessionController.AuthenticatedUsername
+                    : "Account";
+                if (profile != null && profile.HasSavedCharacter)
+                {
+                    CharacterClassType cls = Enum.IsDefined(typeof(CharacterClassType), profile.ClassType)
+                        ? (CharacterClassType)profile.ClassType
+                        : CharacterClassType.AshWarden;
+                    accountSummaryLabel.text = $"{userLabel}  ·  Lv.{Mathf.Max(1, profile.Level)} {FormatClassName(cls)}";
+                }
+                else
+                {
+                    accountSummaryLabel.text = $"{userLabel}  ·  New Hero";
+                }
+            }
+        }
+
         public async void StartHostAndProceed()
         {
             if (isSessionRequestInFlight)
@@ -395,7 +595,17 @@ namespace Eldoria.UI
                 }
 
                 if (this != null)
-                    ShowScreen(GameScreenId.CharacterSelect);
+                {
+                    if (AccountSaveRepository.HasSavedCharacter)
+                    {
+                        ApplySavedSelectionToAvatar();
+                        ShowScreen(GameScreenId.Hub);
+                    }
+                    else
+                    {
+                        ShowScreen(GameScreenId.CharacterSelect);
+                    }
+                }
             }
             finally
             {
@@ -454,9 +664,23 @@ namespace Eldoria.UI
 
         public void StartOfflineAndProceed()
         {
+            if (isSessionRequestInFlight)
+                return;
+
             pendingClientJoin = false;
+            if (!HasValidPlayerName())
+                return;
+
             sessionController?.StartOfflineSandbox();
-            ShowScreen(GameScreenId.CharacterSelect);
+            if (AccountSaveRepository.HasSavedCharacter)
+            {
+                ApplySavedSelectionToAvatar();
+                ShowScreen(GameScreenId.Hub);
+            }
+            else
+            {
+                ShowScreen(GameScreenId.CharacterSelect);
+            }
         }
 
         public void SelectClass(int classIndex)
@@ -477,13 +701,53 @@ namespace Eldoria.UI
         {
             string chosenName = playerNameInput != null && !string.IsNullOrWhiteSpace(playerNameInput.text)
                 ? playerNameInput.text.Trim()
-                : "Ashborn";
+                : (sessionController != null && !string.IsNullOrWhiteSpace(sessionController.AuthenticatedUsername)
+                    ? sessionController.AuthenticatedUsername
+                    : "Ashborn");
 
             NetworkPlayerAvatar activeAvatar = ResolveAvatar();
             if (activeAvatar != null)
                 activeAvatar.ApplyLocalSelection(chosenName, pendingClass, pendingFaction);
 
+            if (AccountSaveRepository.ActiveProfile != null)
+            {
+                AccountSaveRepository.ActiveProfile.DisplayName = chosenName;
+                AccountSaveRepository.ActiveProfile.ClassType = (int)pendingClass;
+                AccountSaveRepository.ActiveProfile.Faction = (int)pendingFaction;
+                if (pendingClass == CharacterClassType.Hellblade && AccountSaveRepository.ActiveProfile.Level < 15)
+                {
+                    AccountSaveRepository.ActiveProfile.Level = 15;
+                    AccountSaveRepository.ActiveProfile.CurrentXp = 0;
+                }
+                AccountSaveRepository.ActiveProfile.HasSavedCharacter = true;
+                _ = AccountSaveRepository.SaveProfileAsync(AccountSaveRepository.ActiveProfile);
+            }
+
             ShowScreen(GameScreenId.Hub);
+        }
+
+        private void ApplySavedSelectionToAvatar()
+        {
+            PlayerSaveProfile profile = AccountSaveRepository.ActiveProfile;
+            if (profile == null || !profile.HasSavedCharacter)
+                return;
+
+            string chosenName = !string.IsNullOrWhiteSpace(profile.DisplayName)
+                ? profile.DisplayName
+                : (!string.IsNullOrWhiteSpace(profile.Username) ? profile.Username : "Ashborn");
+            CharacterClassType cls = Enum.IsDefined(typeof(CharacterClassType), profile.ClassType)
+                ? (CharacterClassType)profile.ClassType
+                : pendingClass;
+            FactionType fac = Enum.IsDefined(typeof(FactionType), profile.Faction)
+                ? (FactionType)profile.Faction
+                : pendingFaction;
+
+            pendingClass = cls;
+            pendingFaction = fac;
+
+            NetworkPlayerAvatar activeAvatar = ResolveAvatar();
+            if (activeAvatar != null)
+                activeAvatar.ApplyLocalSelection(chosenName, cls, fac);
         }
 
         public void EnterZoneByIndex(int zoneIndex)
@@ -500,6 +764,14 @@ namespace Eldoria.UI
 
         public void EnterZone(ZoneId zone)
         {
+            if (sessionController != null && !sessionController.CanEnterZone(zone))
+            {
+                if (hubSubtitleLabel != null)
+                    hubSubtitleLabel.text = "OPEN MAP REQUIRES AN ONLINE SERVER (HOST OR JOIN)";
+                RefreshHubOverlayState();
+                return;
+            }
+
             zoneRouter?.TravelToZone(zone);
             pvpController?.SetCurrentZone(zone);
             NetworkPlayerAvatar activeAvatar = ResolveAvatar();
@@ -524,12 +796,22 @@ namespace Eldoria.UI
             cachedHostLanIp = string.Empty;
             sessionController?.Shutdown();
             ShowScreen(GameScreenId.Login);
+            RefreshLoginPanels();
         }
 
         private bool HasValidPlayerName()
         {
-            if (playerNameInput == null || !string.IsNullOrWhiteSpace(playerNameInput.text))
+            if (playerNameInput == null)
                 return true;
+
+            if (!string.IsNullOrWhiteSpace(playerNameInput.text))
+                return true;
+
+            if (sessionController != null && !string.IsNullOrWhiteSpace(sessionController.AuthenticatedUsername))
+            {
+                playerNameInput.text = sessionController.AuthenticatedUsername;
+                return true;
+            }
 
             HandleSessionStatus("Please enter your character name");
             playerNameInput.ActivateInputField();

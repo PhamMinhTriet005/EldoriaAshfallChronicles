@@ -38,6 +38,7 @@ namespace Eldoria.Network
         public static event Action<int, NetworkEnemyHitRequest> NetworkPillarHitRequested;
         public static event Action<string> NetworkStatusBannerReceived;
         public static event Action NetworkDungeonResetReceived;
+        public static event Action NetworkDungeonCompletedReviveReceived;
         public static event Action<byte> NetworkNodeHarvestRequested;
 
         [Header("Offline Backing State")]
@@ -682,6 +683,14 @@ namespace Eldoria.Network
 #endif
         }
 
+        public void BroadcastDungeonCompletedRevive()
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsServer)
+                ReviveDungeonAlliesClientRpc();
+#endif
+        }
+
         public void SubmitNodeHarvested(byte nodeIndex)
         {
 #if ELDORIA_NGO
@@ -857,6 +866,12 @@ namespace Eldoria.Network
         private void SyncDungeonResetClientRpc()
         {
             NetworkDungeonResetReceived?.Invoke();
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void ReviveDungeonAlliesClientRpc()
+        {
+            NetworkDungeonCompletedReviveReceived?.Invoke();
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]

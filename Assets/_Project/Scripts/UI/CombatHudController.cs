@@ -140,6 +140,7 @@ namespace Eldoria.UI
             bossPoiseFillImage = bossPoise;
             bossTitleText = bossTitle;
             chatLogText = chatLog;
+            chatScrollRect = chatLog != null ? chatLog.GetComponentInParent<ScrollRect>(true) : null;
             if (chatInputField != null && chatInputField != chatInput)
                 chatInputField.onSubmit.RemoveListener(HandleChatSubmit);
 
@@ -278,6 +279,11 @@ namespace Eldoria.UI
             RebuildChatLog(forceScrollToBottom: true);
         }
 
+        public void ConfigureChatScrollRect(ScrollRect scrollRect)
+        {
+            chatScrollRect = scrollRect;
+        }
+
         private void LateUpdate()
         {
             if (pendingScrollToBottom && chatScrollRect != null)
@@ -286,6 +292,10 @@ namespace Eldoria.UI
                 Canvas.ForceUpdateCanvases();
                 if (chatLogText != null)
                     LayoutRebuilder.ForceRebuildLayoutImmediate(chatLogText.rectTransform);
+                if (chatScrollRect.viewport != null)
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(chatScrollRect.viewport);
+                LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)chatScrollRect.transform);
+                Canvas.ForceUpdateCanvases();
                 chatScrollRect.verticalNormalizedPosition = 0f;
             }
         }
@@ -879,7 +889,7 @@ namespace Eldoria.UI
                 return;
 
             if (chatScrollRect == null)
-                chatScrollRect = chatLogText.GetComponentInParent<ScrollRect>();
+                chatScrollRect = chatLogText.GetComponentInParent<ScrollRect>(true);
 
             if (chatScrollRect != null)
             {
@@ -973,6 +983,9 @@ namespace Eldoria.UI
             text.alignment = TextAnchor.UpperLeft;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.supportRichText = true;
+            text.fontSize = Mathf.Max(text.fontSize, 14);
+            text.lineSpacing = Mathf.Max(text.lineSpacing, 1.08f);
             text.raycastTarget = false;
 
             ContentSizeFitter fitter = text.GetComponent<ContentSizeFitter>();
@@ -989,9 +1002,16 @@ namespace Eldoria.UI
 
             EnsureChatScrollSetup();
 
+            bool contentFitsViewport = chatScrollRect == null
+                || chatScrollRect.viewport == null
+                || chatLogText.rectTransform.rect.height <= chatScrollRect.viewport.rect.height + 2f;
             bool wasAtBottom = forceScrollToBottom
-                || chatScrollRect == null
-                || chatScrollRect.verticalNormalizedPosition <= 0.08f;
+                || contentFitsViewport
+                || chatScrollRect.verticalNormalizedPosition <= 0.15f;
+
+            ulong localClientId = playerAvatar != null
+                ? playerAvatar.NetworkOwnerClientId
+                : CoreInterfaceBridge.GetLocalClientIdOrDefault();
 
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < cachedMessages.Count; i++)
@@ -1000,10 +1020,28 @@ namespace Eldoria.UI
                 if (activeChannel != ChatChannel.All && msg.Channel != activeChannel && msg.SenderName != "System")
                     continue;
 
-                string targetPart = msg.Channel == ChatChannel.Whisper && !string.IsNullOrEmpty(msg.TargetName)
-                    ? $" -> {msg.TargetName}"
+                string channelHex = msg.Channel switch
+                {
+                    ChatChannel.Zone => "#63C7FF",
+                    ChatChannel.Party => "#72E894",
+                    ChatChannel.Whisper => "#E892FF",
+                    _ => "#AEB8C9"
+                };
+
+                bool isSystem = string.Equals(msg.SenderName, "System", System.StringComparison.Ordinal);
+                bool isLocal = !isSystem && msg.SenderClientId == localClientId;
+                string senderHex = isSystem ? "#F4C430" : (isLocal ? "#FFD166" : "#64DCFF");
+                string bodyHex = isSystem ? "#DFD2AC" : (msg.Channel == ChatChannel.Whisper ? "#F4DCFF" : "#F3EFE6");
+
+                string safeSender = SanitizeRichText(string.IsNullOrEmpty(msg.SenderName) ? "Ashborn" : msg.SenderName);
+                string safeTarget = SanitizeRichText(msg.TargetName);
+                string safeBody = SanitizeRichText(msg.Body);
+
+                string targetPart = msg.Channel == ChatChannel.Whisper && !string.IsNullOrEmpty(safeTarget)
+                    ? $" <color=#C9A8FF>-> {safeTarget}</color>"
                     : string.Empty;
-                sb.AppendLine($"[{msg.Channel}] {msg.SenderName}{targetPart}: {msg.Body}");
+
+                sb.AppendLine($"<color={channelHex}>[{msg.Channel}]</color> <color={senderHex}><b>{safeSender}</b></color>{targetPart}: <color={bodyHex}>{safeBody}</color>");
             }
             chatLogText.text = sb.ToString().TrimEnd('\r', '\n');
 
@@ -1011,12 +1049,21 @@ namespace Eldoria.UI
             {
                 Canvas.ForceUpdateCanvases();
                 LayoutRebuilder.ForceRebuildLayoutImmediate(chatLogText.rectTransform);
+                if (chatScrollRect.viewport != null)
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(chatScrollRect.viewport);
                 if (wasAtBottom)
                 {
                     chatScrollRect.verticalNormalizedPosition = 0f;
                     pendingScrollToBottom = true;
                 }
             }
+        }
+
+        private static string SanitizeRichText(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return string.Empty;
+            return value.Replace('<', '‹').Replace('>', '›');
         }
 
         private void EnsureSolidBarSprites()

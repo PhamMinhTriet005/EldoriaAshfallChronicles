@@ -40,6 +40,8 @@ namespace Eldoria.Integration
         private int lastBroadcastCount = -1;
         private int lastStructureHash;
 
+        public event Action LootStateChanged;
+
         public IReadOnlyCollection<NetworkLootProxy> ClientProxies => clientProxies.Values;
 
         public void Configure(ZoneRouter router)
@@ -160,6 +162,7 @@ namespace Eldoria.Integration
             hostLootLookup.Remove(req.LootId);
             hostLootIds.Remove(drop);
             lastBroadcastCount = -1; // trigger immediate snapshot update
+            LootStateChanged?.Invoke();
 
             NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
             if (local != null && local.IsNetworkSpawned)
@@ -224,9 +227,14 @@ namespace Eldoria.Integration
             {
                 int id = staleProxyIds[i];
                 if (clientProxies.TryGetValue(id, out NetworkLootProxy dead) && dead != null)
+                {
+                    dead.MarkConsumed();
                     DestroySafe(dead.gameObject);
+                }
                 clientProxies.Remove(id);
             }
+            if (staleProxyIds.Count > 0)
+                LootStateChanged?.Invoke();
         }
 
         private void HandleLootGranted(NetworkLootGrantResult grant)
@@ -239,6 +247,7 @@ namespace Eldoria.Integration
                     DestroySafe(proxy.gameObject);
                 }
                 clientProxies.Remove(grant.LootId);
+                LootStateChanged?.Invoke();
             }
 
             NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;

@@ -301,6 +301,9 @@ namespace Eldoria.Integration
             }
             for (int i = 0; i < staleClients.Count; i++)
                 allyRigs.Remove(staleClients[i]);
+
+            if (allyRigs.Count > 0)
+                Physics2D.SyncTransforms();
         }
 
         private void HandleRemoteSkillCast(NetworkSkillCastEvent evt)

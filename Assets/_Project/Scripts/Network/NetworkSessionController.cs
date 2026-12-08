@@ -34,6 +34,8 @@ namespace Eldoria.Network
         private bool isBusy;
         private string activeJoinCode = string.Empty;
         private string cachedLanIp = string.Empty;
+        private string authenticatedUsername = string.Empty;
+        private string authenticatedPlayerId = string.Empty;
 
 #if ELDORIA_UGS_MULTIPLAYER
         private ISession activeSession;
@@ -41,6 +43,7 @@ namespace Eldoria.Network
 #endif
 
         public event Action<string> SessionStateChanged;
+        public event Action AccountAuthChanged;
 
         public bool IsOfflineSandbox => isOfflineSandbox;
         public bool IsUsingRelay => isUsingRelay;
@@ -48,6 +51,20 @@ namespace Eldoria.Network
         public string ActiveJoinCode => activeJoinCode;
         public string CurrentAddress => currentAddress;
         public ushort CurrentPort => currentPort;
+        public string AuthenticatedUsername => authenticatedUsername;
+        public string AuthenticatedPlayerId => ResolveAuthenticatedPlayerId();
+        public bool IsAccountSignedIn => ResolveIsAccountSignedIn();
+        public bool IsOnlineSessionActive => IsConnected && !isOfflineSandbox;
+
+        public static bool CanEnterZoneForMode(ZoneId zone, bool isOnlineSessionActive)
+        {
+            return zone != ZoneId.ContestedFrontier || isOnlineSessionActive;
+        }
+
+        public bool CanEnterZone(ZoneId zone)
+        {
+            return CanEnterZoneForMode(zone, IsOnlineSessionActive);
+        }
 
         public string ActiveRoomCode
         {
@@ -139,6 +156,246 @@ namespace Eldoria.Network
         private void OnDestroy()
         {
             CleanupRelaySessionFireAndForget();
+        }
+
+        public static bool ValidateAccountCredentials(string username, string password, out string errorMessage)
+        {
+            string u = username != null ? username.Trim() : string.Empty;
+            if (u.Length < 3 || u.Length > 20)
+            {
+                errorMessage = "Username must be 3-20 characters.";
+                return false;
+            }
+
+            for (int i = 0; i < u.Length; i++)
+            {
+                char c = u[i];
+                bool valid = char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_' || c == '@';
+                if (!valid)
+                {
+                    errorMessage = "Username can only contain letters, digits, ., -, _, or @.";
+                    return false;
+                }
+            }
+
+            string p = password ?? string.Empty;
+            if (p.Length < 8 || p.Length > 30)
+            {
+                errorMessage = "Password must be 8-30 characters (Unity requirement).";
+                return false;
+            }
+
+            bool hasUpper = false, hasLower = false, hasDigit = false, hasSymbol = false;
+            for (int i = 0; i < p.Length; i++)
+            {
+                char c = p[i];
+                if (char.IsUpper(c)) hasUpper = true;
+                else if (char.IsLower(c)) hasLower = true;
+                else if (char.IsDigit(c)) hasDigit = true;
+                else hasSymbol = true;
+            }
+
+            if (!hasUpper || !hasLower || !hasDigit || !hasSymbol)
+            {
+                errorMessage = "Password requires uppercase, lowercase, number, and symbol.";
+                return false;
+            }
+
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        private const string RememberLoginPrefKey = "Eldoria_RememberLogin";
+        private const string RememberUsernamePrefKey = "Eldoria_RememberUsername";
+
+        public static string SavedUsername => PlayerPrefs.GetString(RememberUsernamePrefKey, string.Empty);
+        public static bool HasRememberedLogin => PlayerPrefs.GetInt(RememberLoginPrefKey, 0) == 1 && !string.IsNullOrEmpty(SavedUsername);
+
+        private static void SaveRememberedAccount(string cleanUser)
+        {
+            PlayerPrefs.SetInt(RememberLoginPrefKey, 1);
+            PlayerPrefs.SetString(RememberUsernamePrefKey, cleanUser ?? string.Empty);
+            PlayerPrefs.Save();
+        }
+
+        private static void ClearRememberedAccountFlag()
+        {
+            PlayerPrefs.SetInt(RememberLoginPrefKey, 0);
+            PlayerPrefs.Save();
+        }
+
+        public async Task<bool> TryAutoSignInRememberedAccountAsync()
+        {
+            if (isBusy || !HasRememberedLogin)
+                return false;
+
+            string rememberedUser = SavedUsername;
+#if ELDORIA_UGS_MULTIPLAYER
+            isBusy = true;
+            try
+            {
+                SessionStateChanged?.Invoke($"Restoring session for {rememberedUser}...");
+                await EnsureServicesInitializedOnlyAsync();
+
+                if (!AuthenticationService.Instance.IsSignedIn && !AuthenticationService.Instance.SessionTokenExists)
+                {
+                    ClearRememberedAccountFlag();
+                    SessionStateChanged?.Invoke("Please sign in.");
+                    return false;
+                }
+
+                if (!AuthenticationService.Instance.IsSignedIn)
+                    await AuthenticationService.Instance.SignInAnonymouslyAsync();
+
+                authenticatedUsername = rememberedUser;
+                authenticatedPlayerId = AuthenticationService.Instance.PlayerId;
+                SessionStateChanged?.Invoke($"Signed in as {authenticatedUsername}");
+                AccountAuthChanged?.Invoke();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[NetworkSessionController] Auto sign-in failed ({ex.Message})");
+                ClearRememberedAccountFlag();
+                SessionStateChanged?.Invoke("Saved session expired — please sign in.");
+                return false;
+            }
+            finally
+            {
+                isBusy = false;
+            }
+#else
+            await Task.CompletedTask;
+            authenticatedUsername = rememberedUser;
+            authenticatedPlayerId = "local_" + rememberedUser.ToLowerInvariant();
+            SessionStateChanged?.Invoke($"Signed in offline as {rememberedUser}");
+            AccountAuthChanged?.Invoke();
+            return true;
+#endif
+        }
+
+        public async Task<(bool success, string message)> SignInWithAccountAsync(string username, string password)
+        {
+            if (isBusy)
+                return (false, "Another request is in progress.");
+
+            if (!ValidateAccountCredentials(username, password, out string validationError))
+            {
+                SessionStateChanged?.Invoke(validationError);
+                return (false, validationError);
+            }
+
+            string cleanUser = username.Trim();
+#if ELDORIA_UGS_MULTIPLAYER
+            isBusy = true;
+            try
+            {
+                SessionStateChanged?.Invoke("Signing in to Unity Account...");
+                await EnsureServicesInitializedOnlyAsync();
+
+                if (AuthenticationService.Instance.IsSignedIn)
+                    AuthenticationService.Instance.SignOut(clearCredentials: true);
+
+                await AuthenticationService.Instance.SignInWithUsernamePasswordAsync(cleanUser, password);
+                authenticatedUsername = cleanUser;
+                authenticatedPlayerId = AuthenticationService.Instance.PlayerId;
+                SaveRememberedAccount(cleanUser);
+                SessionStateChanged?.Invoke($"Signed in as {cleanUser}");
+                AccountAuthChanged?.Invoke();
+                return (true, $"Signed in as {cleanUser}");
+            }
+            catch (Exception ex)
+            {
+                string friendly = FormatUnityAuthError(ex, isRegister: false);
+                SessionStateChanged?.Invoke(friendly);
+                return (false, friendly);
+            }
+            finally
+            {
+                isBusy = false;
+            }
+#else
+            await Task.CompletedTask;
+            authenticatedUsername = cleanUser;
+            authenticatedPlayerId = "local_" + cleanUser.ToLowerInvariant();
+            SaveRememberedAccount(cleanUser);
+            SessionStateChanged?.Invoke($"Signed in offline as {cleanUser}");
+            AccountAuthChanged?.Invoke();
+            return (true, $"Signed in offline as {cleanUser}");
+#endif
+        }
+
+        public async Task<(bool success, string message)> RegisterWithAccountAsync(string username, string password)
+        {
+            if (isBusy)
+                return (false, "Another request is in progress.");
+
+            if (!ValidateAccountCredentials(username, password, out string validationError))
+            {
+                SessionStateChanged?.Invoke(validationError);
+                return (false, validationError);
+            }
+
+            string cleanUser = username.Trim();
+#if ELDORIA_UGS_MULTIPLAYER
+            isBusy = true;
+            try
+            {
+                SessionStateChanged?.Invoke("Creating Unity Account...");
+                await EnsureServicesInitializedOnlyAsync();
+
+                if (AuthenticationService.Instance.IsSignedIn)
+                    AuthenticationService.Instance.SignOut(clearCredentials: true);
+
+                await AuthenticationService.Instance.SignUpWithUsernamePasswordAsync(cleanUser, password);
+                authenticatedUsername = cleanUser;
+                authenticatedPlayerId = AuthenticationService.Instance.PlayerId;
+                SaveRememberedAccount(cleanUser);
+                SessionStateChanged?.Invoke($"Account created: {cleanUser}");
+                AccountAuthChanged?.Invoke();
+                return (true, $"Account created: {cleanUser}");
+            }
+            catch (Exception ex)
+            {
+                string friendly = FormatUnityAuthError(ex, isRegister: true);
+                SessionStateChanged?.Invoke(friendly);
+                return (false, friendly);
+            }
+            finally
+            {
+                isBusy = false;
+            }
+#else
+            await Task.CompletedTask;
+            authenticatedUsername = cleanUser;
+            authenticatedPlayerId = "local_" + cleanUser.ToLowerInvariant();
+            SaveRememberedAccount(cleanUser);
+            SessionStateChanged?.Invoke($"Registered offline as {cleanUser}");
+            AccountAuthChanged?.Invoke();
+            return (true, $"Registered offline as {cleanUser}");
+#endif
+        }
+
+        public void SignOutAccount()
+        {
+            ClearRememberedAccountFlag();
+            Shutdown();
+            authenticatedUsername = string.Empty;
+            authenticatedPlayerId = string.Empty;
+#if ELDORIA_UGS_MULTIPLAYER
+            try
+            {
+                if (UnityServices.State == ServicesInitializationState.Initialized && AuthenticationService.Instance.IsSignedIn)
+                    AuthenticationService.Instance.SignOut(clearCredentials: true);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[NetworkSessionController] SignOut warning: {ex.Message}");
+            }
+#endif
+            AccountSaveRepository.ClearActiveProfile();
+            SessionStateChanged?.Invoke("Signed out.");
+            AccountAuthChanged?.Invoke();
         }
 
         public async Task<bool> StartRelayHostAsync(string fallbackAddress = DefaultAddress, ushort port = DefaultPort)
@@ -453,7 +710,7 @@ namespace Eldoria.Network
         }
 
 #if ELDORIA_UGS_MULTIPLAYER
-        private async Task EnsureServicesSignedInAsync()
+        private async Task EnsureServicesInitializedOnlyAsync()
         {
             if (UnityServices.State != ServicesInitializationState.Initialized)
             {
@@ -461,11 +718,57 @@ namespace Eldoria.Network
                     servicesInitTask = UnityServices.InitializeAsync();
                 await servicesInitTask;
             }
+        }
+
+        private async Task EnsureServicesSignedInAsync()
+        {
+            await EnsureServicesInitializedOnlyAsync();
 
             if (!AuthenticationService.Instance.IsSignedIn)
                 await AuthenticationService.Instance.SignInAnonymouslyAsync();
+            else if (string.IsNullOrEmpty(authenticatedPlayerId))
+                authenticatedPlayerId = AuthenticationService.Instance.PlayerId;
         }
 
+        private static string FormatUnityAuthError(Exception ex, bool isRegister)
+        {
+            if (ex == null)
+                return isRegister ? "Registration failed." : "Sign in failed.";
+
+            string msg = ex.Message ?? string.Empty;
+            if (msg.IndexOf("USERNAME_ALREADY_EXISTS", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                msg.IndexOf("already exists", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Username is already taken.";
+            if (msg.IndexOf("WRONG_USERNAME_PASSWORD", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                msg.IndexOf("invalid", StringComparison.OrdinalIgnoreCase) >= 0 && !isRegister)
+                return "Invalid username or password.";
+            if (msg.IndexOf("Password", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Password must be 8-30 chars (upper, lower, number, symbol).";
+            return msg;
+        }
+#endif
+
+        private string ResolveAuthenticatedPlayerId()
+        {
+#if ELDORIA_UGS_MULTIPLAYER
+            if (UnityServices.State == ServicesInitializationState.Initialized && AuthenticationService.Instance.IsSignedIn)
+                return AuthenticationService.Instance.PlayerId;
+#endif
+            return authenticatedPlayerId;
+        }
+
+        private bool ResolveIsAccountSignedIn()
+        {
+#if ELDORIA_UGS_MULTIPLAYER
+            if (UnityServices.State == ServicesInitializationState.Initialized &&
+                AuthenticationService.Instance.IsSignedIn &&
+                !string.IsNullOrEmpty(authenticatedUsername))
+                return true;
+#endif
+            return !string.IsNullOrEmpty(authenticatedUsername) && !string.IsNullOrEmpty(authenticatedPlayerId);
+        }
+
+#if ELDORIA_UGS_MULTIPLAYER
         private async Task CleanupRelaySessionAsync()
         {
             ISession session = activeSession;

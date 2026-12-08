@@ -386,5 +386,27 @@ namespace Eldoria.M3.Tests
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void NetworkSessionController_ValidateAccountCredentials_EnforcesUnityRules()
+        {
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("ab", "ValidPass1!", out _));
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("player_1", "short1!", out _));
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("player_1", "lowercaseonly1!", out _));
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("player_1", "NoSymbol123", out _));
+            Assert.IsTrue(NetworkSessionController.ValidateAccountCredentials("player_1", "Eldoria#2026", out _));
+        }
+
+        [Test]
+        public void NetworkSessionController_CanEnterZoneForMode_LocksOpenMapOffline()
+        {
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.SanctuaryOfCinders, isOnlineSessionActive: false));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ForgottenCrypt, isOnlineSessionActive: false));
+            Assert.IsFalse(NetworkSessionController.CanEnterZoneForMode(ZoneId.ContestedFrontier, isOnlineSessionActive: false));
+
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.SanctuaryOfCinders, isOnlineSessionActive: true));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ForgottenCrypt, isOnlineSessionActive: true));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ContestedFrontier, isOnlineSessionActive: true));
+        }
     }
 }

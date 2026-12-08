@@ -10,6 +10,7 @@
         "UnityEngine.UI",
         "Unity.Services.Core",
         "Unity.Services.Authentication",
+        "Unity.Services.CloudSave",
         "Unity.Services.Multiplayer"
     ],
     "includePlatforms": [],
@@ -29,6 +30,11 @@
             "name": "com.unity.services.multiplayer",
             "expression": "2.0.0",
             "define": "ELDORIA_UGS_MULTIPLAYER"
+        },
+        {
+            "name": "com.unity.services.cloudsave",
+            "expression": "3.0.0",
+            "define": "ELDORIA_UGS_CLOUDSAVE"
         }
     ],
     "noEngineReferences": false

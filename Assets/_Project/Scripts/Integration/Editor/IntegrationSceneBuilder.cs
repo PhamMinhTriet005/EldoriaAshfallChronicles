@@ -66,12 +66,14 @@ namespace Eldoria.Integration.Editor
 
             var integrationRoot = new GameObject("Eldoria_IntegrationRoot");
             var bagOverlay = integrationRoot.AddComponent<InventoryBagOverlayUI>();
+            var lootPopupOverlay = integrationRoot.AddComponent<LootPopupOverlayUI>();
             var overlay = integrationRoot.AddComponent<WorldOverlayUI>();
             var remoteAllies = integrationRoot.AddComponent<RemoteAllyVisualController>();
             var floatingNumbers = integrationRoot.AddComponent<FloatingDamageNumbersController>();
             var enemySync = integrationRoot.AddComponent<NetworkEnemySyncController>();
             var lootSync = integrationRoot.AddComponent<NetworkLootSyncController>();
             var minimap = integrationRoot.AddComponent<MinimapController>();
+            var progressSync = integrationRoot.AddComponent<PlayerProgressSyncController>();
             var bridge = integrationRoot.AddComponent<WorldHudBridge>();
 
             var bootstrap = Object.FindFirstObjectByType<M2DungeonBootstrap>(FindObjectsInactive.Include);
@@ -123,11 +125,11 @@ namespace Eldoria.Integration.Editor
             remoteAllies.Configure(party, router, classIdleSprites, classAnimators, classDefs, classVfxSets);
             enemySync.Configure(router, enemyArchetypeSprites);
             lootSync.Configure(router);
-            overlay.Configure(flow, settings, quickTestDock, bootstrap, mapMode, bagOverlay);
+            overlay.Configure(flow, settings, quickTestDock, bootstrap, mapMode, bagOverlay, lootPopupOverlay, lootSync);
             minimap.Configure(flow, router, settings, overlay, bootstrap, mapMode, remoteAllies, enemySync);
             bridge.Configure(
                 bootstrap, mapMode, flow, router, pvp, settings, avatar, audio,
-                bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers, enemySync, minimap, lootSync);
+                bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers, enemySync, minimap, lootSync, progressSync);
 
             EditorSceneManager.SaveScene(mainScene, IntegratedScenePath);
             Debug.Log("[IntegrationSceneBuilder] Built Eldoria_Integrated.unity (M1 + M2 + M3 + Bag + LAN Co-op) cleanly!");
