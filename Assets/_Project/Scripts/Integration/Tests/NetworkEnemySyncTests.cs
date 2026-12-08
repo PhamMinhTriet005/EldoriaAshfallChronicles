@@ -143,5 +143,61 @@ namespace Eldoria.Integration.Tests
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void NetworkEnemyProxy_ScalesBossesAndElitesProperlyAndNormalizesHpBar()
+        {
+            var malGo = new GameObject("ProxyMalakor");
+            var ignisGo = new GameObject("ProxyIgnis");
+            try
+            {
+                var mal = malGo.AddComponent<NetworkEnemyProxy>();
+                mal.Initialize(new NetworkEnemyState
+                {
+                    EnemyId = 701,
+                    ArchetypeByte = (byte)ZoneEnemyArchetype.WardenMalakor,
+                    ZoneByte = (byte)ZoneId.ForgottenCrypt,
+                    Position = Vector2.zero,
+                    CurrentHp = 2800,
+                    MaxHp = 2800,
+                    MaxPoise = 120f
+                });
+                Assert.That(mal.transform.localScale.x, Is.EqualTo(2.45f).Within(0.01f));
+
+                mal.ApplySnapshot(new NetworkEnemyState
+                {
+                    EnemyId = 701,
+                    ArchetypeByte = (byte)ZoneEnemyArchetype.WardenMalakor,
+                    ZoneByte = (byte)ZoneId.ForgottenCrypt,
+                    Position = new Vector2(1f, 0f),
+                    CurrentHp = 2200,
+                    MaxHp = 2800,
+                    MaxPoise = 120f,
+                    Phase = 2
+                });
+                Assert.That(mal.transform.localScale.x, Is.EqualTo(2.45f).Within(0.01f));
+                Transform malBar = mal.transform.Find("ProxyHealthBar");
+                Assert.IsNotNull(malBar);
+                Assert.That(malBar.localScale.x, Is.EqualTo(1f / 2.45f).Within(0.01f));
+
+                var ignis = ignisGo.AddComponent<NetworkEnemyProxy>();
+                ignis.Initialize(new NetworkEnemyState
+                {
+                    EnemyId = 702,
+                    ArchetypeByte = (byte)ZoneEnemyArchetype.IgnisVahl,
+                    ZoneByte = (byte)ZoneId.ContestedFrontier,
+                    Position = Vector2.zero,
+                    CurrentHp = 12000,
+                    MaxHp = 12000,
+                    MaxPoise = 200f
+                });
+                Assert.That(ignis.transform.localScale.x, Is.EqualTo(2.25f).Within(0.01f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(malGo);
+                Object.DestroyImmediate(ignisGo);
+            }
+        }
     }
 }

@@ -232,9 +232,10 @@ namespace Eldoria.AI.Tests
             Assert.IsFalse(board.HasLivingTank);
             Assert.AreEqual("FleeKite", priest.CurrentStateName);
 
-            // 2. Warden Malakor Poise Stagger & Phase 2
+            // 2. Warden Malakor Scale, Poise Stagger & Phase 2
             var boss = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.WardenMalakor, new Vector2(20f, 0f), 1) as WardenMalakorAI;
             yield return null;
+            Assert.GreaterOrEqual(boss.transform.localScale.x, 2.4f, "Warden Malakor must use full 2.45x boss scale");
             Assert.AreEqual(2800, boss.MaxHP);
             boss.AddPoiseDamageServer(120f);
             Assert.IsTrue(boss.IsStaggered);

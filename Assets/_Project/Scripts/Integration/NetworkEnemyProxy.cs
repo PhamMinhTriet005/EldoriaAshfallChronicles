@@ -60,6 +60,20 @@ namespace Eldoria.Integration
         public string StatusSubtitle => IsStaggered ? "STAGGERED (+30% DMG)" : (Phase >= 2 ? "Phase 2" : string.Empty);
         public Transform Transform => transform;
 
+        public static float ResolveTargetScale(ZoneEnemyArchetype archetype, bool isElite)
+        {
+            float baseScale;
+            switch (archetype)
+            {
+                case ZoneEnemyArchetype.WardenMalakor: baseScale = 2.45f; break;
+                case ZoneEnemyArchetype.IgnisVahl: baseScale = 2.25f; break;
+                case ZoneEnemyArchetype.IronBoundSentinel: baseScale = 1.15f; break;
+                default: baseScale = 1.0f; break;
+            }
+            bool isBoss = archetype == ZoneEnemyArchetype.WardenMalakor || archetype == ZoneEnemyArchetype.IgnisVahl;
+            return (!isBoss && isElite) ? baseScale * 1.3f : baseScale;
+        }
+
         public void Initialize(NetworkEnemyState state, Sprite archetypeSprite = null)
         {
             EnemyId = state.EnemyId;
@@ -75,7 +89,8 @@ namespace Eldoria.Integration
             transform.position = state.Position;
             targetPosition = state.Position;
             lastPosition = state.Position;
-            transform.localScale = IsElite && !IsBoss ? Vector3.one * 1.3f : Vector3.one;
+            float targetScale = ResolveTargetScale(archetype, IsElite);
+            transform.localScale = Vector3.one * targetScale;
 
             hurtbox = GetComponent<CircleCollider2D>();
             if (hurtbox == null)
@@ -92,7 +107,7 @@ namespace Eldoria.Integration
             M2VisualHelper.ApplySpriteSorting(spriteRenderer, order);
 
             ApplyArchetypeVisuals(archetypeSprite);
-            EnsureHealthBar(state.MaxPoise > 0f);
+            EnsureHealthBar(state.MaxPoise > 0f, targetScale);
             ApplySnapshot(state, snapPosition: true);
         }
 
@@ -112,10 +127,14 @@ namespace Eldoria.Integration
             if (IsElite != state.IsElite)
             {
                 IsElite = state.IsElite;
-                transform.localScale = IsElite && !IsBoss ? Vector3.one * 1.3f : Vector3.one;
                 if (IsElite && !IsBoss)
                     baseColor = new Color(1f, 0.78f, 0.55f, 1f);
             }
+
+            float targetScale = ResolveTargetScale(archetype, IsElite);
+            transform.localScale = Vector3.one * targetScale;
+            if (barRoot != null)
+                barRoot.localScale = Vector3.one / Mathf.Max(0.5f, targetScale);
 
             targetPosition = state.Position;
             if (snapPosition || Vector2.Distance(transform.position, targetPosition) > 4.0f)
@@ -362,18 +381,19 @@ namespace Eldoria.Integration
             spriteRenderer.color = baseColor;
         }
 
-        private void EnsureHealthBar(bool showPoise)
+        private void EnsureHealthBar(bool showPoise, float targetScale)
         {
             if (barRoot != null)
                 return;
 
             barWidth = IsBoss ? 1.8f : 1.0f;
-            float yOffset = IsBoss ? 1.3f : 0.8f;
+            float yOffset = IsBoss ? 0.92f : 0.8f;
 
             var rootGo = new GameObject("ProxyHealthBar");
             barRoot = rootGo.transform;
             barRoot.SetParent(transform, false);
             barRoot.localPosition = new Vector3(0f, yOffset, 0f);
+            barRoot.localScale = Vector3.one / Mathf.Max(0.5f, targetScale);
 
             CreateBar(barRoot, "HpBg", new Vector3(barWidth + 0.06f, 0.14f, 1f), new Color(0.1f, 0.1f, 0.12f, 0.85f), 20);
             hpFill = CreateBar(barRoot, "HpFill", new Vector3(barWidth, 0.09f, 1f), new Color32(0xD9, 0x1E, 0x36, 0xFF), 21);

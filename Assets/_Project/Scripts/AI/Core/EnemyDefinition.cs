@@ -212,7 +212,7 @@ namespace Eldoria.AI
             KnockbackImpulse = 10f,
             ZoneLevel = 4,
             XpReward = 550,
-            Scale = 1.85f,
+            Scale = 2.45f,
             LootTable = ItemCatalogFactory.CreateBossLootTable()
         };
 
@@ -238,7 +238,7 @@ namespace Eldoria.AI
             PrimaryDamageType = DamageType.Fire,
             ZoneLevel = 5,
             XpReward = 1500,
-            Scale = 2.1f,
+            Scale = 2.25f,
             LootTable = ItemCatalogFactory.CreateBossLootTable()
         };
     }
