@@ -46,6 +46,7 @@ namespace Eldoria.Integration
         [SerializeField] private NetworkEnemySyncController enemySync;
         [SerializeField] private NetworkLootSyncController lootSync;
         [SerializeField] private MinimapController minimap;
+        [SerializeField] private PlayerProgressSyncController progressSync;
 
         private PlayerCombatant combatant;
         private PlayerController controller;
@@ -55,6 +56,7 @@ namespace Eldoria.Integration
         private PlayerInventory inventory;
         private M2SandboxUI m2SandboxUi;
         private FloatingChatBubble floatingBubble;
+        private NetworkSessionController sessionController;
         private static readonly FieldInfo CombatantFactionField =
             typeof(PlayerCombatant).GetField("faction", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -89,6 +91,9 @@ namespace Eldoria.Integration
         private int lastSyncedAvatarUnbanked;
         private int lastSyncedAvatarSparks;
         private CharacterClassType lastClassType;
+        private float nonDungeonRespawnTimer = -1f;
+        private const float NonDungeonRespawnDelaySeconds = 2.5f;
+        private bool serverDummyPlayerNeutralized;
 
         private int lastBossHp = -1;
         private float lastBossPoise = -1f;
@@ -117,7 +122,8 @@ namespace Eldoria.Integration
             FloatingDamageNumbersController floatingNumbers = null,
             NetworkEnemySyncController enemySyncCtrl = null,
             MinimapController minimapCtrl = null,
-            NetworkLootSyncController lootSyncCtrl = null)
+            NetworkLootSyncController lootSyncCtrl = null,
+            PlayerProgressSyncController progressSyncCtrl = null)
         {
             m2Bootstrap = bootstrap;
             mapModeController = mapMode;
@@ -135,6 +141,7 @@ namespace Eldoria.Integration
             enemySync = enemySyncCtrl;
             lootSync = lootSyncCtrl;
             minimap = minimapCtrl;
+            progressSync = progressSyncCtrl;
             if (enemySync != null)
                 enemySync.Configure(zoneRouter);
             if (lootSync != null)
@@ -177,6 +184,24 @@ namespace Eldoria.Integration
             if (!bound || combatant == null || controller == null)
                 return;
 
+            if (IsDedicatedHeadlessServer())
+            {
+                NeutralizeLocalServerPlayer();
+                controller.ReadLocalInput = false;
+                combatant.SetInvulnerable(10f);
+                if (remoteAllies != null)
+                    remoteAllies.UpdateContext(null, Vector3.zero, true);
+                if (floatingDamageNumbers != null)
+                    floatingDamageNumbers.SetWorldVisible(false);
+
+                SyncDungeonDeathRuleForActiveZone();
+                if (zoneRouter != null && mapModeController != null && ZoneToMapMode(zoneRouter.CurrentZone) != mapModeController.CurrentMode)
+                    SyncZoneToMapMode(forceDungeonReset: false);
+                else
+                    SyncZoneAndMapModeTwoWay(null);
+                return;
+            }
+
             GameScreenId currentScreen = screenFlow != null ? screenFlow.CurrentScreen : GameScreenId.Combat;
             bool inCombat = currentScreen == GameScreenId.Combat;
             bool inHubMenu = currentScreen == GameScreenId.Hub;
@@ -193,6 +218,9 @@ namespace Eldoria.Integration
                 if (CombatantFactionField != null && combatant.Faction != activeAvatar.Faction)
                     CombatantFactionField.SetValue(combatant, activeAvatar.Faction);
             }
+
+            SyncDungeonDeathRuleForActiveZone();
+            TickNonDungeonRespawn(activeAvatar);
 
             if (inHubMenu && !wasHubScreen)
             {
@@ -322,22 +350,44 @@ namespace Eldoria.Integration
             {
                 combatant.Damaged += HandlePlayerDamaged;
                 combatant.Healed += HandlePlayerHealed;
+                combatant.Died += HandleLocalPlayerDied;
             }
+
+            if (progressSync == null)
+                progressSync = GetComponent<PlayerProgressSyncController>();
+            if (progressSync == null)
+                progressSync = gameObject.AddComponent<PlayerProgressSyncController>();
 
             if (zoneRouter != null)
                 lastSyncedZone = zoneRouter.CurrentZone;
             if (mapModeController != null)
                 lastSyncedMapMode = mapModeController.CurrentMode;
 
+            if (sessionController == null)
+                sessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+
             NetworkPlayerAvatar activeAvatar = ResolveActiveAvatar();
+            bool restoredFromAccount = false;
+            bool skipProfileSync = IsDedicatedHeadlessServer() || (sessionController != null && sessionController.IsDedicatedServerMode);
+            if (!skipProfileSync)
+            {
+                progressSync.Bind(combatant, progression, wallet, inventory, activeAvatar);
+                restoredFromAccount = progressSync.TryRestoreActiveProfileIfNeeded(activeAvatar);
+                if (restoredFromAccount)
+                    lastAppliedAvatarClass = combatant.ClassType;
+            }
+
             if (wallet != null)
             {
                 if (activeAvatar != null)
                 {
-                    if (activeAvatar.UnbankedEmber > 0 && wallet.UnstableEmber == 0)
-                        wallet.Add(CurrencyType.UnstableEmber, activeAvatar.UnbankedEmber);
-                    if (activeAvatar.EmberSparks > 0 && wallet.EmberSparks == 0)
-                        wallet.Add(CurrencyType.EmberSparks, activeAvatar.EmberSparks);
+                    if (!restoredFromAccount)
+                    {
+                        if (activeAvatar.UnbankedEmber > 0 && wallet.UnstableEmber == 0)
+                            wallet.Add(CurrencyType.UnstableEmber, activeAvatar.UnbankedEmber);
+                        if (activeAvatar.EmberSparks > 0 && wallet.EmberSparks == 0)
+                            wallet.Add(CurrencyType.EmberSparks, activeAvatar.EmberSparks);
+                    }
 
                     activeAvatar.UnbankedEmber = wallet.UnstableEmber;
                     activeAvatar.EmberSparks = wallet.EmberSparks;
@@ -376,6 +426,71 @@ namespace Eldoria.Integration
             {
                 combatant.Damaged -= HandlePlayerDamaged;
                 combatant.Healed -= HandlePlayerHealed;
+                combatant.Died -= HandleLocalPlayerDied;
+            }
+        }
+
+        private void SyncDungeonDeathRuleForActiveZone()
+        {
+            if (DungeonRunManager.Active == null || combatant == null)
+                return;
+
+            // Integration manages non-dungeon (Contested Frontier / Hub) respawn in WorldHudBridge
+            // and party-wipe dungeon reset in NetworkEnemySyncController, so keep M2's 15-min
+            // DungeonRunManager timer from halting or double-triggering checkpoint respawn.
+            DungeonRunManager.Active.BindPlayer(null);
+        }
+
+        private void TickNonDungeonRespawn(NetworkPlayerAvatar activeAvatar)
+        {
+            if (combatant == null)
+                return;
+
+            bool inForgottenCrypt = zoneRouter != null && zoneRouter.CurrentZone == ZoneId.ForgottenCrypt;
+            if (inForgottenCrypt || !combatant.IsDead)
+            {
+                nonDungeonRespawnTimer = -1f;
+                return;
+            }
+
+            if (nonDungeonRespawnTimer < 0f)
+            {
+                nonDungeonRespawnTimer = NonDungeonRespawnDelaySeconds;
+                CombatEvents.RaiseStatusBanner("You fell! Respawning at Entrance in 2.5s...");
+                return;
+            }
+
+            nonDungeonRespawnTimer -= Time.deltaTime;
+            if (nonDungeonRespawnTimer <= 0f)
+            {
+                nonDungeonRespawnTimer = -1f;
+                combatant.transform.position = Vector3.zero;
+                combatant.Revive(1f);
+                PushCombatantVitals(activeAvatar, force: true);
+                CombatEvents.RaiseStatusBanner("Respawned at Entrance.");
+            }
+        }
+
+        private void HandleLocalPlayerDied()
+        {
+            NetworkPlayerAvatar activeAvatar = ResolveActiveAvatar();
+            if (activeAvatar != null && combatant != null)
+            {
+                bool facingLeft = controller != null && controller.BodySprite != null && controller.BodySprite.flipX;
+                int curXp = progression != null ? progression.CurrentXP : 0;
+                int nextXp = progression != null ? progression.XpToNextLevel : 0;
+                activeAvatar.SyncRuntimeStateToNetwork(
+                    combatant.transform.position,
+                    facingLeft,
+                    combatant.Level,
+                    0,
+                    combatant.MaxHP,
+                    combatant.Ember,
+                    combatant.MaxEmber,
+                    0f,
+                    combatant.PotionCharges,
+                    curXp,
+                    nextXp);
             }
         }
 
@@ -383,6 +498,13 @@ namespace Eldoria.Integration
         {
             if (combatant == null || activeAvatar == null)
                 return;
+
+            if (progressSync != null && progressSync.TryRestoreActiveProfileIfNeeded(activeAvatar))
+            {
+                lastAppliedAvatarClass = combatant.ClassType;
+                lastHp = -1;
+                return;
+            }
 
             if (lastAppliedAvatarClass == activeAvatar.ClassType)
                 return;
@@ -409,7 +531,23 @@ namespace Eldoria.Integration
 
             if (mapModeController.CurrentMode != lastSyncedMapMode)
             {
+                if (mapModeController.CurrentMode == SandboxMapMode.ContestedFrontierOpenMap && !IsOpenMapAllowed())
+                {
+                    mapModeController.SwitchToHub();
+                    lastSyncedMapMode = mapModeController.CurrentMode;
+                    lastSyncedZone = ZoneId.SanctuaryOfCinders;
+                    zoneRouter.TravelToZone(ZoneId.SanctuaryOfCinders);
+                    pvpController?.SetCurrentZone(ZoneId.SanctuaryOfCinders);
+                    activeAvatar?.SetZoneAndPvP(ZoneId.SanctuaryOfCinders, false);
+                    screenFlow?.ShowScreen(GameScreenId.Hub);
+                    CombatEvents.RaiseStatusBanner("Contested Frontier (Open Map) requires an Online Server (Host or Join).");
+                    return;
+                }
+
                 lastSyncedMapMode = mapModeController.CurrentMode;
+                if (lastSyncedMapMode == SandboxMapMode.EntranceHub)
+                    ClearDungeonEncounterResidue();
+
                 ZoneId mappedZone = MapModeToZone(mapModeController.CurrentMode);
                 if (zoneRouter.CurrentZone != mappedZone)
                 {
@@ -421,12 +559,43 @@ namespace Eldoria.Integration
             }
         }
 
+        private bool IsOpenMapAllowed()
+        {
+            if (sessionController == null)
+                sessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+            return sessionController == null || sessionController.CanEnterZone(ZoneId.ContestedFrontier);
+        }
+
+        private void ClearDungeonEncounterResidue()
+        {
+            ZoneEncounterController[] zones = FindObjectsByType<ZoneEncounterController>(FindObjectsInactive.Include);
+            for (int i = 0; i < zones.Length; i++)
+                zones[i]?.ResetZone();
+
+            EnemyBase[] lingeringEnemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Include);
+            for (int i = 0; i < lingeringEnemies.Length; i++)
+            {
+                if (lingeringEnemies[i] != null)
+                    Destroy(lingeringEnemies[i].gameObject);
+            }
+
+            M2DungeonBootstrap.ClearTransientWorldObjects();
+            DungeonRunManager.Active?.ResetRun();
+        }
+
         private void SyncZoneToMapMode(bool forceDungeonReset)
         {
             if (zoneRouter == null || mapModeController == null)
                 return;
 
             ZoneId targetZone = zoneRouter.CurrentZone;
+            if (targetZone == ZoneId.ContestedFrontier && !IsOpenMapAllowed())
+            {
+                targetZone = ZoneId.SanctuaryOfCinders;
+                zoneRouter.TravelToZone(targetZone);
+                pvpController?.SetCurrentZone(targetZone);
+                CombatEvents.RaiseStatusBanner("Contested Frontier (Open Map) requires an Online Server (Host or Join).");
+            }
             SandboxMapMode targetMode = ZoneToMapMode(targetZone);
             lastSyncedZone = targetZone;
 
@@ -437,14 +606,28 @@ namespace Eldoria.Integration
                 switch (targetMode)
                 {
                     case SandboxMapMode.ForgottenCryptDungeon:
-                        if (forceDungeonReset)
-                            m2Bootstrap?.ResetFullDungeon();
+                        if (IsServerListening())
+                        {
+                            bool hasLingeringEnemies = FindFirstObjectByType<EnemyBase>(FindObjectsInactive.Exclude) != null;
+                            bool runFinished = DungeonRunManager.Active != null && DungeonRunManager.Active.RunState != DungeonRunState.Active;
+                            if (forceDungeonReset || hasLingeringEnemies || runFinished)
+                            {
+                                ClearDungeonEncounterResidue();
+                                m2Bootstrap?.ResetFullDungeon();
+                            }
+                        }
+                        else
+                        {
+                            ClearDungeonEncounterResidue();
+                        }
                         mapModeController.SwitchToDungeon();
                         break;
                     case SandboxMapMode.ContestedFrontierOpenMap:
+                        ClearDungeonEncounterResidue();
                         mapModeController.SwitchToOpenMap();
                         break;
                     default:
+                        ClearDungeonEncounterResidue();
                         mapModeController.SwitchToHub();
                         break;
                 }
@@ -505,6 +688,43 @@ namespace Eldoria.Integration
                     m2Bootstrap?.ResetFullDungeon();
                     activeAvatar?.BroadcastDungeonReset();
                 }
+            }
+        }
+
+        private static bool IsDedicatedHeadlessServer()
+        {
+#if ELDORIA_NGO
+            Unity.Netcode.NetworkManager nm = Unity.Netcode.NetworkManager.Singleton;
+            return nm != null && nm.IsListening && nm.IsServer && !nm.IsClient;
+#else
+            return false;
+#endif
+        }
+
+        private void NeutralizeLocalServerPlayer()
+        {
+            if (combatant == null)
+                return;
+
+            if (combatant.gameObject.layer != 2)
+                combatant.gameObject.layer = 2; // Keep M2_Player off PlayerLayer so AI & DifficultyScaler only target Clients
+
+            Collider2D[] cols = combatant.GetComponentsInChildren<Collider2D>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] != null && cols[i].enabled)
+                    cols[i].enabled = false;
+            }
+
+            if (!serverDummyPlayerNeutralized)
+            {
+                SpriteRenderer[] renderers = combatant.GetComponentsInChildren<SpriteRenderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (renderers[i] != null)
+                        renderers[i].enabled = false;
+                }
+                serverDummyPlayerNeutralized = true;
             }
         }
 

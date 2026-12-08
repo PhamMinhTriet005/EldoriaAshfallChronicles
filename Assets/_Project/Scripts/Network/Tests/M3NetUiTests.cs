@@ -386,5 +386,92 @@ namespace Eldoria.M3.Tests
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void NetworkSessionController_ValidateAccountCredentials_EnforcesUnityRules()
+        {
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("ab", "ValidPass1!", out _));
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("player_1", "short1!", out _));
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("player_1", "lowercaseonly1!", out _));
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("player_1", "NoSymbol123", out _));
+            Assert.IsTrue(NetworkSessionController.ValidateAccountCredentials("player_1", "Eldoria#2026", out _));
+        }
+
+        [Test]
+        public void NetworkSessionController_CanEnterZoneForMode_LocksOpenMapOffline()
+        {
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.SanctuaryOfCinders, isOnlineSessionActive: false));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ForgottenCrypt, isOnlineSessionActive: false));
+            Assert.IsFalse(NetworkSessionController.CanEnterZoneForMode(ZoneId.ContestedFrontier, isOnlineSessionActive: false));
+
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.SanctuaryOfCinders, isOnlineSessionActive: true));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ForgottenCrypt, isOnlineSessionActive: true));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ContestedFrontier, isOnlineSessionActive: true));
+        }
+
+        [Test]
+        public void NetworkSessionController_ParseDedicatedServerArgs_ExtractsFlagsPortAndZone()
+        {
+            NetworkSessionController.ParseDedicatedServerArgs(
+                new[] { "./EldoriaServer", "-batchmode", "--server", "--port", "7788", "--zone=frontier" },
+                out bool isSrv,
+                out ushort port,
+                out ZoneId zone);
+            Assert.IsTrue(isSrv);
+            Assert.That(port, Is.EqualTo(7788));
+            Assert.That(zone, Is.EqualTo(ZoneId.ContestedFrontier));
+
+            NetworkSessionController.ParseDedicatedServerArgs(
+                new[] { "./EldoriaServer", "-server", "--port=9001", "--zone", "crypt" },
+                out bool isSrv2,
+                out ushort port2,
+                out ZoneId zone2);
+            Assert.IsTrue(isSrv2);
+            Assert.That(port2, Is.EqualTo(9001));
+            Assert.That(zone2, Is.EqualTo(ZoneId.ForgottenCrypt));
+
+            NetworkSessionController.ParseDedicatedServerArgs(
+                new[] { "./EldoriaGame" },
+                out bool isSrv3,
+                out ushort port3,
+                out ZoneId zone3);
+#if UNITY_SERVER
+            Assert.IsTrue(isSrv3);
+#else
+            Assert.IsFalse(isSrv3);
+#endif
+            Assert.That(port3, Is.EqualTo(NetworkSessionController.DefaultPort));
+            Assert.That(zone3, Is.EqualTo(ZoneId.ContestedFrontier));
+        }
+
+        [Test]
+        public void NetworkPlayerAvatar_DispatchHelpers_ForwardWorldEventsCleanly()
+        {
+            int enemySyncs = 0;
+            int banners = 0;
+            string lastBanner = null;
+            System.Action<NetworkEnemySnapshotBatch> onEnemies = _ => enemySyncs++;
+            System.Action<string> onBanner = msg =>
+            {
+                banners++;
+                lastBanner = msg;
+            };
+
+            NetworkPlayerAvatar.NetworkEnemiesSynced += onEnemies;
+            NetworkPlayerAvatar.NetworkStatusBannerReceived += onBanner;
+            try
+            {
+                NetworkPlayerAvatar.DispatchEnemiesSynced(new NetworkEnemySnapshotBatch { ClearedZoneMask = 3 });
+                NetworkPlayerAvatar.DispatchStatusBannerReceived("Server Online");
+                Assert.That(enemySyncs, Is.EqualTo(1));
+                Assert.That(banners, Is.EqualTo(1));
+                Assert.That(lastBanner, Is.EqualTo("Server Online"));
+            }
+            finally
+            {
+                NetworkPlayerAvatar.NetworkEnemiesSynced -= onEnemies;
+                NetworkPlayerAvatar.NetworkStatusBannerReceived -= onBanner;
+            }
+        }
     }
 }

@@ -25,15 +25,19 @@ namespace Eldoria.Network
         public const ushort DefaultPort = 7777;
         public const string DefaultAddress = "127.0.0.1";
         public const int MaxRelayPlayers = 4;
+        private const string LastServerIpPrefKey = "Eldoria_LastServerIp";
 
         [SerializeField] private string currentAddress = DefaultAddress;
         [SerializeField] private ushort currentPort = DefaultPort;
+        [SerializeField] private GameObject serverWorldRelayPrefab;
 
         private bool isOfflineSandbox;
         private bool isUsingRelay;
         private bool isBusy;
         private string activeJoinCode = string.Empty;
         private string cachedLanIp = string.Empty;
+        private string authenticatedUsername = string.Empty;
+        private string authenticatedPlayerId = string.Empty;
 
 #if ELDORIA_UGS_MULTIPLAYER
         private ISession activeSession;
@@ -41,6 +45,7 @@ namespace Eldoria.Network
 #endif
 
         public event Action<string> SessionStateChanged;
+        public event Action AccountAuthChanged;
 
         public bool IsOfflineSandbox => isOfflineSandbox;
         public bool IsUsingRelay => isUsingRelay;
@@ -48,6 +53,144 @@ namespace Eldoria.Network
         public string ActiveJoinCode => activeJoinCode;
         public string CurrentAddress => currentAddress;
         public ushort CurrentPort => currentPort;
+        public string AuthenticatedUsername => authenticatedUsername;
+        public string AuthenticatedPlayerId => ResolveAuthenticatedPlayerId();
+        public bool IsAccountSignedIn => ResolveIsAccountSignedIn();
+        public bool IsOnlineSessionActive => IsConnected && !isOfflineSandbox;
+        public static string SavedLastServerAddress => PlayerPrefs.GetString(LastServerIpPrefKey, string.Empty);
+
+        public static bool IsDedicatedServerEnvironment
+        {
+            get
+            {
+                ParseDedicatedServerArgs(Environment.GetCommandLineArgs(), out bool serverMode, out _, out _);
+                return serverMode;
+            }
+        }
+
+        public bool IsDedicatedServerMode => IsDedicatedServerEnvironment;
+
+        public bool IsDedicatedServerRunning
+        {
+            get
+            {
+#if ELDORIA_NGO
+                NetworkManager nm = NetworkManager.Singleton;
+                return nm != null && nm.IsListening && nm.IsServer && !nm.IsClient;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public ushort DedicatedServerPort
+        {
+            get
+            {
+                ParseDedicatedServerArgs(Environment.GetCommandLineArgs(), out _, out ushort port, out _);
+                return port;
+            }
+        }
+
+        public ZoneId DedicatedServerZone
+        {
+            get
+            {
+                ParseDedicatedServerArgs(Environment.GetCommandLineArgs(), out _, out _, out ZoneId zone);
+                return zone;
+            }
+        }
+
+        public void ConfigureServerRelayPrefab(GameObject prefab)
+        {
+            serverWorldRelayPrefab = prefab;
+        }
+
+        public static void ParseDedicatedServerArgs(
+            string[] args,
+            out bool dedicatedMode,
+            out ushort port,
+            out ZoneId initialZone)
+        {
+#if UNITY_SERVER
+            dedicatedMode = true;
+#else
+            dedicatedMode = false;
+#endif
+            port = DefaultPort;
+            initialZone = ZoneId.ContestedFrontier;
+
+            if (args == null)
+                return;
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                string arg = args[i];
+                if (string.IsNullOrWhiteSpace(arg))
+                    continue;
+
+                if (string.Equals(arg, "--server", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(arg, "-server", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(arg, "--dedicated", StringComparison.OrdinalIgnoreCase))
+                {
+                    dedicatedMode = true;
+                }
+                else if (arg.StartsWith("--port=", StringComparison.OrdinalIgnoreCase) &&
+                         ushort.TryParse(arg.Substring(7), out ushort inlinePort) && inlinePort > 0)
+                {
+                    port = inlinePort;
+                }
+                else if (string.Equals(arg, "--port", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length &&
+                         ushort.TryParse(args[i + 1], out ushort nextPort) && nextPort > 0)
+                {
+                    port = nextPort;
+                    i++;
+                }
+                else if (arg.StartsWith("--zone=", StringComparison.OrdinalIgnoreCase))
+                {
+                    initialZone = ParseZoneArg(arg.Substring(7), initialZone);
+                }
+                else if (string.Equals(arg, "--zone", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    initialZone = ParseZoneArg(args[i + 1], initialZone);
+                    i++;
+                }
+            }
+        }
+
+        private static ZoneId ParseZoneArg(string raw, ZoneId fallback)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return fallback;
+
+            string key = raw.Trim().ToLowerInvariant();
+            return key switch
+            {
+                "crypt" or "forgottencrypt" or "dungeon" => ZoneId.ForgottenCrypt,
+                "sanctuary" or "hub" or "sanctuaryofcinders" => ZoneId.SanctuaryOfCinders,
+                "frontier" or "contestedfrontier" or "openmap" => ZoneId.ContestedFrontier,
+                _ => fallback
+            };
+        }
+
+        public static void SaveLastJoinedAddress(string rawInput)
+        {
+            if (string.IsNullOrWhiteSpace(rawInput) || !IsLikelyIpAddress(rawInput))
+                return;
+
+            PlayerPrefs.SetString(LastServerIpPrefKey, rawInput.Trim());
+            PlayerPrefs.Save();
+        }
+
+        public static bool CanEnterZoneForMode(ZoneId zone, bool isOnlineSessionActive)
+        {
+            return zone != ZoneId.ContestedFrontier || isOnlineSessionActive;
+        }
+
+        public bool CanEnterZone(ZoneId zone)
+        {
+            return CanEnterZoneForMode(zone, IsOnlineSessionActive);
+        }
 
         public string ActiveRoomCode
         {
@@ -117,28 +260,260 @@ namespace Eldoria.Network
         private void OnEnable()
         {
 #if ELDORIA_NGO
-            if (NetworkManager.Singleton != null)
-            {
-                NetworkManager.Singleton.OnClientConnectedCallback += HandleClientConnected;
-                NetworkManager.Singleton.OnClientDisconnectCallback += HandleClientDisconnected;
-            }
+            HookNetworkManagerCallbacks();
 #endif
         }
 
         private void OnDisable()
         {
 #if ELDORIA_NGO
-            if (NetworkManager.Singleton != null)
-            {
-                NetworkManager.Singleton.OnClientConnectedCallback -= HandleClientConnected;
-                NetworkManager.Singleton.OnClientDisconnectCallback -= HandleClientDisconnected;
-            }
+            UnhookNetworkManagerCallbacks();
 #endif
         }
 
         private void OnDestroy()
         {
             CleanupRelaySessionFireAndForget();
+        }
+
+        public static bool ValidateAccountCredentials(string username, string password, out string errorMessage)
+        {
+            string u = username != null ? username.Trim() : string.Empty;
+            if (u.Length < 3 || u.Length > 20)
+            {
+                errorMessage = "Username must be 3-20 characters.";
+                return false;
+            }
+
+            for (int i = 0; i < u.Length; i++)
+            {
+                char c = u[i];
+                bool valid = char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_' || c == '@';
+                if (!valid)
+                {
+                    errorMessage = "Username can only contain letters, digits, ., -, _, or @.";
+                    return false;
+                }
+            }
+
+            string p = password ?? string.Empty;
+            if (p.Length < 8 || p.Length > 30)
+            {
+                errorMessage = "Password must be 8-30 characters (Unity requirement).";
+                return false;
+            }
+
+            bool hasUpper = false, hasLower = false, hasDigit = false, hasSymbol = false;
+            for (int i = 0; i < p.Length; i++)
+            {
+                char c = p[i];
+                if (char.IsUpper(c)) hasUpper = true;
+                else if (char.IsLower(c)) hasLower = true;
+                else if (char.IsDigit(c)) hasDigit = true;
+                else hasSymbol = true;
+            }
+
+            if (!hasUpper || !hasLower || !hasDigit || !hasSymbol)
+            {
+                errorMessage = "Password requires uppercase, lowercase, number, and symbol.";
+                return false;
+            }
+
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        private const string RememberLoginPrefKey = "Eldoria_RememberLogin";
+        private const string RememberUsernamePrefKey = "Eldoria_RememberUsername";
+
+        public static string SavedUsername => PlayerPrefs.GetString(RememberUsernamePrefKey, string.Empty);
+        public static bool HasRememberedLogin => PlayerPrefs.GetInt(RememberLoginPrefKey, 0) == 1 && !string.IsNullOrEmpty(SavedUsername);
+
+        private static void SaveRememberedAccount(string cleanUser)
+        {
+            PlayerPrefs.SetInt(RememberLoginPrefKey, 1);
+            PlayerPrefs.SetString(RememberUsernamePrefKey, cleanUser ?? string.Empty);
+            PlayerPrefs.Save();
+        }
+
+        private static void ClearRememberedAccountFlag()
+        {
+            PlayerPrefs.SetInt(RememberLoginPrefKey, 0);
+            PlayerPrefs.Save();
+        }
+
+        public async Task<bool> TryAutoSignInRememberedAccountAsync()
+        {
+            if (isBusy || !HasRememberedLogin)
+                return false;
+
+            string rememberedUser = SavedUsername;
+#if ELDORIA_UGS_MULTIPLAYER
+            isBusy = true;
+            try
+            {
+                SessionStateChanged?.Invoke($"Restoring session for {rememberedUser}...");
+                await EnsureServicesInitializedOnlyAsync();
+
+                if (!AuthenticationService.Instance.IsSignedIn && !AuthenticationService.Instance.SessionTokenExists)
+                {
+                    ClearRememberedAccountFlag();
+                    SessionStateChanged?.Invoke("Please sign in.");
+                    return false;
+                }
+
+                if (!AuthenticationService.Instance.IsSignedIn)
+                    await AuthenticationService.Instance.SignInAnonymouslyAsync();
+
+                authenticatedUsername = rememberedUser;
+                authenticatedPlayerId = AuthenticationService.Instance.PlayerId;
+                SessionStateChanged?.Invoke($"Signed in as {authenticatedUsername}");
+                AccountAuthChanged?.Invoke();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[NetworkSessionController] Auto sign-in failed ({ex.Message})");
+                ClearRememberedAccountFlag();
+                SessionStateChanged?.Invoke("Saved session expired — please sign in.");
+                return false;
+            }
+            finally
+            {
+                isBusy = false;
+            }
+#else
+            await Task.CompletedTask;
+            authenticatedUsername = rememberedUser;
+            authenticatedPlayerId = "local_" + rememberedUser.ToLowerInvariant();
+            SessionStateChanged?.Invoke($"Signed in offline as {rememberedUser}");
+            AccountAuthChanged?.Invoke();
+            return true;
+#endif
+        }
+
+        public async Task<(bool success, string message)> SignInWithAccountAsync(string username, string password)
+        {
+            if (isBusy)
+                return (false, "Another request is in progress.");
+
+            if (!ValidateAccountCredentials(username, password, out string validationError))
+            {
+                SessionStateChanged?.Invoke(validationError);
+                return (false, validationError);
+            }
+
+            string cleanUser = username.Trim();
+#if ELDORIA_UGS_MULTIPLAYER
+            isBusy = true;
+            try
+            {
+                SessionStateChanged?.Invoke("Signing in to Unity Account...");
+                await EnsureServicesInitializedOnlyAsync();
+
+                if (AuthenticationService.Instance.IsSignedIn)
+                    AuthenticationService.Instance.SignOut(clearCredentials: true);
+
+                await AuthenticationService.Instance.SignInWithUsernamePasswordAsync(cleanUser, password);
+                authenticatedUsername = cleanUser;
+                authenticatedPlayerId = AuthenticationService.Instance.PlayerId;
+                SaveRememberedAccount(cleanUser);
+                SessionStateChanged?.Invoke($"Signed in as {cleanUser}");
+                AccountAuthChanged?.Invoke();
+                return (true, $"Signed in as {cleanUser}");
+            }
+            catch (Exception ex)
+            {
+                string friendly = FormatUnityAuthError(ex, isRegister: false);
+                SessionStateChanged?.Invoke(friendly);
+                return (false, friendly);
+            }
+            finally
+            {
+                isBusy = false;
+            }
+#else
+            await Task.CompletedTask;
+            authenticatedUsername = cleanUser;
+            authenticatedPlayerId = "local_" + cleanUser.ToLowerInvariant();
+            SaveRememberedAccount(cleanUser);
+            SessionStateChanged?.Invoke($"Signed in offline as {cleanUser}");
+            AccountAuthChanged?.Invoke();
+            return (true, $"Signed in offline as {cleanUser}");
+#endif
+        }
+
+        public async Task<(bool success, string message)> RegisterWithAccountAsync(string username, string password)
+        {
+            if (isBusy)
+                return (false, "Another request is in progress.");
+
+            if (!ValidateAccountCredentials(username, password, out string validationError))
+            {
+                SessionStateChanged?.Invoke(validationError);
+                return (false, validationError);
+            }
+
+            string cleanUser = username.Trim();
+#if ELDORIA_UGS_MULTIPLAYER
+            isBusy = true;
+            try
+            {
+                SessionStateChanged?.Invoke("Creating Unity Account...");
+                await EnsureServicesInitializedOnlyAsync();
+
+                if (AuthenticationService.Instance.IsSignedIn)
+                    AuthenticationService.Instance.SignOut(clearCredentials: true);
+
+                await AuthenticationService.Instance.SignUpWithUsernamePasswordAsync(cleanUser, password);
+                authenticatedUsername = cleanUser;
+                authenticatedPlayerId = AuthenticationService.Instance.PlayerId;
+                SaveRememberedAccount(cleanUser);
+                SessionStateChanged?.Invoke($"Account created: {cleanUser}");
+                AccountAuthChanged?.Invoke();
+                return (true, $"Account created: {cleanUser}");
+            }
+            catch (Exception ex)
+            {
+                string friendly = FormatUnityAuthError(ex, isRegister: true);
+                SessionStateChanged?.Invoke(friendly);
+                return (false, friendly);
+            }
+            finally
+            {
+                isBusy = false;
+            }
+#else
+            await Task.CompletedTask;
+            authenticatedUsername = cleanUser;
+            authenticatedPlayerId = "local_" + cleanUser.ToLowerInvariant();
+            SaveRememberedAccount(cleanUser);
+            SessionStateChanged?.Invoke($"Registered offline as {cleanUser}");
+            AccountAuthChanged?.Invoke();
+            return (true, $"Registered offline as {cleanUser}");
+#endif
+        }
+
+        public void SignOutAccount()
+        {
+            ClearRememberedAccountFlag();
+            Shutdown();
+            authenticatedUsername = string.Empty;
+            authenticatedPlayerId = string.Empty;
+#if ELDORIA_UGS_MULTIPLAYER
+            try
+            {
+                if (UnityServices.State == ServicesInitializationState.Initialized && AuthenticationService.Instance.IsSignedIn)
+                    AuthenticationService.Instance.SignOut(clearCredentials: true);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[NetworkSessionController] SignOut warning: {ex.Message}");
+            }
+#endif
+            AccountSaveRepository.ClearActiveProfile();
+            SessionStateChanged?.Invoke("Signed out.");
+            AccountAuthChanged?.Invoke();
         }
 
         public async Task<bool> StartRelayHostAsync(string fallbackAddress = DefaultAddress, ushort port = DefaultPort)
@@ -155,6 +530,7 @@ namespace Eldoria.Network
             {
                 await CleanupRelaySessionAsync();
                 ShutdownNgoIfListening();
+                HookNetworkManagerCallbacks();
                 EnsureTransportComponent();
 
                 SessionStateChanged?.Invoke("Connecting to Unity Relay...");
@@ -227,6 +603,7 @@ namespace Eldoria.Network
             {
                 await CleanupRelaySessionAsync();
                 ShutdownNgoIfListening();
+                HookNetworkManagerCallbacks();
                 EnsureTransportComponent();
 
                 SessionStateChanged?.Invoke("Signing in to Unity Relay...");
@@ -276,6 +653,7 @@ namespace Eldoria.Network
                 if (nm.IsListening)
                     nm.Shutdown();
 
+                HookNetworkManagerCallbacks();
                 ConfigureTransport(currentAddress, currentPort, listenAllInterfaces: true);
                 if (nm.StartHost())
                 {
@@ -288,6 +666,40 @@ namespace Eldoria.Network
             isOfflineSandbox = true;
             SessionStateChanged?.Invoke("Playing solo");
             return true;
+        }
+
+        public bool StartDedicatedServer(ushort port = 0)
+        {
+            CleanupRelaySessionFireAndForget();
+            ushort listenPort = port > 0 ? port : DedicatedServerPort;
+            currentAddress = "0.0.0.0";
+            currentPort = listenPort;
+            isOfflineSandbox = false;
+            isUsingRelay = false;
+            activeJoinCode = string.Empty;
+            cachedLanIp = GetLocalLanIPv4();
+
+#if ELDORIA_NGO
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm != null)
+            {
+                if (nm.IsListening)
+                    nm.Shutdown();
+
+                HookNetworkManagerCallbacks();
+                ConfigureTransport("0.0.0.0", listenPort, listenAllInterfaces: true);
+                if (nm.StartServer())
+                {
+                    SpawnServerWorldRelayIfNeeded();
+                    Debug.Log($"[DedicatedServer] Listening on UDP {listenPort} ({cachedLanIp}) · Zone={DedicatedServerZone}");
+                    SessionStateChanged?.Invoke($"Dedicated Server listening on UDP {listenPort}");
+                    return true;
+                }
+            }
+#endif
+            Debug.LogError("[DedicatedServer] Failed to start NGO NetworkManager.StartServer().");
+            SessionStateChanged?.Invoke("Failed to start Dedicated Server.");
+            return false;
         }
 
         public bool StartClient(string address = DefaultAddress, ushort port = DefaultPort)
@@ -308,6 +720,7 @@ namespace Eldoria.Network
                 ConfigureTransport(currentAddress, currentPort, listenAllInterfaces: false);
                 if (nm.StartClient())
                 {
+                    SaveLastJoinedAddress(currentPort == DefaultPort ? currentAddress : $"{currentAddress}:{currentPort}");
                     SessionStateChanged?.Invoke($"Connecting to {currentAddress}...");
                     return true;
                 }
@@ -453,7 +866,7 @@ namespace Eldoria.Network
         }
 
 #if ELDORIA_UGS_MULTIPLAYER
-        private async Task EnsureServicesSignedInAsync()
+        private async Task EnsureServicesInitializedOnlyAsync()
         {
             if (UnityServices.State != ServicesInitializationState.Initialized)
             {
@@ -461,11 +874,57 @@ namespace Eldoria.Network
                     servicesInitTask = UnityServices.InitializeAsync();
                 await servicesInitTask;
             }
+        }
+
+        private async Task EnsureServicesSignedInAsync()
+        {
+            await EnsureServicesInitializedOnlyAsync();
 
             if (!AuthenticationService.Instance.IsSignedIn)
                 await AuthenticationService.Instance.SignInAnonymouslyAsync();
+            else if (string.IsNullOrEmpty(authenticatedPlayerId))
+                authenticatedPlayerId = AuthenticationService.Instance.PlayerId;
         }
 
+        private static string FormatUnityAuthError(Exception ex, bool isRegister)
+        {
+            if (ex == null)
+                return isRegister ? "Registration failed." : "Sign in failed.";
+
+            string msg = ex.Message ?? string.Empty;
+            if (msg.IndexOf("USERNAME_ALREADY_EXISTS", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                msg.IndexOf("already exists", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Username is already taken.";
+            if (msg.IndexOf("WRONG_USERNAME_PASSWORD", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                msg.IndexOf("invalid", StringComparison.OrdinalIgnoreCase) >= 0 && !isRegister)
+                return "Invalid username or password.";
+            if (msg.IndexOf("Password", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Password must be 8-30 chars (upper, lower, number, symbol).";
+            return msg;
+        }
+#endif
+
+        private string ResolveAuthenticatedPlayerId()
+        {
+#if ELDORIA_UGS_MULTIPLAYER
+            if (UnityServices.State == ServicesInitializationState.Initialized && AuthenticationService.Instance.IsSignedIn)
+                return AuthenticationService.Instance.PlayerId;
+#endif
+            return authenticatedPlayerId;
+        }
+
+        private bool ResolveIsAccountSignedIn()
+        {
+#if ELDORIA_UGS_MULTIPLAYER
+            if (UnityServices.State == ServicesInitializationState.Initialized &&
+                AuthenticationService.Instance.IsSignedIn &&
+                !string.IsNullOrEmpty(authenticatedUsername))
+                return true;
+#endif
+            return !string.IsNullOrEmpty(authenticatedUsername) && !string.IsNullOrEmpty(authenticatedPlayerId);
+        }
+
+#if ELDORIA_UGS_MULTIPLAYER
         private async Task CleanupRelaySessionAsync()
         {
             ISession session = activeSession;
@@ -516,6 +975,88 @@ namespace Eldoria.Network
                 transport.SetConnectionData(address, port, "0.0.0.0");
             else
                 transport.SetConnectionData(address, port);
+        }
+
+        private void HookNetworkManagerCallbacks()
+        {
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm == null)
+                return;
+
+            nm.OnClientConnectedCallback -= HandleClientConnected;
+            nm.OnClientConnectedCallback += HandleClientConnected;
+            nm.OnClientDisconnectCallback -= HandleClientDisconnected;
+            nm.OnClientDisconnectCallback += HandleClientDisconnected;
+            nm.OnServerStarted -= HandleServerStarted;
+            nm.OnServerStarted += HandleServerStarted;
+        }
+
+        private void UnhookNetworkManagerCallbacks()
+        {
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm == null)
+                return;
+
+            nm.OnClientConnectedCallback -= HandleClientConnected;
+            nm.OnClientDisconnectCallback -= HandleClientDisconnected;
+            nm.OnServerStarted -= HandleServerStarted;
+        }
+
+        private void HandleServerStarted()
+        {
+            SpawnServerWorldRelayIfNeeded();
+        }
+
+        private void SpawnServerWorldRelayIfNeeded()
+        {
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening || !nm.IsServer)
+                return;
+
+            if (ServerWorldRelay.Instance != null && ServerWorldRelay.Instance.IsNetworkSpawned)
+                return;
+
+            GameObject prefab = ResolveServerWorldRelayPrefab(nm);
+            if (prefab == null)
+                return;
+
+            GameObject instance = Instantiate(prefab);
+            NetworkObject netObj = instance.GetComponent<NetworkObject>();
+            if (netObj != null)
+                netObj.Spawn(destroyWithScene: true);
+        }
+
+        private GameObject ResolveServerWorldRelayPrefab(NetworkManager nm)
+        {
+            if (serverWorldRelayPrefab != null && serverWorldRelayPrefab.GetComponent<ServerWorldRelay>() != null)
+                return serverWorldRelayPrefab;
+
+            if (nm != null && nm.NetworkConfig?.Prefabs != null)
+            {
+                var prefabs = nm.NetworkConfig.Prefabs.Prefabs;
+                for (int i = 0; i < prefabs.Count; i++)
+                {
+                    GameObject candidate = prefabs[i].Prefab;
+                    if (candidate != null && candidate.GetComponent<ServerWorldRelay>() != null)
+                        return candidate;
+                }
+
+                var lists = nm.NetworkConfig.Prefabs.NetworkPrefabsLists;
+                for (int k = 0; k < lists.Count; k++)
+                {
+                    NetworkPrefabsList list = lists[k];
+                    if (list == null) continue;
+                    var listPrefabs = list.PrefabList;
+                    for (int i = 0; i < listPrefabs.Count; i++)
+                    {
+                        GameObject candidate = listPrefabs[i].Prefab;
+                        if (candidate != null && candidate.GetComponent<ServerWorldRelay>() != null)
+                            return candidate;
+                    }
+                }
+            }
+
+            return null;
         }
 
         private void HandleClientConnected(ulong clientId)

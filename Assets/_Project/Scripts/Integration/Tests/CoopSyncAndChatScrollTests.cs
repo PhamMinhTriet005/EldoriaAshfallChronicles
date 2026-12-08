@@ -1,5 +1,6 @@
 using Eldoria.AI;
 using Eldoria.AI.Dungeon;
+using Eldoria.Combat;
 using Eldoria.Combat.Inventory;
 using Eldoria.Combat.Loot;
 using Eldoria.Core;
@@ -295,6 +296,225 @@ namespace Eldoria.Integration.Tests
             Assert.IsTrue(bubble.IsVisible);
             Assert.AreEqual(42UL, bubble.LastSenderClientId);
             Object.DestroyImmediate(go);
+        }
+
+        [Test]
+        public void CombatHudController_EnsureChatScrollSetup_DoesNotDuplicateWhenParentInactive_AndUsesRichTextSize14()
+        {
+            var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
+            canvasGo.transform.SetParent(rootGo.transform, false);
+
+            var inactiveScreen = new GameObject("Screen_Combat", typeof(RectTransform));
+            inactiveScreen.transform.SetParent(canvasGo.transform, false);
+            inactiveScreen.SetActive(false);
+
+            var logWellGo = new GameObject("ChatLogWell", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
+            logWellGo.transform.SetParent(inactiveScreen.transform, false);
+            var existingScroll = logWellGo.GetComponent<ScrollRect>();
+
+            var viewportGo = new GameObject("ChatViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+            viewportGo.transform.SetParent(logWellGo.transform, false);
+
+            var sbGo = new GameObject("ChatScrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            sbGo.transform.SetParent(logWellGo.transform, false);
+            existingScroll.viewport = viewportGo.GetComponent<RectTransform>();
+            existingScroll.verticalScrollbar = sbGo.GetComponent<Scrollbar>();
+
+            var chatLogGo = new GameObject("ChatLog", typeof(RectTransform), typeof(Text));
+            chatLogGo.transform.SetParent(viewportGo.transform, false);
+            Text chatLog = chatLogGo.GetComponent<Text>();
+            chatLog.fontSize = 12;
+            existingScroll.content = chatLog.rectTransform;
+
+            var hud = rootGo.AddComponent<CombatHudController>();
+            hud.Configure(
+                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null,
+                chatLog, null, null, null, null, null, null, null, null);
+
+            hud.EnsureChatScrollSetup();
+
+            Assert.AreSame(existingScroll, hud.ChatScrollRect);
+            Assert.AreEqual(1, logWellGo.GetComponentsInChildren<Scrollbar>(true).Length);
+            Assert.AreEqual(1, logWellGo.GetComponentsInChildren<RectMask2D>(true).Length);
+            Assert.IsTrue(chatLog.supportRichText);
+            Assert.GreaterOrEqual(chatLog.fontSize, 14);
+        }
+
+        [Test]
+        public void NetworkEnemySyncController_BannerFilter_BlocksHostRespawnLeak()
+        {
+            Assert.IsFalse(NetworkEnemySyncController.ShouldBroadcastBannerToClients(
+                "You fell! Respawning at Ember Shrine / Entrance in 2.5s..."));
+            Assert.IsFalse(NetworkEnemySyncController.ShouldBroadcastBannerToClients(
+                "Respawned at Checkpoint."));
+            Assert.IsTrue(NetworkEnemySyncController.ShouldBroadcastBannerToClients(
+                "Ember Shrine Activated: HP Restored, Potions Refilled, Checkpoint Saved!"));
+            Assert.IsTrue(NetworkEnemySyncController.ShouldBroadcastBannerToClients(
+                "Zone 2: Standard Engagements Cleared! Advance to next zone."));
+        }
+
+        [Test]
+        public void RemoteAllyHitboxProxy_BindDoesNotAttachRigidbodyAndRespectsZoneVisibility()
+        {
+            var avatarGo = new GameObject("NetAvatar", typeof(NetworkPlayerAvatar));
+            avatarGo.transform.SetParent(rootGo.transform, false);
+            avatarGo.transform.position = new Vector3(12f, 28f, 0f);
+            var avatar = avatarGo.GetComponent<NetworkPlayerAvatar>();
+
+            var visualGo = new GameObject("RemoteAllyVisual", typeof(SpriteRenderer));
+            visualGo.transform.SetParent(avatarGo.transform, false);
+
+            var hitboxGo = new GameObject("RemoteAllyHitbox");
+            hitboxGo.transform.SetParent(avatarGo.transform, false);
+            var legacyRb = hitboxGo.AddComponent<Rigidbody2D>();
+            Assert.IsNotNull(legacyRb);
+
+            var proxy = hitboxGo.AddComponent<RemoteAllyHitboxProxy>();
+            proxy.Bind(avatar, visualGo.GetComponent<SpriteRenderer>());
+
+            Assert.IsNull(hitboxGo.GetComponent<Rigidbody2D>());
+            Assert.IsNotNull(hitboxGo.GetComponent<CircleCollider2D>());
+            Assert.AreEqual(Vector3.zero, hitboxGo.transform.localPosition);
+
+            proxy.SetActiveInWorld(false);
+            Assert.IsFalse(hitboxGo.GetComponent<CircleCollider2D>().enabled);
+            Assert.IsFalse(proxy.IsActiveInWorld);
+        }
+
+        [Test]
+        public void LootPopupOverlayUI_BuildsDarkFantasyUGUI_AndSupportsClientNetworkLootPile()
+        {
+            var canvasGo = new GameObject("M3_Canvas", typeof(RectTransform), typeof(Canvas));
+            canvasGo.transform.SetParent(rootGo.transform, false);
+
+            var combatScreenGo = new GameObject("Screen_Combat", typeof(RectTransform));
+            combatScreenGo.transform.SetParent(canvasGo.transform, false);
+
+            var router = rootGo.AddComponent<ZoneRouter>();
+            router.TravelToZone(ZoneId.ForgottenCrypt);
+            var lootSync = rootGo.AddComponent<NetworkLootSyncController>();
+            lootSync.Configure(router);
+
+            var gen = new LootGenerator(seed: 999);
+            ItemInstance ring = gen.GenerateItem(ItemRarity.EmberForged, 5, identifiedOverride: false);
+
+            lootSync.ApplyLootSnapshotBatch(new NetworkLootSnapshotBatch
+            {
+                Drops = new[]
+                {
+                    new NetworkLootState
+                    {
+                        LootId = 101,
+                        ZoneByte = (byte)ZoneId.ForgottenCrypt,
+                        DropKindByte = (byte)WorldDropKind.GearItem,
+                        Position = new Vector2(1f, 1f),
+                        HasItemData = true,
+                        ItemData = NetworkLootSyncController.ToNetworkItemData(ring)
+                    },
+                    new NetworkLootState
+                    {
+                        LootId = 102,
+                        ZoneByte = (byte)ZoneId.ForgottenCrypt,
+                        DropKindByte = (byte)WorldDropKind.AshShards,
+                        Position = new Vector2(1.5f, 1.2f),
+                        CurrencyAmount = 55
+                    }
+                }
+            });
+
+            var popup = rootGo.AddComponent<LootPopupOverlayUI>();
+            popup.Configure(null, lootSync);
+
+            Assert.IsTrue(popup.IsUiBuilt);
+            bool opened = popup.OpenForNearbyClientProxies(new Vector2(1f, 1f), 2.8f);
+            Assert.IsTrue(opened);
+            Assert.IsTrue(popup.IsClientLootOpen);
+            Assert.IsTrue(popup.IsAnyOpen);
+
+            Transform overlayTr = canvasGo.transform.Find("Overlay_LootPopup");
+            Assert.IsNotNull(overlayTr);
+            Assert.IsTrue(overlayTr.gameObject.activeSelf);
+            Assert.IsNotNull(overlayTr.GetComponentInChildren<ScrollRect>(true));
+            Assert.IsNotNull(overlayTr.GetComponentInChildren<Scrollbar>(true));
+
+            // When host snapshot removes drop 101 & 102, Client popup closes automatically
+            lootSync.ApplyLootSnapshotBatch(new NetworkLootSnapshotBatch { Drops = System.Array.Empty<NetworkLootState>() });
+            Assert.IsFalse(popup.IsClientLootOpen);
+            Assert.IsFalse(overlayTr.gameObject.activeSelf);
+        }
+
+        [Test]
+        public void PlayerProgressSyncController_CaptureAndRestore_PreservesClassLevelXpCurrenciesAndGear()
+        {
+            var srcGo = new GameObject("SrcPlayer", typeof(Eldoria.Gameplay.PlayerCombatant), typeof(Eldoria.Combat.PlayerProgression), typeof(PlayerWallet), typeof(PlayerInventory));
+            srcGo.transform.SetParent(rootGo.transform, false);
+            var srcPc = srcGo.GetComponent<Eldoria.Gameplay.PlayerCombatant>();
+            var srcProg = srcGo.GetComponent<Eldoria.Combat.PlayerProgression>();
+            var srcWallet = srcGo.GetComponent<PlayerWallet>();
+            var srcInv = srcGo.GetComponent<PlayerInventory>();
+            srcProg.Initialize(srcPc);
+
+            srcPc.ApplyClass(CharacterClassType.FlameWeaver, 6);
+            srcProg.GrantXP(120);
+            srcWallet.Add(CurrencyType.AshShards, 240);
+            srcWallet.Add(CurrencyType.UnstableEmber, 85);
+            srcWallet.Add(CurrencyType.EmberSparks, 3);
+
+            var gen = new LootGenerator(seed: 2026);
+            ItemInstance equippedWeapon = gen.GenerateItem(ItemRarity.EmberForged, 6, identifiedOverride: true);
+            ItemInstance bagBoots = gen.GenerateItem(ItemRarity.Rare, 5, identifiedOverride: false);
+            Assert.IsTrue(srcInv.AddItem(equippedWeapon));
+            Assert.IsTrue(srcInv.EquipItem(equippedWeapon));
+            Assert.IsTrue(srcInv.AddItem(bagBoots));
+
+            var profile = new PlayerSaveProfile
+            {
+                AccountPlayerId = "test_acc_1",
+                Username = "tester01",
+                DisplayName = "PyroTester"
+            };
+            PlayerProgressSyncController.CaptureFromPlayer(profile, srcPc, srcProg, srcWallet, srcInv);
+            string json = AccountSaveRepository.SerializeProfile(profile);
+            PlayerSaveProfile restoredProfile = AccountSaveRepository.DeserializeProfile(json);
+            Assert.IsNotNull(restoredProfile);
+            Assert.IsTrue(restoredProfile.HasSavedCharacter);
+
+            var dstGo = new GameObject("DstPlayer", typeof(Eldoria.Gameplay.PlayerCombatant), typeof(Eldoria.Combat.PlayerProgression), typeof(PlayerWallet), typeof(PlayerInventory), typeof(PlayerProgressSyncController));
+            dstGo.transform.SetParent(rootGo.transform, false);
+            var dstPc = dstGo.GetComponent<Eldoria.Gameplay.PlayerCombatant>();
+            var dstProg = dstGo.GetComponent<Eldoria.Combat.PlayerProgression>();
+            var dstWallet = dstGo.GetComponent<PlayerWallet>();
+            var dstInv = dstGo.GetComponent<PlayerInventory>();
+            var sync = dstGo.GetComponent<PlayerProgressSyncController>();
+
+            sync.RestoreIntoPlayer(restoredProfile, dstPc, dstProg, dstWallet, dstInv);
+
+            Assert.AreEqual(CharacterClassType.FlameWeaver, dstPc.ClassType);
+            Assert.AreEqual(6, dstPc.Level);
+            Assert.AreEqual(120, dstProg.CurrentXP);
+            Assert.AreEqual(240, dstWallet.AshShards);
+            Assert.AreEqual(85, dstWallet.UnstableEmber);
+            Assert.AreEqual(3, dstWallet.EmberSparks);
+            Assert.IsNotNull(dstInv.Container.GetEquipped(equippedWeapon.Slot));
+            Assert.AreEqual(equippedWeapon.DisplayName, dstInv.Container.GetEquipped(equippedWeapon.Slot).DisplayName);
+            Assert.AreEqual(1, dstInv.Container.Bag.Count);
+            Assert.AreEqual(bagBoots.DisplayName, dstInv.Container.Bag[0].DisplayName);
+        }
+
+        [Test]
+        public void NetworkEnemySyncController_PartyWipeResetRule_RequiresAllDungeonPlayersDead()
+        {
+            // Solo player alive -> no reset
+            Assert.IsFalse(NetworkEnemySyncController.ShouldTriggerPartyWipeReset(1, 1, hadLivingPlayer: true, bossDefeated: false));
+            // Solo player dead -> reset
+            Assert.IsTrue(NetworkEnemySyncController.ShouldTriggerPartyWipeReset(1, 0, hadLivingPlayer: true, bossDefeated: false));
+            // Co-op: 1 dead, 1 alive -> NO reset
+            Assert.IsFalse(NetworkEnemySyncController.ShouldTriggerPartyWipeReset(2, 1, hadLivingPlayer: true, bossDefeated: false));
+            // Co-op: both dead -> reset
+            Assert.IsTrue(NetworkEnemySyncController.ShouldTriggerPartyWipeReset(2, 0, hadLivingPlayer: true, bossDefeated: false));
+            // Boss already defeated -> never wipe reset
+            Assert.IsFalse(NetworkEnemySyncController.ShouldTriggerPartyWipeReset(2, 0, hadLivingPlayer: true, bossDefeated: true));
         }
     }
 }

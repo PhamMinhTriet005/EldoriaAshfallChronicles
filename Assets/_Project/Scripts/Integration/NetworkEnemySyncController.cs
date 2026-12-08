@@ -107,6 +107,12 @@ namespace Eldoria.Integration
         private byte appliedClientGateMask;
         private byte lastHarvestedNodeMask = 255;
         private bool wasClientSuppressing;
+        private bool hadLivingPlayerInDungeon;
+        private float partyWipeResetTimer = -1f;
+        private M2DungeonBootstrap cachedBootstrap;
+        private Gameplay.PlayerCombatant cachedLocalPlayer;
+
+        private const float PartyWipeResetDelaySeconds = 2.0f;
 
         public IReadOnlyCollection<NetworkEnemyProxy> ClientProxies => clientProxies.Values;
         public IReadOnlyCollection<NetworkPillarProxy> ClientPillars => clientPillars.Values;
@@ -128,6 +134,7 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkPillarHitRequested += HandleHostPillarHitRequested;
             NetworkPlayerAvatar.NetworkStatusBannerReceived += HandleClientStatusBannerReceived;
             NetworkPlayerAvatar.NetworkDungeonResetReceived += HandleClientDungeonResetReceived;
+            NetworkPlayerAvatar.NetworkDungeonCompletedReviveReceived += HandleDungeonCompletedReviveReceived;
             NetworkPlayerAvatar.NetworkNodeHarvestRequested += HandleHostNodeHarvestRequested;
             CombatEvents.EnemyKilled += HandleHostEnemyKilled;
             CombatEvents.StatusBanner += HandleHostStatusBanner;
@@ -143,6 +150,7 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkPillarHitRequested -= HandleHostPillarHitRequested;
             NetworkPlayerAvatar.NetworkStatusBannerReceived -= HandleClientStatusBannerReceived;
             NetworkPlayerAvatar.NetworkDungeonResetReceived -= HandleClientDungeonResetReceived;
+            NetworkPlayerAvatar.NetworkDungeonCompletedReviveReceived -= HandleDungeonCompletedReviveReceived;
             NetworkPlayerAvatar.NetworkNodeHarvestRequested -= HandleHostNodeHarvestRequested;
             CombatEvents.EnemyKilled -= HandleHostEnemyKilled;
             CombatEvents.StatusBanner -= HandleHostStatusBanner;
@@ -166,6 +174,7 @@ namespace Eldoria.Integration
                     wasClientSuppressing = false;
                 }
                 ClearAllClientMirrors();
+                TickDungeonPartyWipeReset(isNetworkServer: false);
                 return;
             }
 
@@ -179,6 +188,7 @@ namespace Eldoria.Integration
                 ClearAllClientMirrors();
                 TickHostBroadcast();
                 TickHostWorldFxBroadcast();
+                TickDungeonPartyWipeReset(isNetworkServer: true);
             }
             else
             {
@@ -215,8 +225,7 @@ namespace Eldoria.Integration
 
         private void TickHostBroadcast()
         {
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local == null || !local.IsNetworkSpawned)
+            if (!ServerWorldRelay.CanBroadcastFromServer)
                 return;
 
             EnemyBase[] enemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Exclude);
@@ -229,6 +238,9 @@ namespace Eldoria.Integration
                 EnemyBase enemy = enemies[i];
                 if (enemy == null || enemy.IsDead)
                     continue;
+
+                if (enemy.Squad != null && IsSquadTargetInvalid(enemy.Squad.PrimaryTarget))
+                    enemy.Squad.ClearAggro();
 
                 int id = ResolveHostId(hostEnemyIds, enemy, ref nextHostEnemyId);
                 hostEnemyLookup[id] = enemy;
@@ -279,7 +291,7 @@ namespace Eldoria.Integration
             lastBroadcastCount = hostBuffer.Count;
             lastClearedMask = clearedMask;
 
-            local.BroadcastEnemiesSnapshot(new NetworkEnemySnapshotBatch
+            ServerWorldRelay.DispatchOrFallbackEnemiesSnapshot(new NetworkEnemySnapshotBatch
             {
                 ClearedZoneMask = clearedMask,
                 Enemies = hostBuffer.ToArray()
@@ -288,8 +300,7 @@ namespace Eldoria.Integration
 
         private void TickHostWorldFxBroadcast()
         {
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local == null || !local.IsNetworkSpawned)
+            if (!ServerWorldRelay.CanBroadcastFromServer)
                 return;
 
             EnemyProjectile2D[] projs = FindObjectsByType<EnemyProjectile2D>(FindObjectsInactive.Exclude);
@@ -416,7 +427,7 @@ namespace Eldoria.Integration
             PruneStaleKeys(hostHazardIds, staleHostHazards);
 
             byte activeZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
-            local.BroadcastWorldFx(new NetworkWorldFxBatch
+            ServerWorldRelay.DispatchOrFallbackWorldFx(new NetworkWorldFxBatch
             {
                 ZoneByte = activeZoneByte,
                 HarvestedNodeMask = nodeMask,
@@ -485,12 +496,17 @@ namespace Eldoria.Integration
 #else
             return;
 #endif
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local == null || !local.IsNetworkSpawned)
+            if (!ServerWorldRelay.CanBroadcastFromServer)
                 return;
 
             byte activeZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
-            local.BroadcastEnemyKilled(new NetworkEnemyKillEvent
+            if (info.IsBoss && activeZoneByte == (byte)ZoneId.ForgottenCrypt)
+            {
+                partyWipeResetTimer = -1f;
+                ServerWorldRelay.DispatchOrFallbackDungeonCompletedRevive();
+            }
+
+            ServerWorldRelay.DispatchOrFallbackEnemyKilled(new NetworkEnemyKillEvent
             {
                 ZoneByte = activeZoneByte,
                 XpReward = info.XpReward,
@@ -511,9 +527,8 @@ namespace Eldoria.Integration
 #else
             return;
 #endif
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local != null && local.IsNetworkSpawned)
-                local.BroadcastStatusBanner(message);
+            if (ServerWorldRelay.CanBroadcastFromServer)
+                ServerWorldRelay.DispatchOrFallbackStatusBanner(message);
         }
 
         private void HandleClientEnemyKilledSynced(NetworkEnemyKillEvent evt)
@@ -559,6 +574,142 @@ namespace Eldoria.Integration
                 DungeonRunManager.Active.ResetRun();
             if (zoneRouter != null && zoneRouter.CurrentZone == ZoneId.ForgottenCrypt)
                 zoneRouter.SetSyncedRiftState(true, ZoneRouter.RiftDurationSeconds);
+
+            ReviveAndReturnLocalPlayerToDungeonEntrance();
+            CombatEvents.RaiseStatusBanner("Forgotten Crypt Reset! Enter Zone 1 to begin.");
+        }
+
+        private void HandleDungeonCompletedReviveReceived()
+        {
+            if (zoneRouter == null || zoneRouter.CurrentZone != ZoneId.ForgottenCrypt)
+                return;
+
+            partyWipeResetTimer = -1f;
+            Gameplay.PlayerCombatant localPc = ResolveLocalCombatant();
+            if (localPc != null && localPc.IsDead)
+            {
+                localPc.Revive(1f);
+                CombatEvents.RaiseStatusBanner("Warden Malakor defeated! Revived on the spot.");
+            }
+        }
+
+        public static bool ShouldTriggerPartyWipeReset(int totalInDungeon, int aliveInDungeon, bool hadLivingPlayer, bool bossDefeated)
+        {
+            if (bossDefeated || !hadLivingPlayer || totalInDungeon <= 0)
+                return false;
+            return aliveInDungeon <= 0;
+        }
+
+        private void TickDungeonPartyWipeReset(bool isNetworkServer)
+        {
+            if (zoneRouter == null || zoneRouter.CurrentZone != ZoneId.ForgottenCrypt)
+            {
+                hadLivingPlayerInDungeon = false;
+                partyWipeResetTimer = -1f;
+                return;
+            }
+
+            bool bossDefeated = DungeonRunManager.Active != null && DungeonRunManager.Active.RunState == DungeonRunState.Victory;
+            if (bossDefeated)
+            {
+                partyWipeResetTimer = -1f;
+                return;
+            }
+
+            EvaluateDungeonPlayers(out int totalInDungeon, out int aliveInDungeon);
+            if (aliveInDungeon > 0)
+            {
+                hadLivingPlayerInDungeon = true;
+                partyWipeResetTimer = -1f;
+                return;
+            }
+
+            if (!ShouldTriggerPartyWipeReset(totalInDungeon, aliveInDungeon, hadLivingPlayerInDungeon, bossDefeated))
+                return;
+
+            if (partyWipeResetTimer < 0f)
+            {
+                partyWipeResetTimer = PartyWipeResetDelaySeconds;
+                string msg = totalInDungeon > 1
+                    ? "All allies fell! Resetting Forgotten Crypt in 2s..."
+                    : "You fell in battle! Resetting Forgotten Crypt in 2s...";
+                CombatEvents.RaiseStatusBanner(msg);
+                if (isNetworkServer && (totalInDungeon > 1 || IsDedicatedHeadlessServer()))
+                    ServerWorldRelay.DispatchOrFallbackStatusBanner("All allies fell! Resetting Forgotten Crypt in 2s...");
+                return;
+            }
+
+            partyWipeResetTimer -= Time.deltaTime;
+            if (partyWipeResetTimer <= 0f)
+            {
+                partyWipeResetTimer = -1f;
+                hadLivingPlayerInDungeon = false;
+                if (cachedBootstrap == null)
+                    cachedBootstrap = FindFirstObjectByType<M2DungeonBootstrap>(FindObjectsInactive.Include);
+                cachedBootstrap?.ResetFullDungeon();
+                if (isNetworkServer)
+                    ServerWorldRelay.DispatchOrFallbackDungeonReset();
+            }
+        }
+
+        private static bool IsDedicatedHeadlessServer()
+        {
+#if ELDORIA_NGO
+            NetworkManager nm = NetworkManager.Singleton;
+            return nm != null && nm.IsListening && nm.IsServer && !nm.IsClient;
+#else
+            return false;
+#endif
+        }
+
+        private void EvaluateDungeonPlayers(out int totalInDungeon, out int aliveInDungeon)
+        {
+            totalInDungeon = 0;
+            aliveInDungeon = 0;
+
+            if (!IsDedicatedHeadlessServer())
+            {
+                Gameplay.PlayerCombatant localPc = ResolveLocalCombatant();
+                if (localPc != null)
+                {
+                    totalInDungeon++;
+                    if (!localPc.IsDead)
+                        aliveInDungeon++;
+                }
+            }
+
+            NetworkPlayerAvatar[] avatars = FindObjectsByType<NetworkPlayerAvatar>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < avatars.Length; i++)
+            {
+                NetworkPlayerAvatar av = avatars[i];
+                if (av == null || !av.IsNetworkSpawned || !av.IsRemoteProxy || av.CurrentZone != ZoneId.ForgottenCrypt)
+                    continue;
+
+                totalInDungeon++;
+                if (!av.IsDead && av.CurrentHP > 0)
+                    aliveInDungeon++;
+            }
+        }
+
+        private Gameplay.PlayerCombatant ResolveLocalCombatant()
+        {
+            if (cachedLocalPlayer == null)
+                cachedLocalPlayer = FindFirstObjectByType<Gameplay.PlayerCombatant>(FindObjectsInactive.Exclude);
+            return cachedLocalPlayer;
+        }
+
+        private void ReviveAndReturnLocalPlayerToDungeonEntrance()
+        {
+            if (zoneRouter != null && zoneRouter.CurrentZone != ZoneId.ForgottenCrypt)
+                return;
+
+            Gameplay.PlayerCombatant localPc = ResolveLocalCombatant();
+            if (localPc == null)
+                return;
+
+            localPc.transform.position = Vector3.zero;
+            localPc.Revive(1f);
+            localPc.RefillPotion(Gameplay.PlayerCombatant.MaxPotionCharges);
         }
 
         private void HandleClientSnapshotReceived(NetworkEnemySnapshotBatch batch)
@@ -752,20 +903,36 @@ namespace Eldoria.Integration
             };
         }
 
-        private static bool ShouldBroadcastBannerToClients(string msg)
+        public static bool ShouldBroadcastBannerToClients(string msg)
         {
             if (string.IsNullOrEmpty(msg))
                 return false;
 
+            if (msg.Contains("You fell") || msg.Contains("Respawn"))
+                return false;
+
             return msg.Contains("Cleared")
+                || msg.Contains("All allies fell")
                 || msg.Contains("Warden Malakor")
                 || msg.Contains("IGNIS-VAHL")
                 || msg.Contains("Ignis-Vahl")
                 || msg.Contains("Ember Pillar")
                 || msg.Contains("EMBER PILLAR")
-                || msg.Contains("Ember Shrine")
+                || msg.Contains("Ember Shrine Activated")
                 || msg.Contains("Rift Collapsed")
                 || msg.Contains("Forgotten Crypt Reset");
+        }
+
+        private static bool IsSquadTargetInvalid(Transform target)
+        {
+            if (target == null)
+                return false;
+
+            if (target.TryGetComponent(out RemoteAllyHitboxProxy ally) && !ally.IsActiveInWorld)
+                return true;
+
+            IDamageable dmg = target.GetComponentInParent<IDamageable>();
+            return dmg == null || dmg.IsDead;
         }
 
         private static byte EncodeAffixMask(IReadOnlyList<EliteAffix> affixes)

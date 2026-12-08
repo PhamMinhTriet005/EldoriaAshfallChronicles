@@ -29,6 +29,10 @@ namespace Eldoria.Integration
         [SerializeField] private M2DungeonBootstrap m2Bootstrap;
         [SerializeField] private M2MapModeController mapModeController;
         [SerializeField] private InventoryBagOverlayUI bagOverlay;
+        [SerializeField] private LootPopupOverlayUI lootPopupOverlay;
+        [SerializeField] private NetworkLootSyncController lootSync;
+
+        private static LootPopupOverlayUI activeLootPopup;
 
         private bool userPrefersDockVisible = true;
         private string bannerText = string.Empty;
@@ -46,6 +50,7 @@ namespace Eldoria.Integration
         private PlayerInventory inventory;
         private PlayerWallet wallet;
         private EquipmentStatBridge statBridge;
+        private NetworkSessionController cachedSessionController;
 
         private RectTransform dockRect;
 
@@ -60,6 +65,7 @@ namespace Eldoria.Integration
         public bool IsBlockingCombatInput =>
             (bagOverlay != null && bagOverlay.IsOpen) ||
             M2LootPopupState.IsOpen ||
+            (lootPopupOverlay != null && lootPopupOverlay.IsClientLootOpen) ||
             (DungeonRunManager.Active != null && DungeonRunManager.Active.ExtractionModalOpen);
 
         public void Configure(
@@ -68,16 +74,26 @@ namespace Eldoria.Integration
             GameObject dock,
             M2DungeonBootstrap bootstrap,
             M2MapModeController mapMode,
-            InventoryBagOverlayUI bag = null)
+            InventoryBagOverlayUI bag = null,
+            LootPopupOverlayUI lootPopup = null,
+            NetworkLootSyncController sync = null)
         {
             screenFlow = flow;
             settingsOverlay = settings;
             quickTestDock = dock;
             m2Bootstrap = bootstrap;
             mapModeController = mapMode;
+            if (sync != null)
+                lootSync = sync;
             bagOverlay = bag != null ? bag : EnsureBagOverlay();
             if (bagOverlay != null)
                 bagOverlay.Configure(screenFlow);
+            lootPopupOverlay = lootPopup != null ? lootPopup : EnsureLootPopupOverlay();
+            if (lootPopupOverlay != null)
+            {
+                lootPopupOverlay.Configure(screenFlow, ResolveLootSync());
+                activeLootPopup = lootPopupOverlay;
+            }
         }
 
         public void ToggleDockPreference()
@@ -90,11 +106,18 @@ namespace Eldoria.Integration
         {
             CombatEvents.StatusBanner += OnStatusBanner;
             WorldLootDrop.OnInteractIntercept = OnWorldLootInteract;
+            NetworkLootProxy.OnInteractIntercept = OnNetworkLootInteract;
             EnsureBagOverlay();
             if (bagOverlay != null)
             {
                 bagOverlay.VisibilityChanged += OnBagVisibilityChanged;
                 bagOverlay.Configure(screenFlow);
+            }
+            EnsureLootPopupOverlay();
+            if (lootPopupOverlay != null)
+            {
+                lootPopupOverlay.Configure(screenFlow, ResolveLootSync());
+                activeLootPopup = lootPopupOverlay;
             }
         }
 
@@ -103,6 +126,10 @@ namespace Eldoria.Integration
             CombatEvents.StatusBanner -= OnStatusBanner;
             if (WorldLootDrop.OnInteractIntercept == OnWorldLootInteract)
                 WorldLootDrop.OnInteractIntercept = null;
+            if (NetworkLootProxy.OnInteractIntercept == OnNetworkLootInteract)
+                NetworkLootProxy.OnInteractIntercept = null;
+            if (activeLootPopup == lootPopupOverlay)
+                activeLootPopup = null;
             if (bagOverlay != null)
                 bagOverlay.VisibilityChanged -= OnBagVisibilityChanged;
         }
@@ -119,10 +146,33 @@ namespace Eldoria.Integration
             return bagOverlay;
         }
 
+        private LootPopupOverlayUI EnsureLootPopupOverlay()
+        {
+            if (lootPopupOverlay != null)
+                return lootPopupOverlay;
+            lootPopupOverlay = GetComponent<LootPopupOverlayUI>();
+            if (lootPopupOverlay == null)
+                lootPopupOverlay = gameObject.AddComponent<LootPopupOverlayUI>();
+            return lootPopupOverlay;
+        }
+
+        private NetworkLootSyncController ResolveLootSync()
+        {
+            if (lootSync == null)
+                lootSync = GetComponent<NetworkLootSyncController>();
+            return lootSync;
+        }
+
         private static bool OnWorldLootInteract(WorldLootDrop drop)
         {
             if (drop == null) return false;
             return M2LootPopupState.OpenForNearbyDrops(drop.transform.position, 2.8f);
+        }
+
+        private static bool OnNetworkLootInteract(NetworkLootProxy proxy)
+        {
+            if (proxy == null || activeLootPopup == null) return false;
+            return activeLootPopup.OpenForNearbyClientProxies(proxy.transform.position, 2.8f);
         }
 
         private void OnStatusBanner(string msg)
@@ -140,11 +190,13 @@ namespace Eldoria.Integration
             {
                 bagOverlay?.SetOpen(false);
                 M2LootPopupState.Close();
+                lootPopupOverlay?.TickSync();
                 return;
             }
 
             RefreshPlayerRefs();
             SyncDockVisibility();
+            EnsureLootPopupOverlay()?.TickSync();
 
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
@@ -159,10 +211,26 @@ namespace Eldoria.Integration
                     (player != null && Vector2.Distance(player.transform.position, M2LootPopupState.AnchorPosition) > 4.5f))
                 {
                     M2LootPopupState.Close();
+                    lootPopupOverlay?.TickSync();
                 }
                 else if (kb.eKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
                 {
-                    M2LootPopupState.TakeAll(inventory, wallet, player);
+                    if (lootPopupOverlay != null)
+                        lootPopupOverlay.TakeAllCurrent();
+                    else
+                        M2LootPopupState.TakeAll(inventory, wallet, player);
+                }
+            }
+            else if (lootPopupOverlay != null && lootPopupOverlay.IsClientLootOpen)
+            {
+                if (kb.escapeKey.wasPressedThisFrame ||
+                    (player != null && Vector2.Distance(player.transform.position, lootPopupOverlay.ClientAnchorPosition) > 4.5f))
+                {
+                    lootPopupOverlay.CloseClientLoot();
+                }
+                else if (kb.eKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)
+                {
+                    lootPopupOverlay.TakeAllCurrent();
                 }
             }
 
@@ -196,6 +264,7 @@ namespace Eldoria.Integration
                 wallet = player.GetComponent<PlayerWallet>();
                 statBridge = player.GetComponent<EquipmentStatBridge>();
                 EnsureBagOverlay()?.BindPlayer(player, inventory, wallet, progression, statBridge);
+                EnsureLootPopupOverlay()?.BindPlayer(player, inventory, wallet);
             }
         }
 
@@ -216,8 +285,10 @@ namespace Eldoria.Integration
             DrawEliteAffixTags();
             DrawInteractPrompt();
             DrawShortcutStrip();
+            DrawDungeonFallenPrompt();
 
-            if (M2LootPopupState.IsOpen) DrawLootPopup();
+            if (M2LootPopupState.IsOpen && (lootPopupOverlay == null || !lootPopupOverlay.IsUiBuilt))
+                DrawLootPopup();
             if (DungeonRunManager.Active != null && DungeonRunManager.Active.ExtractionModalOpen) DrawExtractionModal();
         }
 
@@ -319,6 +390,13 @@ namespace Eldoria.Integration
                 smallStyle);
         }
 
+        private bool IsOpenMapAllowed()
+        {
+            if (cachedSessionController == null)
+                cachedSessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+            return cachedSessionController == null || cachedSessionController.CanEnterZone(ZoneId.ContestedFrontier);
+        }
+
         private void DrawHubPortalLabels()
         {
             if (mapModeController == null || mapModeController.CurrentMode != SandboxMapMode.EntranceHub) return;
@@ -327,8 +405,11 @@ namespace Eldoria.Integration
 
             DrawWorldPortalLabel(cam, M2EntranceHubBuilder.LeftPortalPosition + new Vector2(0f, 1.55f),
                 "<color=#FF8866><b>FORGOTTEN CRYPT</b></color>\n<color=#E8DFD0>(5-Zone Dungeon)</color>");
+            string rightSub = IsOpenMapAllowed()
+                ? "<color=#E8DFD0>(Open Map · Ignis-Vahl)</color>"
+                : "<color=#FF7766>(Server Only · Host/Join)</color>";
             DrawWorldPortalLabel(cam, M2EntranceHubBuilder.RightPortalPosition + new Vector2(0f, 1.55f),
-                "<color=#66D9FF><b>CONTESTED FRONTIER</b></color>\n<color=#E8DFD0>(Open Map · Ignis-Vahl)</color>");
+                $"<color=#66D9FF><b>CONTESTED FRONTIER</b></color>\n{rightSub}");
         }
 
         private void DrawWorldPortalLabel(Camera cam, Vector2 worldPos, string labelText)
@@ -402,11 +483,51 @@ namespace Eldoria.Integration
                     int count = M2LootPopupState.CountNearbyDrops(player.transform.position, 2.8f);
                     if (count > 1) text = $"[G] Open Loot Pile ({count} items)";
                 }
+                else if (inter is NetworkLootProxy)
+                {
+                    int count = CountNearbyNetworkLootProxies(player.transform.position, 2.8f);
+                    if (count > 1) text = $"[G] Open Loot Pile ({count} items)";
+                }
 
                 Rect promptRect = new Rect((Screen.width - 440f) * 0.5f, Screen.height - 95f, 440f, 32f);
                 DrawObsidianBox(promptRect, text, goldBorder: true);
                 return;
             }
+        }
+
+        private void DrawDungeonFallenPrompt()
+        {
+            if (player == null || !player.IsDead)
+                return;
+
+            ZoneRouter zr = FindFirstObjectByType<ZoneRouter>(FindObjectsInactive.Exclude);
+            if (zr == null)
+                return;
+
+            if (zr.CurrentZone != ZoneId.ForgottenCrypt)
+            {
+                Rect openRect = new Rect((Screen.width - 520f) * 0.5f, Screen.height - 150f, 520f, 38f);
+                DrawObsidianBox(openRect, "You fell in battle — respawning at Entrance...", goldBorder: true);
+                return;
+            }
+
+            bool hasTeamInDungeon = false;
+            NetworkPlayerAvatar[] avatars = FindObjectsByType<NetworkPlayerAvatar>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < avatars.Length; i++)
+            {
+                NetworkPlayerAvatar av = avatars[i];
+                if (av != null && av.IsNetworkSpawned && av.IsRemoteProxy && av.CurrentZone == ZoneId.ForgottenCrypt)
+                {
+                    hasTeamInDungeon = true;
+                    break;
+                }
+            }
+
+            string msg = hasTeamInDungeon
+                ? "You fell in battle — waiting for allies to defeat the Boss or party wipe to reset."
+                : "You fell in battle — resetting Forgotten Crypt...";
+            Rect rect = new Rect((Screen.width - 660f) * 0.5f, Screen.height - 150f, 660f, 38f);
+            DrawObsidianBox(rect, msg, goldBorder: true);
         }
 
         private void DrawBanner()
@@ -509,11 +630,16 @@ namespace Eldoria.Integration
                 run.ExtractionModalOpen = false;
                 m2Bootstrap?.ResetFullDungeon();
             }
-            if (GUILayout.Button("Enter Contested Frontier", darkButtonStyle, GUILayout.Height(28f)))
+            bool canOpenMap = IsOpenMapAllowed();
+            bool prevGuiEnabled = GUI.enabled;
+            GUI.enabled = canOpenMap;
+            string openMapLabel = canOpenMap ? "Enter Contested Frontier" : "Contested Frontier (Server Only)";
+            if (GUILayout.Button(openMapLabel, darkButtonStyle, GUILayout.Height(28f)))
             {
                 run.ExtractionModalOpen = false;
                 mapModeController?.SwitchToOpenMap();
             }
+            GUI.enabled = prevGuiEnabled;
             if (GUILayout.Button("Return to Sanctuary", darkButtonStyle, GUILayout.Height(28f)))
             {
                 run.ExtractionModalOpen = false;
@@ -558,9 +684,21 @@ namespace Eldoria.Integration
                 goldBorderTex = MakeSolidTex(new Color(0.86f, 0.67f, 0.30f, 1f));
         }
 
+        private static int CountNearbyNetworkLootProxies(Vector2 origin, float radius)
+        {
+            NetworkLootProxy[] all = FindObjectsByType<NetworkLootProxy>(FindObjectsInactive.Exclude);
+            int c = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && Vector2.Distance(origin, all[i].transform.position) <= radius)
+                    c++;
+            }
+            return c;
+        }
+
         private static Texture2D MakeSolidTex(Color color)
         {
-            var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false, linear: true);
             tex.SetPixel(0, 0, color);
             tex.Apply();
             return tex;
