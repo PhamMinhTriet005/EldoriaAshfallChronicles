@@ -29,6 +29,7 @@ namespace Eldoria.AI
         private DamagePayload payload;
         private Transform ignoreRoot;
         private readonly HashSet<IDamageable> hitTargets = new HashSet<IDamageable>();
+        private static readonly List<Collider2D> RingOverlapBuffer = new List<Collider2D>(16);
 
         public static ExpandingFireRing2D Spawn(Vector2 center, float startRadius, float endRadius, float expandSpeed, float bandThickness, DamagePayload payload, Transform ignoreRoot)
         {
@@ -63,19 +64,21 @@ namespace Eldoria.AI
             int playerLayer = PhysicsLayers.PlayerLayer;
             if (playerLayer >= 0)
             {
-                Collider2D hit = Physics2D.OverlapCircle(transform.position, currentRadius + bandHalfWidth, 1 << playerLayer);
-                if (hit != null)
+                RingOverlapBuffer.Clear();
+                Physics2D.OverlapCircle(transform.position, currentRadius + bandHalfWidth, HitQuery2D.MakeFilter(1 << playerLayer), RingOverlapBuffer);
+                for (int i = 0; i < RingOverlapBuffer.Count; i++)
                 {
+                    Collider2D hit = RingOverlapBuffer[i];
+                    if (hit == null) continue;
                     float d = Vector2.Distance(transform.position, hit.transform.position);
-                    if (IsInsideFireRingBand(d, currentRadius, bandHalfWidth))
+                    if (!IsInsideFireRingBand(d, currentRadius, bandHalfWidth)) continue;
+
+                    IDamageable dmg = hit.GetComponentInParent<IDamageable>();
+                    if (dmg != null && !dmg.IsDead && !hitTargets.Contains(dmg))
                     {
-                        IDamageable dmg = hit.GetComponentInParent<IDamageable>();
-                        if (dmg != null && !dmg.IsDead && !hitTargets.Contains(dmg))
+                        if (EnemyHitQuery2D.TryHitCollider(hit, transform.position, payload, 5f))
                         {
-                            if (EnemyHitQuery2D.TryHitCollider(hit, transform.position, payload, 5f))
-                            {
-                                hitTargets.Add(dmg);
-                            }
+                            hitTargets.Add(dmg);
                         }
                     }
                 }

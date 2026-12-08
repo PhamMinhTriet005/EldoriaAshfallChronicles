@@ -473,5 +473,31 @@ namespace Eldoria.M3.Tests
                 NetworkPlayerAvatar.NetworkStatusBannerReceived -= onBanner;
             }
         }
+
+        [Test]
+        public void NetworkSessionController_OfficialDedicatedEndpoint_AndForceServerSceneFlagWork()
+        {
+            Assert.That(NetworkSessionController.OfficialDedicatedAddress, Is.EqualTo("54.251.70.63"));
+            Assert.That(NetworkSessionController.OfficialDedicatedPort, Is.EqualTo(7777));
+
+            var go = new GameObject("DedicatedConfigTest", typeof(NetworkSessionController));
+            try
+            {
+                var session = go.GetComponent<NetworkSessionController>();
+                Assert.That(session.OfficialServerAddress, Is.EqualTo("54.251.70.63"));
+                Assert.That(session.OfficialServerPort, Is.EqualTo(7777));
+
+                session.ConfigureDedicatedServerScene(forceDedicated: true);
+                Assert.IsTrue(session.ForceDedicatedServerScene);
+                Assert.IsTrue(session.IsDedicatedServerMode);
+
+                session.ConfigureDedicatedServerScene(forceDedicated: false);
+                Assert.IsFalse(session.ForceDedicatedServerScene);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

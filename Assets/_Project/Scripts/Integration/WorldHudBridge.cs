@@ -94,6 +94,7 @@ namespace Eldoria.Integration
         private float nonDungeonRespawnTimer = -1f;
         private const float NonDungeonRespawnDelaySeconds = 2.5f;
         private bool serverDummyPlayerNeutralized;
+        private bool wasConnectedToOfficialDedicated;
 
         private int lastBossHp = -1;
         private float lastBossPoise = -1f;
@@ -523,6 +524,13 @@ namespace Eldoria.Integration
             if (zoneRouter == null || mapModeController == null)
                 return;
 
+            if (sessionController == null)
+                sessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+            if (sessionController != null && sessionController.IsConnectedToOfficialDedicatedServer)
+                wasConnectedToOfficialDedicated = true;
+            else if (sessionController != null && !sessionController.IsOfflineSandbox && sessionController.IsConnected)
+                wasConnectedToOfficialDedicated = false;
+
             if (zoneRouter.CurrentZone != lastSyncedZone)
             {
                 SyncZoneToMapMode(forceDungeonReset: false);
@@ -531,6 +539,12 @@ namespace Eldoria.Integration
 
             if (mapModeController.CurrentMode != lastSyncedMapMode)
             {
+                if (mapModeController.CurrentMode == SandboxMapMode.ForgottenCryptDungeon && HandleOfficialServerDungeonSwitch())
+                {
+                    ClearDungeonEncounterResidue();
+                    m2Bootstrap?.ResetFullDungeon();
+                }
+
                 if (mapModeController.CurrentMode == SandboxMapMode.ContestedFrontierOpenMap && !IsOpenMapAllowed())
                 {
                     mapModeController.SwitchToHub();
@@ -557,6 +571,27 @@ namespace Eldoria.Integration
                 }
                 lastSyncedZone = mappedZone;
             }
+        }
+
+        private bool HandleOfficialServerDungeonSwitch()
+        {
+            if (IsDedicatedHeadlessServer())
+                return false;
+
+            if (sessionController == null)
+                sessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+
+            bool switchedFromOfficial = wasConnectedToOfficialDedicated
+                || (sessionController != null && sessionController.IsConnectedToOfficialDedicatedServer);
+            if (!switchedFromOfficial)
+                return false;
+
+            wasConnectedToOfficialDedicated = false;
+            if (sessionController != null && sessionController.IsConnectedToOfficialDedicatedServer)
+                sessionController.StartOfflineSandbox();
+
+            CombatEvents.RaiseStatusBanner("Entered Forgotten Crypt (Solo Instance). Disconnect to rejoin Official Frontier Server.");
+            return true;
         }
 
         private bool IsOpenMapAllowed()
@@ -606,11 +641,12 @@ namespace Eldoria.Integration
                 switch (targetMode)
                 {
                     case SandboxMapMode.ForgottenCryptDungeon:
+                        bool officialSwitched = HandleOfficialServerDungeonSwitch();
                         if (IsServerListening())
                         {
                             bool hasLingeringEnemies = FindFirstObjectByType<EnemyBase>(FindObjectsInactive.Exclude) != null;
                             bool runFinished = DungeonRunManager.Active != null && DungeonRunManager.Active.RunState != DungeonRunState.Active;
-                            if (forceDungeonReset || hasLingeringEnemies || runFinished)
+                            if (forceDungeonReset || officialSwitched || hasLingeringEnemies || runFinished)
                             {
                                 ClearDungeonEncounterResidue();
                                 m2Bootstrap?.ResetFullDungeon();

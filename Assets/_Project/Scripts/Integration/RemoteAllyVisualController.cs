@@ -135,14 +135,9 @@ namespace Eldoria.Integration
 #endif
             if (!ngoListening || (!isDedicatedServer && spawnedAvatars.Count < 2) || (isDedicatedServer && spawnedAvatars.Count == 0))
             {
-                if (wasNetworkPartySynced && partyManager != null)
+                if (wasNetworkPartySynced)
                 {
-                    partyManager.ClearParty();
-                    wasNetworkPartySynced = false;
-                }
-
-                if (wasNetworkPartySynced && DifficultyScaler.Active != null)
-                {
+                    partyManager?.ClearParty();
                     ApplyPlayerCountScaling(1, 0);
                     wasNetworkPartySynced = false;
                 }
@@ -175,27 +170,41 @@ namespace Eldoria.Integration
 
             ZoneId activeZone = zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders;
             int sameZoneCount = 0;
-            int nearbyRemoteCount = 0;
             for (int i = 0; i < spawnedAvatars.Count; i++)
             {
                 NetworkPlayerAvatar av = spawnedAvatars[i];
                 if (av.CurrentZone != activeZone)
                     continue;
                 sameZoneCount++;
-                if (!isDedicatedServer && av.IsRemoteProxy && Vector2.Distance(localPlayerPosition, av.transform.position) <= DifficultyScaler.OpenWorldProximityRadius)
-                    nearbyRemoteCount++;
             }
 
-            ApplyPlayerCountScaling(Mathf.Clamp(sameZoneCount, 1, 4), isDedicatedServer ? 0 : Mathf.Clamp(nearbyRemoteCount, 0, 3));
+            // RemoteAllyHitboxProxy colliders live on PlayerLayer, so DifficultyScaler's 25m OverlapCircle
+            // already counts nearby remote teammates accurately without SimulatedExtraOpenWorldPlayers.
+            ApplyPlayerCountScaling(Mathf.Clamp(sameZoneCount, 1, 4), 0);
+        }
+
+        public void ApplyPlayerCountScalingForTest(int sameZoneCount, bool resetAsDisconnected = false)
+        {
+            if (resetAsDisconnected)
+            {
+                wasNetworkPartySynced = true;
+                SyncPartyAndScaling();
+                return;
+            }
+            wasNetworkPartySynced = true;
+            ApplyPlayerCountScaling(Mathf.Clamp(sameZoneCount, 1, 4), 0);
         }
 
         private void ApplyPlayerCountScaling(int instanceCount, int nearbyRemoteCount)
         {
-            if (DifficultyScaler.Active == null)
+            DifficultyScaler scaler = DifficultyScaler.Active != null
+                ? DifficultyScaler.Active
+                : FindFirstObjectByType<DifficultyScaler>(FindObjectsInactive.Include);
+            if (scaler == null)
                 return;
 
-            DifficultyScaler.Active.InstancePlayerCount = instanceCount;
-            DifficultyScaler.Active.SimulatedExtraOpenWorldPlayers = nearbyRemoteCount;
+            scaler.InstancePlayerCount = instanceCount;
+            scaler.SimulatedExtraOpenWorldPlayers = nearbyRemoteCount;
             if (instanceCount != lastScaledPlayerCount)
             {
                 lastScaledPlayerCount = instanceCount;
@@ -566,6 +575,15 @@ namespace Eldoria.Integration
             CharacterClassType.Hellblade => 2,
             _ => 0
         };
+
+        public Transform FindAllyHitboxTransform(ulong clientId)
+        {
+            if (allyRigs.TryGetValue(clientId, out AllyRig rig) && rig != null && rig.Hitbox != null)
+                return rig.Hitbox.Transform;
+
+            NetworkPlayerAvatar av = FindAvatarByClientId(clientId);
+            return av != null ? av.transform : null;
+        }
 
         private NetworkPlayerAvatar FindAvatarByClientId(ulong clientId)
         {

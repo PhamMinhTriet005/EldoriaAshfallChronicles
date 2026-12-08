@@ -39,6 +39,8 @@ namespace Eldoria.UI
         [Header("Account Auth UI (Optional)")]
         [SerializeField] private GameObject accountAuthPanel;
         [SerializeField] private GameObject roomConnectPanel;
+        [SerializeField] private GameObject modeChoiceSubPanel;
+        [SerializeField] private GameObject selfHostedSubPanel;
         [SerializeField] private InputField usernameInput;
         [SerializeField] private InputField passwordInput;
         [SerializeField] private Text accountSummaryLabel;
@@ -66,6 +68,7 @@ namespace Eldoria.UI
         private GameScreenId currentScreen = GameScreenId.Login;
         private bool pendingClientJoin;
         private bool isSessionRequestInFlight;
+        private bool showingSelfHostedPanel;
         private float pendingJoinTimeout;
         private string pendingJoinAddress = string.Empty;
         private string cachedHostLanIp = string.Empty;
@@ -119,6 +122,12 @@ namespace Eldoria.UI
             usernameInput = userField;
             passwordInput = passField;
             accountSummaryLabel = summaryLabel;
+        }
+
+        public void ConfigureModeSplitUi(GameObject modeChoicePanel, GameObject selfHostedPanel)
+        {
+            modeChoiceSubPanel = modeChoicePanel;
+            selfHostedSubPanel = selfHostedPanel;
         }
 
         public void ConfigureSelectionVisuals(
@@ -508,6 +517,7 @@ namespace Eldoria.UI
                 return;
 
             cachedHostLanIp = string.Empty;
+            showingSelfHostedPanel = false;
             sessionController?.SignOutAccount();
             if (passwordInput != null)
                 passwordInput.text = string.Empty;
@@ -577,6 +587,12 @@ namespace Eldoria.UI
             SetActiveSafe(accountAuthPanel, !signedIn);
             SetActiveSafe(roomConnectPanel, signedIn);
 
+            if (signedIn && modeChoiceSubPanel != null && selfHostedSubPanel != null)
+            {
+                SetActiveSafe(modeChoiceSubPanel, !showingSelfHostedPanel);
+                SetActiveSafe(selfHostedSubPanel, showingSelfHostedPanel);
+            }
+
             if (signedIn && accountSummaryLabel != null)
             {
                 PlayerSaveProfile profile = AccountSaveRepository.ActiveProfile;
@@ -597,13 +613,64 @@ namespace Eldoria.UI
             }
         }
 
+        public void OpenSelfHostedModeClicked()
+        {
+            CancelPendingClientJoin();
+            showingSelfHostedPanel = true;
+            HandleSessionStatus(string.Empty);
+            RefreshLoginPanels();
+        }
+
+        public void BackToModeChoiceClicked()
+        {
+            CancelPendingClientJoin();
+            showingSelfHostedPanel = false;
+            HandleSessionStatus(string.Empty);
+            RefreshLoginPanels();
+        }
+
+        public void JoinOfficialOnlineClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            CancelPendingClientJoin();
+            if (!HasValidPlayerName())
+                return;
+
+            if (sessionController == null)
+            {
+                HandleSessionStatus("Unable to connect");
+                return;
+            }
+
+            if (!sessionController.ConnectToOfficialDedicatedServer())
+            {
+                HandleSessionStatus($"Unable to connect to {sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}");
+                return;
+            }
+
+            pendingClientJoin = true;
+            pendingJoinAddress = $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}";
+            pendingJoinTimeout = 5.5f;
+        }
+
+        private void CancelPendingClientJoin()
+        {
+            if (!pendingClientJoin)
+                return;
+
+            pendingClientJoin = false;
+            sessionController?.Shutdown();
+        }
+
         public async void StartHostAndProceed()
         {
             if (isSessionRequestInFlight)
                 return;
 
             isSessionRequestInFlight = true;
-            pendingClientJoin = false;
+            CancelPendingClientJoin();
             try
             {
                 if (!HasValidPlayerName())
@@ -643,25 +710,22 @@ namespace Eldoria.UI
                 return;
 
             isSessionRequestInFlight = true;
-            pendingClientJoin = false;
+            CancelPendingClientJoin();
             try
             {
                 if (!HasValidPlayerName())
                     return;
 
                 string rawInput = serverAddressInput != null ? serverAddressInput.text.Trim() : string.Empty;
-                if (string.IsNullOrWhiteSpace(rawInput))
-                {
-                    HandleSessionStatus("Enter a 6-char Room Code");
-                    return;
-                }
-
-                string target = rawInput;
                 if (sessionController == null)
                 {
                     HandleSessionStatus("Unable to connect");
                     return;
                 }
+
+                string target = string.IsNullOrWhiteSpace(rawInput)
+                    ? $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}"
+                    : rawInput;
 
                 bool started = await sessionController.JoinSmartAsync(target, NetworkSessionController.DefaultPort);
                 if (this == null)
@@ -691,7 +755,7 @@ namespace Eldoria.UI
             if (isSessionRequestInFlight)
                 return;
 
-            pendingClientJoin = false;
+            CancelPendingClientJoin();
             if (!HasValidPlayerName())
                 return;
 
@@ -788,6 +852,11 @@ namespace Eldoria.UI
 
         public void EnterZone(ZoneId zone)
         {
+            if (zone == ZoneId.ForgottenCrypt && sessionController != null && sessionController.IsConnectedToOfficialDedicatedServer)
+            {
+                sessionController.StartOfflineSandbox();
+            }
+
             if (sessionController != null && !sessionController.CanEnterZone(zone))
             {
                 if (hubSubtitleLabel != null)
@@ -818,6 +887,8 @@ namespace Eldoria.UI
         public void ReturnToLoginDisconnected()
         {
             cachedHostLanIp = string.Empty;
+            pendingClientJoin = false;
+            showingSelfHostedPanel = false;
             sessionController?.Shutdown();
             ShowScreen(GameScreenId.Login);
             RefreshLoginPanels();

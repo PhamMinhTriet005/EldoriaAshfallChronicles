@@ -24,11 +24,16 @@ namespace Eldoria.Network
     {
         public const ushort DefaultPort = 7777;
         public const string DefaultAddress = "127.0.0.1";
+        public const string OfficialDedicatedAddress = "54.251.70.63";
+        public const ushort OfficialDedicatedPort = 7777;
         public const int MaxRelayPlayers = 4;
         private const string LastServerIpPrefKey = "Eldoria_LastServerIp";
 
         [SerializeField] private string currentAddress = DefaultAddress;
         [SerializeField] private ushort currentPort = DefaultPort;
+        [SerializeField] private string officialDedicatedAddress = OfficialDedicatedAddress;
+        [SerializeField] private ushort officialDedicatedPort = OfficialDedicatedPort;
+        [SerializeField] private bool forceDedicatedServerScene;
         [SerializeField] private GameObject serverWorldRelayPrefab;
 
         private bool isOfflineSandbox;
@@ -57,6 +62,15 @@ namespace Eldoria.Network
         public string AuthenticatedPlayerId => ResolveAuthenticatedPlayerId();
         public bool IsAccountSignedIn => ResolveIsAccountSignedIn();
         public bool IsOnlineSessionActive => IsConnected && !isOfflineSandbox;
+        public string OfficialServerAddress => string.IsNullOrWhiteSpace(officialDedicatedAddress) ? OfficialDedicatedAddress : officialDedicatedAddress.Trim();
+        public ushort OfficialServerPort => officialDedicatedPort == 0 ? OfficialDedicatedPort : officialDedicatedPort;
+        public bool ForceDedicatedServerScene => forceDedicatedServerScene;
+        public bool IsConnectedToOfficialDedicatedServer =>
+            IsOnlineSessionActive
+            && !IsServer
+            && !isUsingRelay
+            && string.Equals(currentAddress, OfficialServerAddress, StringComparison.OrdinalIgnoreCase)
+            && currentPort == OfficialServerPort;
         public static string SavedLastServerAddress => PlayerPrefs.GetString(LastServerIpPrefKey, string.Empty);
 
         public static bool IsDedicatedServerEnvironment
@@ -68,7 +82,7 @@ namespace Eldoria.Network
             }
         }
 
-        public bool IsDedicatedServerMode => IsDedicatedServerEnvironment;
+        public bool IsDedicatedServerMode => forceDedicatedServerScene || IsDedicatedServerEnvironment;
 
         public bool IsDedicatedServerRunning
         {
@@ -104,6 +118,26 @@ namespace Eldoria.Network
         public void ConfigureServerRelayPrefab(GameObject prefab)
         {
             serverWorldRelayPrefab = prefab;
+        }
+
+        public void ConfigureDedicatedServerScene(
+            bool forceDedicated,
+            string officialAddress = OfficialDedicatedAddress,
+            ushort officialPort = OfficialDedicatedPort)
+        {
+            forceDedicatedServerScene = forceDedicated;
+            officialDedicatedAddress = string.IsNullOrWhiteSpace(officialAddress) ? OfficialDedicatedAddress : officialAddress.Trim();
+            officialDedicatedPort = officialPort == 0 ? OfficialDedicatedPort : officialPort;
+        }
+
+        public bool ConnectToOfficialDedicatedServer()
+        {
+            string host = OfficialServerAddress;
+            ushort port = OfficialServerPort;
+            bool ok = StartClient(host, port);
+            if (ok)
+                SessionStateChanged?.Invoke($"Connecting to Official Server ({host}:{port})...");
+            return ok;
         }
 
         public static void ParseDedicatedServerArgs(

@@ -111,6 +111,7 @@ namespace Eldoria.Integration
         private float partyWipeResetTimer = -1f;
         private M2DungeonBootstrap cachedBootstrap;
         private Gameplay.PlayerCombatant cachedLocalPlayer;
+        private RemoteAllyVisualController cachedRemoteAllies;
 
         private const float PartyWipeResetDelaySeconds = 2.0f;
 
@@ -450,11 +451,38 @@ namespace Eldoria.Integration
                 return;
 
             var payload = BuildDamagePayload(req);
-            enemy.ReceiveDamageServer(payload, out _, out _);
+            enemy.ReceiveDamageServer(payload, out int dealt, out _);
+            if (dealt > 0 && !enemy.IsDead && req.AttackerClientId != 0UL)
+            {
+                Transform attackerTr = ResolveClientAttackerTransform(req.AttackerClientId);
+                if (attackerTr != null)
+                    enemy.RegisterThreat(attackerTr, dealt);
+            }
             if (req.PoiseDamage > 0f && !enemy.IsDead)
                 enemy.AddPoiseDamageServer(req.PoiseDamage);
             if (req.KnockbackImpulse > 0.01f && !enemy.IsDead)
                 enemy.GetComponentInParent<IKnockbackable>()?.ApplyKnockbackServer(req.HitOrigin, req.KnockbackImpulse);
+        }
+
+        private Transform ResolveClientAttackerTransform(ulong clientId)
+        {
+            if (cachedRemoteAllies == null)
+                cachedRemoteAllies = GetComponent<RemoteAllyVisualController>() ?? FindFirstObjectByType<RemoteAllyVisualController>(FindObjectsInactive.Include);
+
+            if (cachedRemoteAllies != null)
+            {
+                Transform found = cachedRemoteAllies.FindAllyHitboxTransform(clientId);
+                if (found != null)
+                    return found;
+            }
+
+            RemoteAllyHitboxProxy[] proxies = FindObjectsByType<RemoteAllyHitboxProxy>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < proxies.Length; i++)
+            {
+                if (proxies[i] != null && proxies[i].OwnerClientId == clientId && proxies[i].IsActiveInWorld)
+                    return proxies[i].Transform;
+            }
+            return null;
         }
 
         private void HandleHostEnemyControlRequested(NetworkEnemyControlRequest req)

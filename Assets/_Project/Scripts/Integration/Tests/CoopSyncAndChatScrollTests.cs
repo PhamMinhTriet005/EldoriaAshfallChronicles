@@ -516,5 +516,34 @@ namespace Eldoria.Integration.Tests
             // Boss already defeated -> never wipe reset
             Assert.IsFalse(NetworkEnemySyncController.ShouldTriggerPartyWipeReset(2, 0, hadLivingPlayer: true, bossDefeated: true));
         }
+
+        [Test]
+        public void RemoteAllyHitboxProxy_EstimatesVelocity_AndScalingResetsWithoutDoubleCount()
+        {
+            var avatarGo = new GameObject("NetAvatarVel", typeof(NetworkPlayerAvatar));
+            avatarGo.transform.SetParent(rootGo.transform, false);
+            var avatar = avatarGo.GetComponent<NetworkPlayerAvatar>();
+
+            var hitboxGo = new GameObject("RemoteAllyHitboxVel");
+            hitboxGo.transform.SetParent(avatarGo.transform, false);
+            var proxy = hitboxGo.AddComponent<RemoteAllyHitboxProxy>();
+            proxy.Bind(avatar, null);
+
+            proxy.SampleVelocityStep(new Vector3(0f, 0f, 0f), 0.1f);
+            proxy.SampleVelocityStep(new Vector3(0.5f, 0f, 0f), 0.1f);
+            Assert.Greater(proxy.CurrentVelocity.x, 1.0f, "RemoteAllyHitboxProxy must expose smoothed movement velocity for Archer predictive aiming");
+
+            var scaler = rootGo.AddComponent<DifficultyScaler>();
+            scaler.Mode = ScalingMode.OpenWorldProximity;
+            var allies = rootGo.AddComponent<RemoteAllyVisualController>();
+
+            allies.ApplyPlayerCountScalingForTest(3, resetAsDisconnected: false);
+            Assert.AreEqual(3, scaler.InstancePlayerCount);
+            Assert.AreEqual(0, scaler.SimulatedExtraOpenWorldPlayers, "NGO mode must not double-count RemoteAllyHitboxProxy colliders");
+
+            allies.ApplyPlayerCountScalingForTest(1, resetAsDisconnected: true);
+            Assert.AreEqual(1, scaler.InstancePlayerCount, "Disconnecting allies must reset DifficultyScaler back to N=1");
+            Assert.AreEqual(0, scaler.SimulatedExtraOpenWorldPlayers);
+        }
     }
 }

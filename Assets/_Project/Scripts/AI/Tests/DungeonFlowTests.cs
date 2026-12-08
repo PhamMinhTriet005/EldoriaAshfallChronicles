@@ -277,5 +277,76 @@ namespace Eldoria.AI.Tests
             if (boss != null) Object.Destroy(boss.gameObject);
             if (eliteHusk != null) Object.Destroy(eliteHusk.gameObject);
         }
+
+        [UnityTest]
+        [Category("UnityEngineRequired")]
+        public IEnumerator MultiplayerAI_ThreatReTargetingLeashAndFireRingMultiHitWorkAcrossPlayers()
+        {
+            // Spawn 2 valid PlayerLayer combatants
+            var p1Go = new GameObject("PlayerA") { layer = PhysicsLayers.PlayerLayer };
+            p1Go.transform.position = new Vector3(4f, 0f, 0f);
+            p1Go.AddComponent<CircleCollider2D>().radius = 0.4f;
+            var p1 = p1Go.AddComponent<Eldoria.Gameplay.PlayerCombatant>();
+
+            var p2Go = new GameObject("PlayerB") { layer = PhysicsLayers.PlayerLayer };
+            p2Go.transform.position = new Vector3(-2.5f, 0f, 0f);
+            var p2Col = p2Go.AddComponent<CircleCollider2D>();
+            p2Col.radius = 0.4f;
+            var p2 = p2Go.AddComponent<Eldoria.Gameplay.PlayerCombatant>();
+
+            var husk = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.AshHusk, Vector2.zero, 1) as AshHuskAI;
+            yield return null;
+
+            // 1. Picks nearest player (PlayerB at 2.5m vs PlayerA at 4.0m)
+            Assert.AreEqual(p2Go.transform, husk.Target, "Enemy must pick the nearest player on initial aggro");
+
+            // 2. Switches target when PlayerA builds much higher threat
+            husk.RegisterThreat(p1Go.transform, 250f);
+            yield return null;
+            Assert.AreEqual(p1Go.transform, husk.Target, "Enemy must switch target to the higher-threat player");
+
+            // 3. Immediately drops disabled/out-of-zone target and swaps to remaining valid player
+            p1Go.GetComponent<Collider2D>().enabled = false;
+            yield return new WaitForSeconds(0.45f);
+            Assert.AreEqual(p2Go.transform, husk.Target, "Enemy must drop disabled target (e.g. player returned to Hub)");
+
+            // 4. Leashes and drops aggro if remaining target runs beyond LeashRange
+            p2Go.transform.position = new Vector3(100f, 0f, 0f);
+            yield return new WaitForSeconds(0.45f);
+            Assert.IsNull(husk.Target, "Enemy must de-aggro when all targets exceed LeashRange");
+
+            // 5. ExpandingFireRing2D hits BOTH players in co-op (not just the first collider)
+            p1Go.GetComponent<Collider2D>().enabled = true;
+            p1Go.transform.position = new Vector3(5.0f, 0f, 0f);
+            p2Go.transform.position = new Vector3(-5.0f, 0f, 0f);
+            int p1HpBefore = p1.CurrentHP;
+            int p2HpBefore = p2.CurrentHP;
+
+            var ring = ExpandingFireRing2D.Spawn(
+                Vector2.zero,
+                startRadius: 4.9f,
+                endRadius: 6.5f,
+                expandSpeed: 2.0f,
+                bandThickness: 1.2f,
+                payload: new Core.DamagePayload
+                {
+                    AttackerLevel = 4,
+                    AttackerFaction = Core.FactionType.Neutral,
+                    WeaponDamage = 30f,
+                    SkillMultiplier = 1f,
+                    Type = Core.DamageType.Fire
+                },
+                ignoreRoot: null);
+
+            yield return null;
+            yield return null;
+            Assert.Less(p1.CurrentHP, p1HpBefore, "ExpandingFireRing2D must hit PlayerA in co-op");
+            Assert.Less(p2.CurrentHP, p2HpBefore, "ExpandingFireRing2D must also hit PlayerB in co-op");
+
+            if (ring != null) Object.Destroy(ring.gameObject);
+            if (husk != null) Object.Destroy(husk.gameObject);
+            Object.Destroy(p1Go);
+            Object.Destroy(p2Go);
+        }
     }
 }

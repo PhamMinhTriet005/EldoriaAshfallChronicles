@@ -136,6 +136,7 @@ namespace Eldoria.UI.Editor
                 canvasGo, font, boldFont, screenFlow, settingsOverlay, creditsOverlay,
                 out InputField nameInput, out InputField addrInput, out Text sessionStatus,
                 out GameObject authPanel, out GameObject roomPanel,
+                out GameObject modeChoicePanel, out GameObject selfHostedPanel,
                 out InputField userInput, out InputField passInput, out Text accountSummary);
             GameObject selectScreen = BuildSelectScreen(canvasGo, font, boldFont, screenFlow, out Text selectSummary);
             GameObject hubScreen = BuildHubScreen(canvasGo, font, boldFont, screenFlow, settingsOverlay, seasonOverlay);
@@ -148,6 +149,7 @@ namespace Eldoria.UI.Editor
                 loginScreen, selectScreen, hubScreen, combatScreen, rewardScreen,
                 session, avatar, zoneRouter, pvp, nameInput, addrInput, sessionStatus, selectSummary, rewardLabel);
             screenFlow.ConfigureAccountAuthUi(authPanel, roomPanel, userInput, passInput, accountSummary);
+            screenFlow.ConfigureModeSplitUi(modeChoicePanel, selfHostedPanel);
 
             // Overlays (always on top, inactive at rest)
             hubScreen.transform.SetSiblingIndex(combatScreen.transform.GetSiblingIndex());
@@ -173,6 +175,7 @@ namespace Eldoria.UI.Editor
             SettingsOverlayUI settings, CreditsOverlayUI credits,
             out InputField nameInput, out InputField addrInput, out Text statusLabel,
             out GameObject authPanel, out GameObject roomPanel,
+            out GameObject modeChoicePanel, out GameObject selfHostedPanel,
             out InputField userInput, out InputField passInput, out Text accountSummaryLabel)
         {
             Sprite logoSprite = EnsureAndLoadUiSprite("Assets/_Project/Art/UI/Eldoria_Logo.png", pointFilter: true);
@@ -253,42 +256,72 @@ namespace Eldoria.UI.Editor
             AddFrameOutline(logoutBtn.gameObject, BronzeTrim, 1f);
             UnityEventTools.AddVoidPersistentListener(logoutBtn.onClick, flow.SignOutAccountClicked);
 
-            Text nameHdr = CreateLabel(roomPanel, "Lbl_Name", "CHARACTER NAME", 11, AccentGold, boldFont, new Vector2(0f, 114f), new Vector2(540f, 18f));
+            Text nameHdr = CreateLabel(roomPanel, "Lbl_Name", "CHARACTER NAME", 11, AccentGold, boldFont, new Vector2(0f, 116f), new Vector2(540f, 18f));
             nameHdr.alignment = TextAnchor.MiddleLeft;
-            nameInput = CreateInputField(roomPanel, "Input_PlayerName", "", "Enter your character name...", font, null, new Vector2(0f, 82f), new Vector2(540f, 42f));
+            nameInput = CreateInputField(roomPanel, "Input_PlayerName", "", "Enter your character name...", font, null, new Vector2(0f, 84f), new Vector2(540f, 40f));
             AddFrameOutline(nameInput.gameObject, BronzeTrim, 1.2f);
 
-            Text ipHdr = CreateLabel(roomPanel, "Lbl_Ip", "ROOM CODE / HOST IP", 11, AccentGold, boldFont, new Vector2(0f, 34f), new Vector2(540f, 18f));
+            CreateDividerLine(roomPanel, 52f, 560f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
+
+            // 2-Way Mode Split Sub-Panel A: Official Dedicated Server vs Offline / Self-Hosted
+            modeChoicePanel = CreateRectPanel(roomPanel, "SubPanel_ModeChoice", new Color(0f, 0f, 0f, 0f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -64f), new Vector2(560f, 224f));
+            Text modeHdr = CreateLabel(modeChoicePanel, "Lbl_ModeChoice", "CHOOSE PLAY MODE", 11, AccentGold, boldFont, new Vector2(0f, 92f), new Vector2(540f, 18f));
+            modeHdr.alignment = TextAnchor.MiddleLeft;
+
+            Button onlineBtn = CreateButton(
+                modeChoicePanel, "Btn_OnlineOfficial",
+                $"ONLINE — OFFICIAL SERVER\n({NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort})",
+                BtnPrimary, boldFont, null, new Vector2(0f, 42f), new Vector2(540f, 64f));
+            Text onlineLbl = onlineBtn.GetComponentInChildren<Text>();
+            if (onlineLbl != null) onlineLbl.fontSize = 14;
+            AddFrameOutline(onlineBtn.gameObject, GoldTrim, 1.6f);
+            UnityEventTools.AddVoidPersistentListener(onlineBtn.onClick, flow.JoinOfficialOnlineClicked);
+
+            Button selfHostEntryBtn = CreateButton(
+                modeChoicePanel, "Btn_OfflineOrSelfHosted",
+                "OFFLINE / SELF-HOSTED (P2P)\n(Solo Dungeon or Host / Join Private Room)",
+                BtnSecondary, boldFont, null, new Vector2(0f, -32f), new Vector2(540f, 58f));
+            Text selfHostLbl = selfHostEntryBtn.GetComponentInChildren<Text>();
+            if (selfHostLbl != null) selfHostLbl.fontSize = 13;
+            AddFrameOutline(selfHostEntryBtn.gameObject, BronzeTrim, 1.3f);
+            UnityEventTools.AddVoidPersistentListener(selfHostEntryBtn.onClick, flow.OpenSelfHostedModeClicked);
+
+            Button optionsBtn = CreateButton(modeChoicePanel, "Btn_Options", "Settings", BtnSecondary, boldFont, null, new Vector2(-138f, -88f), new Vector2(262f, 38f));
+            AddFrameOutline(optionsBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(optionsBtn.onClick, settings.Toggle);
+
+            Button creditsBtn = CreateButton(modeChoicePanel, "Btn_Credits", "Credits", BtnSecondary, boldFont, null, new Vector2(138f, -88f), new Vector2(262f, 38f));
+            AddFrameOutline(creditsBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(creditsBtn.onClick, credits.Open);
+
+            // 2-Way Mode Split Sub-Panel B: Enhanced Self-Hosted P2P / Offline Screen
+            selfHostedPanel = CreateRectPanel(roomPanel, "SubPanel_SelfHosted", new Color(0f, 0f, 0f, 0f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -64f), new Vector2(560f, 224f));
+            Text ipHdr = CreateLabel(selfHostedPanel, "Lbl_Ip", "ROOM CODE / HOST IP", 11, AccentGold, boldFont, new Vector2(0f, 92f), new Vector2(540f, 18f));
             ipHdr.alignment = TextAnchor.MiddleLeft;
-            addrInput = CreateInputField(roomPanel, "Input_Address", "", "Room Code or VPS Server IP...", font, null, new Vector2(0f, 2f), new Vector2(540f, 42f));
+            addrInput = CreateInputField(selfHostedPanel, "Input_Address", "", $"Room Code or Host IP ({NetworkSessionController.OfficialDedicatedAddress})...", font, null, new Vector2(0f, 60f), new Vector2(540f, 40f));
             AddFrameOutline(addrInput.gameObject, BronzeTrim, 1.2f);
 
-            CreateDividerLine(roomPanel, -34f, 560f, new Color(0.35f, 0.28f, 0.16f, 0.7f));
-
-            Button hostBtn = CreateButton(roomPanel, "Btn_Host", "Host Server", BtnPrimary, boldFont, null, new Vector2(-138f, -74f), new Vector2(262f, 50f));
+            Button hostBtn = CreateButton(selfHostedPanel, "Btn_Host", "Host P2P Dungeon", BtnPrimary, boldFont, null, new Vector2(-138f, 4f), new Vector2(262f, 48f));
             Text hostLbl = hostBtn.GetComponentInChildren<Text>();
-            if (hostLbl != null) hostLbl.fontSize = 15;
+            if (hostLbl != null) hostLbl.fontSize = 14;
             AddFrameOutline(hostBtn.gameObject, GoldTrim, 1.5f);
             UnityEventTools.AddVoidPersistentListener(hostBtn.onClick, flow.StartHostAndProceed);
 
-            Button joinBtn = CreateButton(roomPanel, "Btn_Join", "Join Server", BtnSecondary, boldFont, null, new Vector2(138f, -74f), new Vector2(262f, 50f));
+            Button joinBtn = CreateButton(selfHostedPanel, "Btn_Join", "Join Server / Code", BtnSecondary, boldFont, null, new Vector2(138f, 4f), new Vector2(262f, 48f));
             AddFrameOutline(joinBtn.gameObject, BronzeTrim, 1.3f);
             UnityEventTools.AddVoidPersistentListener(joinBtn.onClick, flow.JoinClientAndProceed);
 
-            Button offlineBtn = CreateButton(roomPanel, "Btn_Offline", "Offline", BtnSecondary, boldFont, null, new Vector2(-185f, -138f), new Vector2(170f, 44f));
+            Button offlineBtn = CreateButton(selfHostedPanel, "Btn_Offline", "Play Offline (Solo)", BtnPlaySolo, boldFont, null, new Vector2(-138f, -56f), new Vector2(262f, 44f));
             Text offlineLbl = offlineBtn.GetComponentInChildren<Text>();
             if (offlineLbl != null) offlineLbl.fontSize = 13;
             AddFrameOutline(offlineBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(offlineBtn.onClick, flow.StartOfflineAndProceed);
 
-            Button optionsBtn = CreateButton(roomPanel, "Btn_Options", "Settings", BtnSecondary, boldFont, null, new Vector2(0f, -138f), new Vector2(170f, 44f));
-            AddFrameOutline(optionsBtn.gameObject, BronzeTrim, 1.2f);
-            UnityEventTools.AddVoidPersistentListener(optionsBtn.onClick, settings.Toggle);
+            Button backModeBtn = CreateButton(selfHostedPanel, "Btn_BackMode", "<- Back", BtnSecondary, boldFont, null, new Vector2(138f, -56f), new Vector2(262f, 44f));
+            AddFrameOutline(backModeBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(backModeBtn.onClick, flow.BackToModeChoiceClicked);
 
-            Button creditsBtn = CreateButton(roomPanel, "Btn_Credits", "Credits", BtnSecondary, boldFont, null, new Vector2(185f, -138f), new Vector2(170f, 44f));
-            AddFrameOutline(creditsBtn.gameObject, BronzeTrim, 1.2f);
-            UnityEventTools.AddVoidPersistentListener(creditsBtn.onClick, credits.Open);
-
+            selfHostedPanel.SetActive(false);
             roomPanel.SetActive(false);
 
             statusLabel = CreateLabel(card, "SessionStatus", "", 13, AccentGold, font, new Vector2(0f, statusY), new Vector2(580f, 36f));

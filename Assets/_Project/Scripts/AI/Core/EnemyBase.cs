@@ -21,6 +21,12 @@ namespace Eldoria.AI
     public abstract class EnemyBase : MonoBehaviour, IDamageable, IPoiseBreakable
     {
         public const float StaggerDuration = 4.0f;
+        private const float RetargetInterval = 0.40f;
+        private const float TargetSwitchHysteresis = 1.25f;
+        private const float ThreatDecayRate = 0.15f;
+        private const float ProximityThreatWeight = 80f;
+
+        private static readonly List<Collider2D> TargetScanBuffer = new List<Collider2D>(16);
 
         [SerializeField] protected EnemyDefinition definitionAsset;
         [SerializeField] protected EnemyData fallbackData;
@@ -52,6 +58,11 @@ namespace Eldoria.AI
         private int lastAppliedPlayerCount = 1;
         private float scalingCheckTimer;
         private const float ScalingCheckInterval = 0.5f;
+        private readonly Dictionary<Transform, float> threatTable = new Dictionary<Transform, float>();
+        private readonly List<Transform> threatPruneBuffer = new List<Transform>(8);
+        private float retargetTimer;
+        protected Vector2 spawnHomePosition;
+        private bool homePositionInitialized;
         private M2VisualAssets.DirectionalFrames walkFrames;
         private bool hasWalkFrames;
         private float walkAnimTimer;
@@ -76,6 +87,16 @@ namespace Eldoria.AI
         public float SpeedMultiplier => speedMultiplier;
         public float AttackRateMultiplier => attackRateMultiplier;
         public int ActiveScalingPlayerCount => lastAppliedPlayerCount;
+        public Vector2 SpawnHomePosition => homePositionInitialized ? spawnHomePosition : (Vector2)transform.position;
+        public float LeashRange => Role == EnemyRole.Boss
+            ? Mathf.Max(24f, Data.AggroRange * 1.8f)
+            : Mathf.Max(16f, Data.AggroRange * 1.75f);
+
+        public void SetHomePosition(Vector2 home)
+        {
+            spawnHomePosition = home;
+            homePositionInitialized = true;
+        }
 
         // IDamageable
         public int CurrentHP => Mathf.CeilToInt(currentHp);
@@ -105,6 +126,15 @@ namespace Eldoria.AI
             {
                 var hb = gameObject.AddComponent<EnemyHealthBar2D>();
                 hb.Bind(this, Role == EnemyRole.Boss ? 1.8f : 1.0f, Role == EnemyRole.Boss ? 1.3f : 0.8f);
+            }
+        }
+
+        protected virtual void Start()
+        {
+            if (!homePositionInitialized)
+            {
+                spawnHomePosition = transform.position;
+                homePositionInitialized = true;
             }
         }
 
@@ -234,6 +264,7 @@ namespace Eldoria.AI
             if (IsDead) return;
 
             float dt = Time.deltaTime;
+            DecayThreatTable(dt);
             scalingCheckTimer += dt;
             if (scalingCheckTimer >= ScalingCheckInterval)
             {
@@ -269,7 +300,26 @@ namespace Eldoria.AI
 
             AcquireTarget();
             TickAI(dt);
+            if (Target == null)
+            {
+                TickIdleReturnHome();
+            }
             TickWalkAnimation(dt);
+        }
+
+        protected virtual void TickIdleReturnHome()
+        {
+            if (!homePositionInitialized || Role == EnemyRole.Boss || motor == null) return;
+            float distHome = Vector2.Distance(motor.Position, spawnHomePosition);
+            if (distHome > 2.5f)
+            {
+                MoveTowardWithAStar(spawnHomePosition, 0.75f);
+            }
+            else if (distHome <= 1.5f)
+            {
+                motor.SetMoveInput(Vector2.zero);
+                lastMoveSpeedSq = 0f;
+            }
         }
 
         protected virtual void TickWalkAnimation(float dt)
@@ -325,30 +375,201 @@ namespace Eldoria.AI
             fsm.Tick(dt);
         }
 
+        public static bool IsValidPlayerTarget(Transform candidate)
+        {
+            if (candidate == null || !candidate.gameObject.activeInHierarchy) return false;
+            IDamageable dmg = candidate.GetComponentInParent<IDamageable>();
+            if (dmg != null && dmg.IsDead) return false;
+
+            int playerLayer = PhysicsLayers.PlayerLayer;
+            Collider2D[] cols = candidate.GetComponentsInChildren<Collider2D>(true);
+            if (cols.Length > 0)
+            {
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    Collider2D c = cols[i];
+                    if (c != null && c.enabled && c.gameObject.activeInHierarchy && (playerLayer < 0 || c.gameObject.layer == playerLayer))
+                        return true;
+                }
+                return false;
+            }
+
+            Collider2D parentCol = candidate.GetComponentInParent<Collider2D>();
+            if (parentCol != null)
+                return parentCol.enabled && parentCol.gameObject.activeInHierarchy && (playerLayer < 0 || parentCol.gameObject.layer == playerLayer);
+
+            // Allow colliderless test dummies explicitly broadcast by unit tests when alive/active
+            return dmg == null;
+        }
+
+        public void RegisterThreat(Transform attacker, float amount)
+        {
+            if (IsDead || amount <= 0f || !IsValidPlayerTarget(attacker)) return;
+            Transform root = ResolveTargetRoot(attacker);
+            if (threatTable.TryGetValue(root, out float existing))
+                threatTable[root] = existing + amount;
+            else
+                threatTable[root] = amount;
+
+            retargetTimer = 0f;
+            AcquireTarget();
+        }
+
+        private void DecayThreatTable(float dt)
+        {
+            if (threatTable.Count == 0 || dt <= 0f) return;
+            float factor = Mathf.Max(0f, 1f - ThreatDecayRate * dt);
+            threatPruneBuffer.Clear();
+            var keys = new List<Transform>(threatTable.Keys);
+            for (int i = 0; i < keys.Count; i++)
+            {
+                Transform k = keys[i];
+                if (!IsValidPlayerTarget(k))
+                {
+                    threatPruneBuffer.Add(k);
+                    continue;
+                }
+                float decayed = threatTable[k] * factor;
+                if (decayed < 0.5f) threatPruneBuffer.Add(k);
+                else threatTable[k] = decayed;
+            }
+            for (int i = 0; i < threatPruneBuffer.Count; i++)
+                threatTable.Remove(threatPruneBuffer[i]);
+        }
+
+        private static Transform ResolveTargetRoot(Transform t)
+        {
+            if (t == null) return null;
+            IDamageable dmg = t.GetComponentInParent<IDamageable>();
+            if (dmg is Component c) return c.transform;
+            return t;
+        }
+
+        private Transform ResolveAttackerTransform(in DamagePayload payload)
+        {
+            int playerLayer = PhysicsLayers.PlayerLayer;
+            if (playerLayer < 0) return null;
+
+            TargetScanBuffer.Clear();
+            Physics2D.OverlapCircle(payload.HitOrigin, 4.0f, HitQuery2D.MakeFilter(1 << playerLayer), TargetScanBuffer);
+            Transform best = null;
+            float bestDistSq = float.MaxValue;
+            for (int i = 0; i < TargetScanBuffer.Count; i++)
+            {
+                Collider2D col = TargetScanBuffer[i];
+                if (col == null) continue;
+                Transform cand = ResolveTargetRoot(col.transform);
+                if (!IsValidPlayerTarget(cand)) continue;
+                float dSq = ((Vector2)cand.position - payload.HitOrigin).sqrMagnitude;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    best = cand;
+                }
+            }
+            return best;
+        }
+
         protected virtual void AcquireTarget()
         {
-            if (Squad != null && Squad.PrimaryTarget != null)
+            if (!homePositionInitialized)
             {
-                Target = Squad.PrimaryTarget;
-                return;
+                spawnHomePosition = transform.position;
+                homePositionInitialized = true;
+            }
+
+            if (Target != null && !IsValidPlayerTarget(Target))
+            {
+                Transform old = Target;
+                Target = null;
+                if (Squad != null && Squad.PrimaryTarget == old) Squad.ClearAggro();
             }
 
             if (Target != null)
             {
-                IDamageable dmg = Target.GetComponentInParent<IDamageable>();
-                if (dmg != null && dmg.IsDead) Target = null;
+                float leash = LeashRange;
+                float distToTarget = Vector2.Distance(transform.position, Target.position);
+                float homeDistToTarget = Vector2.Distance(spawnHomePosition, Target.position);
+                if (distToTarget > leash && homeDistToTarget > leash * 1.15f)
+                {
+                    Transform old = Target;
+                    threatTable.Remove(old);
+                    Target = null;
+                    if (Squad != null && Squad.PrimaryTarget == old) Squad.ClearAggro();
+                }
             }
 
-            if (Target != null) return;
+            retargetTimer -= Time.deltaTime;
+            if (Target != null && retargetTimer > 0f)
+            {
+                if (Squad != null)
+                {
+                    Transform squadBest = Squad.ResolveBestTarget();
+                    if (squadBest != null && Vector2.Distance(transform.position, squadBest.position) <= LeashRange)
+                        Target = squadBest;
+                }
+                return;
+            }
+
+            retargetTimer = RetargetInterval;
 
             int playerLayer = PhysicsLayers.PlayerLayer;
             if (playerLayer < 0) return;
 
-            Collider2D hit = Physics2D.OverlapCircle(transform.position, Data.AggroRange, 1 << playerLayer);
-            if (hit != null)
+            float scanRadius = Target != null ? Mathf.Max(Data.AggroRange, LeashRange * 0.85f) : Data.AggroRange;
+            TargetScanBuffer.Clear();
+            Physics2D.OverlapCircle(transform.position, scanRadius, HitQuery2D.MakeFilter(1 << playerLayer), TargetScanBuffer);
+
+            Transform bestTarget = null;
+            float bestScore = float.MinValue;
+            float leashLimit = LeashRange;
+
+            for (int i = 0; i < TargetScanBuffer.Count; i++)
             {
-                Target = hit.transform;
-                Squad?.BroadcastAggro(Target);
+                Collider2D col = TargetScanBuffer[i];
+                if (col == null) continue;
+                Transform cand = ResolveTargetRoot(col.transform);
+                if (!IsValidPlayerTarget(cand)) continue;
+                float dist = Vector2.Distance(transform.position, cand.position);
+                if (dist > leashLimit) continue;
+
+                float threat = threatTable.TryGetValue(cand, out float tv) ? tv : 0f;
+                float score = threat + (ProximityThreatWeight / (1f + dist));
+                if (cand == Target) score *= TargetSwitchHysteresis;
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestTarget = cand;
+                }
+            }
+
+            // Include valid squad target within leash if scan missed it at range boundary
+            if (Squad != null)
+            {
+                Transform squadCand = Squad.ResolveBestTarget();
+                if (squadCand != null && squadCand != bestTarget)
+                {
+                    float sDist = Vector2.Distance(transform.position, squadCand.position);
+                    if (sDist <= leashLimit)
+                    {
+                        float sThreat = threatTable.TryGetValue(squadCand, out float st) ? st : 0f;
+                        float sScore = sThreat + (ProximityThreatWeight / (1f + sDist));
+                        if (squadCand == Target) sScore *= TargetSwitchHysteresis;
+                        if (bestTarget == null || sScore > bestScore)
+                            bestTarget = squadCand;
+                    }
+                }
+            }
+
+            if (bestTarget != null)
+            {
+                Target = bestTarget;
+                Squad?.BroadcastAggro(bestTarget);
+            }
+            else if (Target != null && Vector2.Distance(transform.position, Target.position) > leashLimit)
+            {
+                Target = null;
             }
         }
 
@@ -442,7 +663,12 @@ namespace Eldoria.AI
             if (spriteRenderer != null) spriteRenderer.color = Color.white;
             Damaged?.Invoke(finalDamage);
 
-            if (Target == null) AcquireTarget();
+            if (currentHp > 0f)
+            {
+                Transform attacker = ResolveAttackerTransform(payload);
+                if (attacker != null) RegisterThreat(attacker, finalDamage);
+                else if (Target == null) AcquireTarget();
+            }
 
             if (currentHp <= 0f) Die();
         }

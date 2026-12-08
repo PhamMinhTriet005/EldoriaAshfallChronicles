@@ -13,13 +13,18 @@ namespace Eldoria.Integration
     /// from the parent NetworkPlayerAvatar transform when Physics2D.autoSyncTransforms is disabled.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class RemoteAllyHitboxProxy : MonoBehaviour, IDamageable
+    public sealed class RemoteAllyHitboxProxy : MonoBehaviour, IDamageable, IMovementVelocityProvider
     {
         private NetworkPlayerAvatar targetAvatar;
         private CircleCollider2D hurtbox;
         private float hitFlashTimer;
         private SpriteRenderer linkedSprite;
         private bool isVisibleInZone = true;
+        private Vector3 lastWorldPos;
+        private bool hasLastWorldPos;
+        private Vector2 estimatedVelocity;
+
+        public Vector2 CurrentVelocity => estimatedVelocity;
 
         public ulong OwnerClientId => targetAvatar != null ? targetAvatar.NetworkOwnerClientId : 0UL;
         public int CurrentHP => targetAvatar != null ? targetAvatar.CurrentHP : 0;
@@ -60,6 +65,11 @@ namespace Eldoria.Integration
         {
             isVisibleInZone = active;
             transform.localPosition = Vector3.zero;
+            if (!active)
+            {
+                hasLastWorldPos = false;
+                estimatedVelocity = Vector2.zero;
+            }
             if (hurtbox != null)
                 hurtbox.enabled = active && gameObject.activeInHierarchy && !IsDead;
         }
@@ -68,6 +78,8 @@ namespace Eldoria.Integration
         {
             if (transform.localPosition != Vector3.zero)
                 transform.localPosition = Vector3.zero;
+
+            SampleVelocityStep(transform.position, Time.deltaTime);
 
             bool aliveInWorld = isVisibleInZone && gameObject.activeInHierarchy && !IsDead;
             if (hurtbox != null)
@@ -79,6 +91,22 @@ namespace Eldoria.Integration
                 if (linkedSprite != null && hitFlashTimer <= 0f)
                     linkedSprite.color = new Color(0.95f, 0.98f, 1f, 0.96f);
             }
+        }
+
+        public void SampleVelocityStep(Vector3 worldPos, float dt)
+        {
+            if (hasLastWorldPos && dt > 0.0001f && isVisibleInZone)
+            {
+                Vector2 rawVel = (worldPos - lastWorldPos) / dt;
+                if (rawVel.sqrMagnitude > 144f) rawVel = Vector2.zero; // Ignore teleport spikes
+                estimatedVelocity = Vector2.Lerp(estimatedVelocity, rawVel, Mathf.Clamp01(dt * 12f));
+            }
+            else
+            {
+                estimatedVelocity = Vector2.zero;
+            }
+            lastWorldPos = worldPos;
+            hasLastWorldPos = true;
         }
 
         public void ReceiveDamageServer(DamagePayload payload, out int finalDamage, out bool isCrit)
