@@ -435,7 +435,7 @@ namespace Eldoria.M3.Tests
                 out bool isSrv3,
                 out ushort port3,
                 out ZoneId zone3);
-#if UNITY_SERVER
+#if UNITY_SERVER && !UNITY_EDITOR
             Assert.IsTrue(isSrv3);
 #else
             Assert.IsFalse(isSrv3);

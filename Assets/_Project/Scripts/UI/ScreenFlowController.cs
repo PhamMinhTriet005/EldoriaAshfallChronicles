@@ -340,7 +340,9 @@ namespace Eldoria.UI
             {
 #if ELDORIA_NGO
                 NetworkManager nm = NetworkManager.Singleton;
-                if (nm != null && nm.IsConnectedClient)
+                if (nm != null && nm.IsConnectedClient &&
+                    NetworkPlayerAvatar.LocalInstance != null &&
+                    NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
                 {
                     pendingClientJoin = false;
                     ZoneId targetZone = pendingTargetZone;

@@ -146,7 +146,7 @@ namespace Eldoria.Network
             out ushort port,
             out ZoneId initialZone)
         {
-#if UNITY_SERVER
+#if UNITY_SERVER && !UNITY_EDITOR
             dedicatedMode = true;
 #else
             dedicatedMode = false;
