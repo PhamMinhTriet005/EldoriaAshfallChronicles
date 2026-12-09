@@ -1,21 +1,65 @@
+using System;
 using Eldoria.Gameplay;
 using UnityEngine;
 
 namespace Eldoria.AI
 {
+    public enum M2VfxKind : byte
+    {
+        Explosion = 0,
+        FlameBurst = 1,
+        AshCloud = 2,
+        PriestAura = 3,
+        FireSlash = 4,
+        PurpleSlam = 5,
+        GreenHeal = 6
+    }
+
     /// <summary>
     /// Lightweight wrapper around M1's pooled SpriteVfx player and M2VisualAssets clips so enemies,
     /// bosses, and traps trigger crisp pixel-art skill VFX without crashing in stripped unit-test scenes.
     /// </summary>
     public static class M2VfxHelper
     {
-        public static void PlayExplosion(Vector2 pos, float scaleMult = 1f) => PlayClip(M2VisualAssets.Active != null ? M2VisualAssets.Active.ExplosionClip : default, pos, Vector2.right, scaleMult);
-        public static void PlayFlameBurst(Vector2 pos, float scaleMult = 1f) => PlayClip(M2VisualAssets.Active != null ? M2VisualAssets.Active.FlameBurstClip : default, pos, Vector2.right, scaleMult);
-        public static void PlayAshCloud(Vector2 pos, float scaleMult = 1f) => PlayClip(M2VisualAssets.Active != null ? M2VisualAssets.Active.AshCloudClip : default, pos, Vector2.right, scaleMult);
-        public static void PlayPriestAura(Vector2 pos, float scaleMult = 1f) => PlayClip(M2VisualAssets.Active != null ? M2VisualAssets.Active.PriestAuraClip : default, pos, Vector2.right, scaleMult);
-        public static void PlayFireSlash(Vector2 pos, Vector2 dir, float scaleMult = 1f) => PlayClip(M2VisualAssets.Active != null ? M2VisualAssets.Active.FireSlashClip : default, pos, dir, scaleMult);
-        public static void PlayPurpleSlam(Vector2 pos, float scaleMult = 1f) => PlayClip(M2VisualAssets.Active != null ? M2VisualAssets.Active.PurpleSlamClip : default, pos, Vector2.right, scaleMult);
-        public static void PlayGreenHeal(Vector2 pos, float scaleMult = 1f) => PlayClip(M2VisualAssets.Active != null ? M2VisualAssets.Active.GreenHealClip : default, pos, Vector2.right, scaleMult);
+        public static event Action<M2VfxKind, Vector2, Vector2, float> VfxPlayed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetVfxHooks()
+        {
+            VfxPlayed = null;
+        }
+
+        public static void PlayExplosion(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.Explosion, pos, Vector2.right, scaleMult, broadcast: true);
+        public static void PlayFlameBurst(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.FlameBurst, pos, Vector2.right, scaleMult, broadcast: true);
+        public static void PlayAshCloud(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.AshCloud, pos, Vector2.right, scaleMult, broadcast: true);
+        public static void PlayPriestAura(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.PriestAura, pos, Vector2.right, scaleMult, broadcast: true);
+        public static void PlayFireSlash(Vector2 pos, Vector2 dir, float scaleMult = 1f) => PlayByKind(M2VfxKind.FireSlash, pos, dir, scaleMult, broadcast: true);
+        public static void PlayPurpleSlam(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.PurpleSlam, pos, Vector2.right, scaleMult, broadcast: true);
+        public static void PlayGreenHeal(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.GreenHeal, pos, Vector2.right, scaleMult, broadcast: true);
+
+        public static void PlayByKind(M2VfxKind kind, Vector2 pos, Vector2 dir, float scaleMult = 1f, bool broadcast = false)
+        {
+            if (broadcast)
+                VfxPlayed?.Invoke(kind, pos, dir, scaleMult);
+
+            if (M2VisualAssets.Active == null)
+                return;
+
+            VfxClip clip;
+            switch (kind)
+            {
+                case M2VfxKind.Explosion: clip = M2VisualAssets.Active.ExplosionClip; break;
+                case M2VfxKind.FlameBurst: clip = M2VisualAssets.Active.FlameBurstClip; break;
+                case M2VfxKind.AshCloud: clip = M2VisualAssets.Active.AshCloudClip; break;
+                case M2VfxKind.PriestAura: clip = M2VisualAssets.Active.PriestAuraClip; break;
+                case M2VfxKind.FireSlash: clip = M2VisualAssets.Active.FireSlashClip; break;
+                case M2VfxKind.PurpleSlam: clip = M2VisualAssets.Active.PurpleSlamClip; break;
+                case M2VfxKind.GreenHeal: clip = M2VisualAssets.Active.GreenHealClip; break;
+                default: clip = default; break;
+            }
+
+            PlayClip(clip, pos, dir, scaleMult);
+        }
 
         public static void PlayArcBurst(Vector2 origin, Vector2 dir, float radius, float coneAngleDeg, int count, bool useFireSlash, float scaleMult = 1.15f)
         {

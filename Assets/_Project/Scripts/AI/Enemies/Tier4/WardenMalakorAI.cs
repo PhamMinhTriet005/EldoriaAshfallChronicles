@@ -154,6 +154,18 @@ namespace Eldoria.AI
         public string CurrentStateName => fsm.CurrentStateName;
         public Transform Transform => transform;
 
+        public byte CurrentAnimStateByte
+        {
+            get
+            {
+                if (hitAnimTimer > 0f || IsStaggered) return 4;
+                if (actionAnimTimer > 0f) return 3;
+                if (isExecutingSkill) return 2;
+                if (motor != null && motor.Velocity.sqrMagnitude > 0.05f) return 1;
+                return 0;
+            }
+        }
+
         public event Action<WardenMalakorAI> BossDefeated;
 
         protected override EnemyData CreateDefaultData() => EnemyCatalogFactory.WardenMalakor();

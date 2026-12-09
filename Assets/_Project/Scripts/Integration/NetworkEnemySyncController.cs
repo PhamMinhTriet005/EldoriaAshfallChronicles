@@ -39,6 +39,8 @@ namespace Eldoria.Integration
             public GameObject Root;
             public SpriteRenderer Renderer;
             public Vector2 TargetPos;
+            public byte VisualKindByte;
+            public float AnimTimer;
         }
 
         private sealed class ClientTelegraphVisual
@@ -84,6 +86,7 @@ namespace Eldoria.Integration
         private readonly List<NetworkTelegraphState> hostTeleBuffer = new List<NetworkTelegraphState>(24);
         private readonly List<NetworkPillarState> hostPillarBuffer = new List<NetworkPillarState>(8);
         private readonly List<NetworkHazardState> hostHazardBuffer = new List<NetworkHazardState>(16);
+        private readonly List<NetworkVfxEvent> pendingHostVfx = new List<NetworkVfxEvent>(24);
         private readonly float[] hostRemoteNodeHarvestedUntil = new float[8];
         private readonly bool[] clientLocalNodeHarvestSent = new bool[8];
 
@@ -139,6 +142,7 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkNodeHarvestRequested += HandleHostNodeHarvestRequested;
             CombatEvents.EnemyKilled += HandleHostEnemyKilled;
             CombatEvents.StatusBanner += HandleHostStatusBanner;
+            M2VfxHelper.VfxPlayed += HandleHostVfxPlayed;
         }
 
         private void OnDisable()
@@ -155,6 +159,8 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkNodeHarvestRequested -= HandleHostNodeHarvestRequested;
             CombatEvents.EnemyKilled -= HandleHostEnemyKilled;
             CombatEvents.StatusBanner -= HandleHostStatusBanner;
+            M2VfxHelper.VfxPlayed -= HandleHostVfxPlayed;
+            pendingHostVfx.Clear();
             ClearAllClientMirrors();
         }
 
@@ -258,6 +264,16 @@ namespace Eldoria.Integration
                 if (enemy.IsElite && enemy.TryGetComponent(out CorruptedEliteDecorator elite))
                     affixMask = EncodeAffixMask(elite.Affixes);
 
+                byte animState = 0;
+                bool isShieldActive = false;
+                if (enemy is WardenMalakorAI malakor)
+                    animState = malakor.CurrentAnimStateByte;
+                else if (enemy is IgnisVahlAI ignis)
+                {
+                    animState = ignis.CurrentAnimStateByte;
+                    isShieldActive = ignis.IsShieldActive;
+                }
+
                 hostBuffer.Add(new NetworkEnemyState
                 {
                     EnemyId = id,
@@ -273,6 +289,8 @@ namespace Eldoria.Integration
                     MaxPoise = enemy.MaxPoise,
                     Phase = phase,
                     EliteAffixMask = affixMask,
+                    AnimStateByte = animState,
+                    IsShieldActive = isShieldActive,
                     ActiveWarning = warning
                 });
             }
@@ -311,16 +329,15 @@ namespace Eldoria.Integration
             ExpandingFireRing2D[] rings = FindObjectsByType<ExpandingFireRing2D>(FindObjectsInactive.Exclude);
 
             bool hasActiveFx = projs.Length > 0 || teles.Length > 0 || pillars.Length > 0 || puddles.Length > 0 || rings.Length > 0;
+            bool hasPendingVfx = pendingHostVfx.Count > 0;
             byte nodeMask = CollectHarvestedNodeMask();
             bool maskChanged = nodeMask != lastHarvestedNodeMask;
 
             fxSyncTimer -= Time.deltaTime;
-            if (!hasActiveFx && !maskChanged && fxSyncTimer > 0f)
-                return;
-            if (hasActiveFx && !maskChanged && fxSyncTimer > 0f)
+            if (!hasPendingVfx && !maskChanged && fxSyncTimer > 0f)
                 return;
 
-            fxSyncTimer = hasActiveFx ? FxActiveSyncInterval : FxIdleSyncInterval;
+            fxSyncTimer = (hasActiveFx || hasPendingVfx) ? FxActiveSyncInterval : FxIdleSyncInterval;
             lastHarvestedNodeMask = nodeMask;
 
             hostProjBuffer.Clear();
@@ -333,6 +350,7 @@ namespace Eldoria.Integration
                 hostProjBuffer.Add(new NetworkEnemyProjectileState
                 {
                     ProjectileId = id,
+                    VisualKindByte = p.VisualKindByte,
                     Position = p.transform.position,
                     RotationDeg = p.transform.eulerAngles.z,
                     Scale = Mathf.Max(0.15f, p.transform.localScale.x),
@@ -428,6 +446,11 @@ namespace Eldoria.Integration
             PruneStaleKeys(hostHazardIds, staleHostHazards);
 
             byte activeZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
+            NetworkVfxEvent[] vfxEvents = pendingHostVfx.Count > 0
+                ? pendingHostVfx.ToArray()
+                : System.Array.Empty<NetworkVfxEvent>();
+            pendingHostVfx.Clear();
+
             ServerWorldRelay.DispatchOrFallbackWorldFx(new NetworkWorldFxBatch
             {
                 ZoneByte = activeZoneByte,
@@ -437,7 +460,25 @@ namespace Eldoria.Integration
                 Projectiles = hostProjBuffer.ToArray(),
                 Telegraphs = hostTeleBuffer.ToArray(),
                 Pillars = hostPillarBuffer.ToArray(),
-                Hazards = hostHazardBuffer.ToArray()
+                Hazards = hostHazardBuffer.ToArray(),
+                VfxEvents = vfxEvents
+            });
+        }
+
+        private void HandleHostVfxPlayed(M2VfxKind kind, Vector2 pos, Vector2 dir, float scaleMult)
+        {
+            if (!ServerWorldRelay.CanBroadcastFromServer)
+                return;
+
+            if (pendingHostVfx.Count >= 24)
+                pendingHostVfx.RemoveAt(0);
+
+            pendingHostVfx.Add(new NetworkVfxEvent
+            {
+                VfxKindByte = (byte)kind,
+                Position = pos,
+                Direction = dir,
+                Scale = scaleMult
             });
         }
 
@@ -819,10 +860,16 @@ namespace Eldoria.Integration
                         clientProjectiles[p.ProjectileId] = vis;
                     }
                     vis.TargetPos = p.Position;
+                    if (vis.VisualKindByte != p.VisualKindByte)
+                    {
+                        vis.VisualKindByte = p.VisualKindByte;
+                        vis.AnimTimer = 0f;
+                        ApplyProjectileSprite(vis);
+                    }
                     vis.Root.transform.rotation = Quaternion.Euler(0f, 0f, p.RotationDeg);
                     vis.Root.transform.localScale = Vector3.one * p.Scale;
                     if (vis.Renderer != null)
-                        vis.Renderer.color = p.Color;
+                        vis.Renderer.color = p.VisualKindByte == 0 ? p.Color : (Color32)Color.white;
                 }
             }
             PruneClientDictionary(clientProjectiles, activeBatchIds, v => v?.Root);
@@ -897,6 +944,16 @@ namespace Eldoria.Integration
 
             // 5. Synced 2-way UnstableEmberNode state (Zone 5 BossEmberChest stays per-player)
             ApplyClientNodeMask(batch.HarvestedNodeMask, localZoneByte);
+
+            // 6. One-shot skill & boss VFX events streamed from Host/Server
+            if (batch.VfxEvents != null)
+            {
+                for (int i = 0; i < batch.VfxEvents.Length; i++)
+                {
+                    NetworkVfxEvent ev = batch.VfxEvents[i];
+                    M2VfxHelper.PlayByKind((M2VfxKind)ev.VfxKindByte, ev.Position, ev.Direction, ev.Scale, broadcast: false);
+                }
+            }
         }
 
         private void SmoothClientProjectiles()
@@ -909,6 +966,18 @@ namespace Eldoria.Integration
                 vis.Root.transform.position = Vector2.Distance(cur, vis.TargetPos) > 4f
                     ? vis.TargetPos
                     : Vector2.Lerp(cur, vis.TargetPos, Mathf.Clamp01(Time.deltaTime * 22f));
+
+                if (vis.VisualKindByte == 2 && vis.Renderer != null && M2VisualAssets.Active != null)
+                {
+                    Sprite[] frames = M2VisualAssets.Active.FireballFrames;
+                    if (frames != null && frames.Length > 0)
+                    {
+                        vis.AnimTimer += Time.deltaTime * 12f;
+                        Sprite frame = frames[(int)vis.AnimTimer % frames.Length];
+                        if (frame != null)
+                            vis.Renderer.sprite = frame;
+                    }
+                }
             }
         }
 
@@ -1000,6 +1069,13 @@ namespace Eldoria.Integration
                 if (encounters[i] != null && encounters[i].enabled != enabled)
                     encounters[i].enabled = enabled;
             }
+
+            OpenWorldZonePopulator[] populators = FindObjectsByType<OpenWorldZonePopulator>(FindObjectsInactive.Include);
+            for (int i = 0; i < populators.Length; i++)
+            {
+                if (populators[i] != null)
+                    populators[i].RespawnEnabled = enabled;
+            }
         }
 
         private static byte CollectClearedZoneMask()
@@ -1080,10 +1156,7 @@ namespace Eldoria.Integration
         private static void ApplyNodeVisualState(UnstableEmberNode node, bool harvested)
         {
             if (node == null) return;
-            if (node.TryGetComponent(out Collider2D col))
-                col.enabled = !harvested;
-            if (node.TryGetComponent(out SpriteRenderer sr))
-                sr.color = harvested ? new Color(0.35f, 0.25f, 0.22f, 0.6f) : (Color)new Color32(0xFF, 0x6B, 0x1A, 0xFF);
+            node.ApplyHarvestedVisual(harvested);
         }
 
         private static UnstableEmberNode[] GetSortedEmberNodes()
@@ -1233,11 +1306,42 @@ namespace Eldoria.Integration
             go.transform.localScale = Vector3.one * p.Scale;
 
             var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = GetBoltSprite();
-            sr.color = p.Color;
+            sr.color = p.VisualKindByte == 0 ? p.Color : (Color32)Color.white;
             M2VisualHelper.ApplySpriteSorting(sr, 11);
 
-            return new ClientProjectileVisual { Root = go, Renderer = sr, TargetPos = p.Position };
+            var vis = new ClientProjectileVisual
+            {
+                Root = go,
+                Renderer = sr,
+                TargetPos = p.Position,
+                VisualKindByte = p.VisualKindByte,
+                AnimTimer = 0f
+            };
+            ApplyProjectileSprite(vis);
+            return vis;
+        }
+
+        private static void ApplyProjectileSprite(ClientProjectileVisual vis)
+        {
+            if (vis == null || vis.Renderer == null)
+                return;
+
+            M2VisualAssets assets = M2VisualAssets.Active;
+            if (assets != null)
+            {
+                if (vis.VisualKindByte == 1 && assets.ArrowSprite != null)
+                {
+                    vis.Renderer.sprite = assets.ArrowSprite;
+                    return;
+                }
+                if (vis.VisualKindByte == 2 && assets.FireballFrames != null && assets.FireballFrames.Length > 0 && assets.FireballFrames[0] != null)
+                {
+                    vis.Renderer.sprite = assets.FireballFrames[0];
+                    return;
+                }
+            }
+
+            vis.Renderer.sprite = GetBoltSprite();
         }
 
         private static ClientTelegraphVisual CreateClientTelegraphVisual(NetworkTelegraphState t)

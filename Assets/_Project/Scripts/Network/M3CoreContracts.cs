@@ -141,6 +141,8 @@ namespace Eldoria.Network
         public float MaxPoise;
         public byte Phase;
         public byte EliteAffixMask;
+        public byte AnimStateByte;
+        public bool IsShieldActive;
         public string ActiveWarning;
 
 #if ELDORIA_NGO
@@ -159,6 +161,8 @@ namespace Eldoria.Network
             serializer.SerializeValue(ref MaxPoise);
             serializer.SerializeValue(ref Phase);
             serializer.SerializeValue(ref EliteAffixMask);
+            serializer.SerializeValue(ref AnimStateByte);
+            serializer.SerializeValue(ref IsShieldActive);
             FixedString64Bytes warn = ActiveWarning ?? string.Empty;
             serializer.SerializeValue(ref warn);
             if (serializer.IsReader)
@@ -557,6 +561,7 @@ namespace Eldoria.Network
 #endif
     {
         public int ProjectileId;
+        public byte VisualKindByte; // 0=Bolt, 1=Arrow, 2=Fireball
         public Vector2 Position;
         public float RotationDeg;
         public float Scale;
@@ -566,6 +571,7 @@ namespace Eldoria.Network
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
             serializer.SerializeValue(ref ProjectileId);
+            serializer.SerializeValue(ref VisualKindByte);
             serializer.SerializeValue(ref Position);
             serializer.SerializeValue(ref RotationDeg);
             serializer.SerializeValue(ref Scale);
@@ -649,6 +655,28 @@ namespace Eldoria.Network
     }
 
     [Serializable]
+    public struct NetworkVfxEvent
+#if ELDORIA_NGO
+        : INetworkSerializable
+#endif
+    {
+        public byte VfxKindByte;
+        public Vector2 Position;
+        public Vector2 Direction;
+        public float Scale;
+
+#if ELDORIA_NGO
+        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            serializer.SerializeValue(ref VfxKindByte);
+            serializer.SerializeValue(ref Position);
+            serializer.SerializeValue(ref Direction);
+            serializer.SerializeValue(ref Scale);
+        }
+#endif
+    }
+
+    [Serializable]
     public struct NetworkWorldFxBatch
 #if ELDORIA_NGO
         : INetworkSerializable
@@ -662,6 +690,7 @@ namespace Eldoria.Network
         public NetworkTelegraphState[] Telegraphs;
         public NetworkPillarState[] Pillars;
         public NetworkHazardState[] Hazards;
+        public NetworkVfxEvent[] VfxEvents;
 
 #if ELDORIA_NGO
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
@@ -698,6 +727,13 @@ namespace Eldoria.Network
                 Hazards = hazCount > 0 ? new NetworkHazardState[hazCount] : Array.Empty<NetworkHazardState>();
             for (int i = 0; i < hazCount; i++)
                 Hazards[i].NetworkSerialize(serializer);
+
+            int vfxCount = VfxEvents != null ? VfxEvents.Length : 0;
+            serializer.SerializeValue(ref vfxCount);
+            if (serializer.IsReader)
+                VfxEvents = vfxCount > 0 ? new NetworkVfxEvent[vfxCount] : Array.Empty<NetworkVfxEvent>();
+            for (int i = 0; i < vfxCount; i++)
+                VfxEvents[i].NetworkSerialize(serializer);
         }
 #endif
     }

@@ -31,6 +31,8 @@ namespace Eldoria.AI
         private Sprite[] animFrames;
         private float animTimer;
 
+        public byte VisualKindByte { get; private set; }
+
         public static EnemyProjectile2D Spawn(
             Vector2 origin,
             Vector2 direction,
@@ -51,8 +53,9 @@ namespace Eldoria.AI
             if (projLayer >= 0) go.layer = projLayer;
 
             var sr = go.AddComponent<SpriteRenderer>();
-            bool hasCustomArt = overrideSprite != null || (overrideFrames != null && overrideFrames.Length > 0);
-            sr.sprite = (overrideFrames != null && overrideFrames.Length > 0)
+            bool hasFrames = overrideFrames != null && overrideFrames.Length > 0;
+            bool hasCustomArt = overrideSprite != null || hasFrames;
+            sr.sprite = hasFrames
                 ? overrideFrames[0]
                 : (overrideSprite != null ? overrideSprite : GetCircleSprite());
             sr.color = tint;
@@ -66,6 +69,7 @@ namespace Eldoria.AI
             var proj = go.AddComponent<EnemyProjectile2D>();
             proj.projRenderer = sr;
             proj.animFrames = overrideFrames;
+            proj.VisualKindByte = hasFrames ? (byte)2 : (overrideSprite != null ? (byte)1 : (byte)0);
             proj.Launch(origin, direction, speed, radius, maxRange, payload, knockbackImpulse, onHit);
             return proj;
         }

@@ -3,6 +3,7 @@ using Eldoria.AI;
 using Eldoria.AI.Dungeon;
 using Eldoria.Combat;
 using Eldoria.Core;
+using Eldoria.Gameplay;
 using Eldoria.Network;
 using Eldoria.PhysicsSystems;
 using UnityEngine;
@@ -32,6 +33,11 @@ namespace Eldoria.Integration
         private Vector2 lastPosition;
         private float hitFlashTimer;
         private float walkAnimTimer;
+        private float shieldAnimTimer;
+        private float baseTargetScale = 1f;
+        private byte animStateByte;
+        private bool isShieldActive;
+        private SpriteRenderer shieldAuraRenderer;
         private Color baseColor = Color.white;
         private M2VisualAssets.DirectionalFrames walkFrames;
         private bool hasWalkFrames;
@@ -43,6 +49,8 @@ namespace Eldoria.Integration
         public byte ZoneByte { get; private set; }
         public bool IsElite { get; private set; }
         public bool IsBoss => archetype == ZoneEnemyArchetype.WardenMalakor || archetype == ZoneEnemyArchetype.IgnisVahl;
+        public byte AnimStateByte => animStateByte;
+        public bool IsShieldActive => isShieldActive;
         public string BossName => archetype == ZoneEnemyArchetype.IgnisVahl ? "Ignis-Vahl, Primordial Behemoth" : "Warden Malakor";
         public int Phase { get; private set; } = 1;
         public int CurrentHP { get; private set; } = 1;
@@ -89,8 +97,8 @@ namespace Eldoria.Integration
             transform.position = state.Position;
             targetPosition = state.Position;
             lastPosition = state.Position;
-            float targetScale = ResolveTargetScale(archetype, IsElite);
-            transform.localScale = Vector3.one * targetScale;
+            baseTargetScale = ResolveTargetScale(archetype, IsElite);
+            transform.localScale = Vector3.one * baseTargetScale;
 
             hurtbox = GetComponent<CircleCollider2D>();
             if (hurtbox == null)
@@ -107,7 +115,7 @@ namespace Eldoria.Integration
             M2VisualHelper.ApplySpriteSorting(spriteRenderer, order);
 
             ApplyArchetypeVisuals(archetypeSprite);
-            EnsureHealthBar(state.MaxPoise > 0f, targetScale);
+            EnsureHealthBar(state.MaxPoise > 0f, baseTargetScale);
             ApplySnapshot(state, snapPosition: true);
         }
 
@@ -120,6 +128,8 @@ namespace Eldoria.Integration
             MaxPoise = Mathf.Max(0f, state.MaxPoise);
             IsStaggered = state.IsStaggered;
             Phase = Mathf.Max(1, state.Phase);
+            animStateByte = state.AnimStateByte;
+            isShieldActive = state.IsShieldActive;
             activeWarningText = state.ActiveWarning ?? string.Empty;
             if (state.EliteAffixMask != lastAffixMask)
                 DecodeEliteAffixes(state.EliteAffixMask);
@@ -131,10 +141,13 @@ namespace Eldoria.Integration
                     baseColor = new Color(1f, 0.78f, 0.55f, 1f);
             }
 
-            float targetScale = ResolveTargetScale(archetype, IsElite);
-            transform.localScale = Vector3.one * targetScale;
+            baseTargetScale = ResolveTargetScale(archetype, IsElite);
+            if (!(archetype == ZoneEnemyArchetype.IgnisVahl && animStateByte == 3))
+                transform.localScale = Vector3.one * baseTargetScale;
             if (barRoot != null)
-                barRoot.localScale = Vector3.one / Mathf.Max(0.5f, targetScale);
+                barRoot.localScale = Vector3.one / Mathf.Max(0.5f, baseTargetScale);
+
+            UpdateShieldAuraVisual(0f);
 
             targetPosition = state.Position;
             if (snapPosition || Vector2.Distance(transform.position, targetPosition) > 4.0f)
@@ -258,6 +271,14 @@ namespace Eldoria.Integration
             }
 
             UpdateAnimation(delta);
+            UpdateShieldAuraVisual(Time.deltaTime);
+            if (archetype == ZoneEnemyArchetype.IgnisVahl)
+            {
+                float scale = animStateByte == 3
+                    ? baseTargetScale * (1f + 0.14f * Mathf.Sin(Time.time * 18f))
+                    : baseTargetScale;
+                transform.localScale = Vector3.one * scale;
+            }
             UpdateHealthBar();
             lastPosition = next;
         }
@@ -268,24 +289,55 @@ namespace Eldoria.Integration
                 return;
 
             bool moving = delta.sqrMagnitude > 0.00004f;
+            M2VisualAssets assets = M2VisualAssets.Active;
             if (archetype == ZoneEnemyArchetype.WardenMalakor)
             {
-                Sprite[] seq = moving ? M2VisualAssets.Active.MalakorWalkFrames : M2VisualAssets.Active.MalakorIdleFrames;
-                if (seq != null && seq.Length > 0)
+                Sprite[] seq;
+                float fps = 8f;
+                switch (animStateByte)
                 {
-                    walkAnimTimer += Time.deltaTime * 8f;
-                    spriteRenderer.sprite = seq[(int)walkAnimTimer % seq.Length];
+                    case 4:
+                        seq = HasFrames(assets.MalakorHitFrames) ? assets.MalakorHitFrames : assets.MalakorIdleFrames;
+                        fps = 10f;
+                        break;
+                    case 3:
+                        seq = HasFrames(assets.MalakorAttackFrames)
+                            ? assets.MalakorAttackFrames
+                            : (HasFrames(assets.MalakorChargeFrames) ? assets.MalakorChargeFrames : assets.MalakorWalkFrames);
+                        fps = 12f;
+                        break;
+                    case 2:
+                        seq = HasFrames(assets.MalakorChargeFrames)
+                            ? assets.MalakorChargeFrames
+                            : (HasFrames(assets.MalakorAttackFrames) ? assets.MalakorAttackFrames : assets.MalakorWalkFrames);
+                        fps = 12f;
+                        break;
+                    default:
+                        seq = (animStateByte == 1 || moving) ? assets.MalakorWalkFrames : assets.MalakorIdleFrames;
+                        break;
+                }
+
+                if (HasFrames(seq))
+                {
+                    walkAnimTimer += Time.deltaTime * fps;
+                    Sprite frame = seq[(int)walkAnimTimer % seq.Length];
+                    if (frame != null)
+                        spriteRenderer.sprite = frame;
                 }
                 return;
             }
 
             if (archetype == ZoneEnemyArchetype.IgnisVahl)
             {
-                Sprite[] seq = M2VisualAssets.Active.IgnisIdleFrames;
-                if (seq != null && seq.Length > 0)
+                Sprite[] seq = animStateByte == 4 && HasFrames(assets.IgnisHitFrames)
+                    ? assets.IgnisHitFrames
+                    : assets.IgnisIdleFrames;
+                if (HasFrames(seq))
                 {
-                    walkAnimTimer += Time.deltaTime * 8f;
-                    spriteRenderer.sprite = seq[(int)walkAnimTimer % seq.Length];
+                    walkAnimTimer += Time.deltaTime * (animStateByte == 3 ? 12f : 8f);
+                    Sprite frame = seq[(int)walkAnimTimer % seq.Length];
+                    if (frame != null)
+                        spriteRenderer.sprite = frame;
                 }
                 return;
             }
@@ -307,6 +359,40 @@ namespace Eldoria.Integration
                     spriteRenderer.sprite = s;
             }
         }
+
+        private void UpdateShieldAuraVisual(float dt)
+        {
+            if (archetype != ZoneEnemyArchetype.IgnisVahl)
+                return;
+
+            if (isShieldActive && shieldAuraRenderer == null)
+            {
+                var auraGo = new GameObject("EmberShieldAura");
+                auraGo.transform.SetParent(transform, false);
+                auraGo.transform.localScale = Vector3.one * 1.25f;
+                shieldAuraRenderer = auraGo.AddComponent<SpriteRenderer>();
+                shieldAuraRenderer.color = new Color(1f, 0.52f, 0.12f, 0.72f);
+                M2VisualHelper.ApplySpriteSorting(shieldAuraRenderer, 11);
+            }
+
+            if (shieldAuraRenderer == null)
+                return;
+
+            shieldAuraRenderer.gameObject.SetActive(isShieldActive);
+            if (!isShieldActive || M2VisualAssets.Active == null)
+                return;
+
+            VfxClip shieldClip = M2VisualAssets.Active.ShieldAuraClip;
+            if (HasFrames(shieldClip.Frames))
+            {
+                shieldAnimTimer += dt * Mathf.Max(1f, shieldClip.FrameRate);
+                Sprite frame = shieldClip.Frames[(int)shieldAnimTimer % shieldClip.Frames.Length];
+                if (frame != null)
+                    shieldAuraRenderer.sprite = frame;
+            }
+        }
+
+        private static bool HasFrames(Sprite[] frames) => frames != null && frames.Length > 0;
 
         private void ApplyArchetypeVisuals(Sprite archetypeSprite)
         {

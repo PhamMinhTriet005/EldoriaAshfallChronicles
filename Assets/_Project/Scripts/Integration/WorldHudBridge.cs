@@ -160,6 +160,7 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkPlayerDamageReceived += HandleIncomingNetworkPlayerDamage;
             M2EntranceHubBuilder.OnForgottenCryptPortalActivated = HandlePortalForgottenCrypt;
             M2EntranceHubBuilder.OnContestedFrontierPortalActivated = HandlePortalContestedFrontier;
+            OpenWorldZonePopulator.OnReturnToSanctuaryPortalActivated = HandleReturnToSanctuaryFromFrontier;
             if (screenFlow != null)
             {
                 screenFlow.BeforeDisconnectOrLogout -= HandleBeforeDisconnectOrLogout;
@@ -172,6 +173,8 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkPlayerDamageReceived -= HandleIncomingNetworkPlayerDamage;
             M2EntranceHubBuilder.OnForgottenCryptPortalActivated = null;
             M2EntranceHubBuilder.OnContestedFrontierPortalActivated = null;
+            if (OpenWorldZonePopulator.OnReturnToSanctuaryPortalActivated == HandleReturnToSanctuaryFromFrontier)
+                OpenWorldZonePopulator.OnReturnToSanctuaryPortalActivated = null;
             if (screenFlow != null)
                 screenFlow.BeforeDisconnectOrLogout -= HandleBeforeDisconnectOrLogout;
         }
@@ -184,6 +187,25 @@ namespace Eldoria.Integration
         private void HandlePortalContestedFrontier()
         {
             screenFlow?.RequestEnterContestedFrontierFromHub();
+        }
+
+        private void HandleReturnToSanctuaryFromFrontier()
+        {
+            if (IsDedicatedHeadlessServer())
+                return;
+
+            progressSync?.SaveNow(immediate: true);
+            if (sessionController == null)
+                sessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+
+            wasConnectedToOfficialDedicated = false;
+            if (sessionController != null && (sessionController.IsConnected || sessionController.IsConnectedToOfficialDedicatedServer))
+                sessionController.StartOfflineSandbox();
+
+            if (screenFlow != null)
+                screenFlow.EnterZone(ZoneId.SanctuaryOfCinders);
+            else
+                mapModeController?.SwitchToHub();
         }
 
         private void HandleBeforeDisconnectOrLogout()
@@ -354,6 +376,7 @@ namespace Eldoria.Integration
             }
             M2EntranceHubBuilder.OnForgottenCryptPortalActivated = HandlePortalForgottenCrypt;
             M2EntranceHubBuilder.OnContestedFrontierPortalActivated = HandlePortalContestedFrontier;
+            OpenWorldZonePopulator.OnReturnToSanctuaryPortalActivated = HandleReturnToSanctuaryFromFrontier;
 
             if (worldOverlay == null)
                 worldOverlay = GetComponent<WorldOverlayUI>();
