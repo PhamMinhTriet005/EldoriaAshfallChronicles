@@ -117,6 +117,7 @@ namespace Eldoria.UI.Editor
             var hudCtrl = mgrRoot.AddComponent<CombatHudController>();
             var settingsOverlay = mgrRoot.AddComponent<SettingsOverlayUI>();
             var creditsOverlay = mgrRoot.AddComponent<CreditsOverlayUI>();
+            var tutorialOverlay = mgrRoot.AddComponent<TutorialOverlayUI>();
             var seasonOverlay = mgrRoot.AddComponent<SeasonalResetPanelUI>();
             var demoDriver = mgrRoot.AddComponent<M3SandboxDemoDriver>();
 
@@ -133,10 +134,12 @@ namespace Eldoria.UI.Editor
 
             // 5 Screens
             GameObject loginScreen = BuildLoginScreen(
-                canvasGo, font, boldFont, screenFlow, settingsOverlay, creditsOverlay,
+                canvasGo, font, boldFont, screenFlow, settingsOverlay, creditsOverlay, tutorialOverlay,
                 out Text sessionStatus,
                 out GameObject authPanel, out GameObject roomPanel,
-                out InputField userInput, out InputField passInput, out Text accountSummary);
+                out GameObject mainPlaySubPanel, out GameObject selfHostSubPanel,
+                out InputField userInput, out InputField passInput, out InputField selfHostAddressInput,
+                out Text accountSummary);
             GameObject selectScreen = BuildSelectScreen(
                 canvasGo, font, boldFont, screenFlow,
                 out InputField createNameInput, out Text selectSummary);
@@ -150,12 +153,14 @@ namespace Eldoria.UI.Editor
                 loginScreen, selectScreen, hubScreen, combatScreen, rewardScreen,
                 session, avatar, zoneRouter, pvp, createNameInput, null, sessionStatus, selectSummary, rewardLabel);
             screenFlow.ConfigureAccountAuthUi(authPanel, roomPanel, userInput, passInput, accountSummary);
+            screenFlow.ConfigureSelfHostLoginUi(mainPlaySubPanel, selfHostSubPanel, selfHostAddressInput);
 
             // Overlays (always on top, inactive at rest)
             hubScreen.transform.SetSiblingIndex(combatScreen.transform.GetSiblingIndex());
-            BuildSettingsOverlay(canvasGo, font, boldFont, uiSprite, settingsOverlay, settingsMgr, screenFlow);
+            BuildSettingsOverlay(canvasGo, font, boldFont, uiSprite, settingsOverlay, settingsMgr, screenFlow, tutorialOverlay);
             BuildSeasonalOverlay(canvasGo, font, boldFont, seasonOverlay, seasonMgr, avatar);
             BuildCreditsOverlay(canvasGo, font, boldFont, creditsOverlay);
+            BuildTutorialOverlay(canvasGo, font, boldFont, ResolveSolidWhiteSprite(), tutorialOverlay);
 
             selectScreen.SetActive(false);
             hubScreen.SetActive(false);
@@ -172,10 +177,12 @@ namespace Eldoria.UI.Editor
 
         private static GameObject BuildLoginScreen(
             GameObject canvas, Font font, Font boldFont, ScreenFlowController flow,
-            SettingsOverlayUI settings, CreditsOverlayUI credits,
+            SettingsOverlayUI settings, CreditsOverlayUI credits, TutorialOverlayUI tutorial,
             out Text statusLabel,
             out GameObject authPanel, out GameObject roomPanel,
-            out InputField userInput, out InputField passInput, out Text accountSummaryLabel)
+            out GameObject mainPlaySubPanel, out GameObject selfHostSubPanel,
+            out InputField userInput, out InputField passInput, out InputField selfHostAddressInput,
+            out Text accountSummaryLabel)
         {
             Sprite logoSprite = EnsureAndLoadUiSprite("Assets/_Project/Art/UI/Eldoria_Logo.png", pointFilter: true);
             bool hasLogo = logoSprite != null;
@@ -235,42 +242,93 @@ namespace Eldoria.UI.Editor
             AddFrameOutline(registerBtn.gameObject, BronzeTrim, 1.3f);
             UnityEventTools.AddVoidPersistentListener(registerBtn.onClick, flow.RegisterAccountClicked);
 
-            Button authOptionsBtn = CreateButton(authPanel, "Btn_AuthOptions", "Settings", BtnSecondary, boldFont, null, new Vector2(-138f, -132f), new Vector2(262f, 44f));
+            Button authTutorialBtn = CreateButton(authPanel, "Btn_AuthTutorial", "Tutorial", BtnSecondary, boldFont, null, new Vector2(-205.5f, -132f), new Vector2(128f, 44f));
+            AddFrameOutline(authTutorialBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(authTutorialBtn.onClick, tutorial.Open);
+
+            Button authOptionsBtn = CreateButton(authPanel, "Btn_AuthOptions", "Settings", BtnSecondary, boldFont, null, new Vector2(-68.5f, -132f), new Vector2(128f, 44f));
             AddFrameOutline(authOptionsBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(authOptionsBtn.onClick, settings.Toggle);
 
-            Button authCreditsBtn = CreateButton(authPanel, "Btn_AuthCredits", "Credits", BtnSecondary, boldFont, null, new Vector2(138f, -132f), new Vector2(262f, 44f));
+            Button authCreditsBtn = CreateButton(authPanel, "Btn_AuthCredits", "Credits", BtnSecondary, boldFont, null, new Vector2(68.5f, -132f), new Vector2(128f, 44f));
             AddFrameOutline(authCreditsBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(authCreditsBtn.onClick, credits.Open);
 
-            // Step 2: Single PLAY Entry after Sign In (forces 3-slot Character Select)
+            Button authExitBtn = CreateButton(authPanel, "Btn_AuthExit", "Exit Game", new Color(0.28f, 0.11f, 0.12f, 1f), boldFont, null, new Vector2(205.5f, -132f), new Vector2(128f, 44f));
+            AddFrameOutline(authExitBtn.gameObject, new Color(0.68f, 0.28f, 0.28f, 0.9f), 1.2f);
+            UnityEventTools.AddVoidPersistentListener(authExitBtn.onClick, flow.ExitGameClicked);
+
+            // Step 2: Post-Login Menu (1. PLAY · 2. OFFLINE & SELF-HOST · 3. TUTORIAL + Settings/Credits/Exit)
             roomPanel = CreateRectPanel(card, "Panel_RoomConnect", new Color(0f, 0f, 0f, 0f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, panelsCenterY), new Vector2(560f, 360f));
-            GameObject accountBanner = CreateRectPanel(roomPanel, "AccountBanner", new Color(0.05f, 0.06f, 0.09f, 0.95f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 136f), new Vector2(540f, 42f));
+            GameObject accountBanner = CreateRectPanel(roomPanel, "AccountBanner", new Color(0.05f, 0.06f, 0.09f, 0.95f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 148f), new Vector2(540f, 38f));
             AddFrameOutline(accountBanner, BronzeTrim, 1f);
             accountSummaryLabel = CreateLabel(accountBanner, "AccountSummary", "Account", 13, AccentGold, boldFont, new Vector2(-58f, 0f), new Vector2(404f, 30f));
             accountSummaryLabel.alignment = TextAnchor.MiddleLeft;
-            Button logoutBtn = CreateButton(accountBanner, "Btn_Logout", "Logout", BtnSecondary, boldFont, null, new Vector2(210f, 0f), new Vector2(106f, 30f));
+            Button logoutBtn = CreateButton(accountBanner, "Btn_Logout", "Logout", BtnSecondary, boldFont, null, new Vector2(210f, 0f), new Vector2(106f, 28f));
             Text logoutTxt = logoutBtn.GetComponentInChildren<Text>();
             if (logoutTxt != null) logoutTxt.fontSize = 12;
             AddFrameOutline(logoutBtn.gameObject, BronzeTrim, 1f);
             UnityEventTools.AddVoidPersistentListener(logoutBtn.onClick, flow.SignOutAccountClicked);
 
-            CreateLabel(roomPanel, "Lbl_PlayDesc", "Enter Sanctuary with up to 3 heroes per account.\nChoose Forgotten Crypt (Solo / P2P) or Contested Frontier (Dedicated Server) at the portals.", 12, TextMuted, font, new Vector2(0f, 64f), new Vector2(520f, 48f));
+            mainPlaySubPanel = CreateRectPanel(roomPanel, "SubPanel_MainPlayMenu", new Color(0f, 0f, 0f, 0f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -24f), new Vector2(560f, 300f));
+            CreateLabel(mainPlaySubPanel, "Lbl_PlayDesc", "Choose Official Server, Offline & Self-Host (P2P / Relay), or read the Tutorial.", 12, TextMuted, font, new Vector2(0f, 126f), new Vector2(520f, 32f));
 
-            Button playBtn = CreateButton(roomPanel, "Btn_PlayGame", "PLAY", BtnPrimary, boldFont, null, new Vector2(0f, -12f), new Vector2(460f, 72f));
+            Button playBtn = CreateButton(mainPlaySubPanel, "Btn_PlayGame", "PLAY", BtnPrimary, boldFont, null, new Vector2(0f, 70f), new Vector2(480f, 54f));
             Text playLbl = playBtn.GetComponentInChildren<Text>();
-            if (playLbl != null) playLbl.fontSize = 24;
+            if (playLbl != null) playLbl.fontSize = 22;
             AddFrameOutline(playBtn.gameObject, GoldTrim, 2.0f);
             UnityEventTools.AddVoidPersistentListener(playBtn.onClick, flow.OnPlayFromLoginClicked);
 
-            Button optionsBtn = CreateButton(roomPanel, "Btn_Options", "Settings", BtnSecondary, boldFont, null, new Vector2(-138f, -106f), new Vector2(262f, 44f));
+            Button offlineSelfHostBtn = CreateButton(mainPlaySubPanel, "Btn_OfflineSelfHost", "OFFLINE & SELF-HOST (P2P / RELAY)", BtnPlaySolo, boldFont, null, new Vector2(0f, 8f), new Vector2(480f, 50f));
+            Text selfHostLbl = offlineSelfHostBtn.GetComponentInChildren<Text>();
+            if (selfHostLbl != null) selfHostLbl.fontSize = 15;
+            AddFrameOutline(offlineSelfHostBtn.gameObject, GoldTrim, 1.6f);
+            UnityEventTools.AddVoidPersistentListener(offlineSelfHostBtn.onClick, flow.OnOpenSelfHostMenuClicked);
+
+            Button tutorialBtn = CreateButton(mainPlaySubPanel, "Btn_Tutorial", "TUTORIAL (HOW TO PLAY)", BtnSecondary, boldFont, null, new Vector2(0f, -48f), new Vector2(480f, 44f));
+            Text tutLbl = tutorialBtn.GetComponentInChildren<Text>();
+            if (tutLbl != null) tutLbl.fontSize = 15;
+            AddFrameOutline(tutorialBtn.gameObject, BronzeTrim, 1.4f);
+            UnityEventTools.AddVoidPersistentListener(tutorialBtn.onClick, tutorial.Open);
+
+            Button optionsBtn = CreateButton(mainPlaySubPanel, "Btn_Options", "Settings", BtnSecondary, boldFont, null, new Vector2(-163f, -104f), new Vector2(154f, 40f));
             AddFrameOutline(optionsBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(optionsBtn.onClick, settings.Toggle);
 
-            Button creditsBtn = CreateButton(roomPanel, "Btn_Credits", "Credits", BtnSecondary, boldFont, null, new Vector2(138f, -106f), new Vector2(262f, 44f));
+            Button creditsBtn = CreateButton(mainPlaySubPanel, "Btn_Credits", "Credits", BtnSecondary, boldFont, null, new Vector2(0f, -104f), new Vector2(154f, 40f));
             AddFrameOutline(creditsBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(creditsBtn.onClick, credits.Open);
 
+            Button exitBtn = CreateButton(mainPlaySubPanel, "Btn_ExitGame", "Exit Game", new Color(0.28f, 0.11f, 0.12f, 1f), boldFont, null, new Vector2(163f, -104f), new Vector2(154f, 40f));
+            AddFrameOutline(exitBtn.gameObject, new Color(0.68f, 0.28f, 0.28f, 0.9f), 1.2f);
+            UnityEventTools.AddVoidPersistentListener(exitBtn.onClick, flow.ExitGameClicked);
+
+            selfHostSubPanel = CreateRectPanel(roomPanel, "SubPanel_SelfHosted", new Color(0f, 0f, 0f, 0f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -24f), new Vector2(560f, 300f));
+            CreateLabel(selfHostSubPanel, "Lbl_SelfHostHdr", "OFFLINE & SELF-HOST (P2P / UNITY RELAY)", 13, AccentGold, boldFont, new Vector2(0f, 126f), new Vector2(520f, 22f));
+            CreateLabel(selfHostSubPanel, "Lbl_SelfHostDesc", "Play Solo or Co-op across both Forgotten Crypt & Contested Frontier.", 11, TextMuted, font, new Vector2(0f, 102f), new Vector2(520f, 20f));
+
+            Text selfHostAddrHdr = CreateLabel(selfHostSubPanel, "Lbl_SelfHostAddr", "ROOM CODE / HOST IP (FOR JOINING)", 11, AccentGold, boldFont, new Vector2(0f, 74f), new Vector2(500f, 18f));
+            selfHostAddrHdr.alignment = TextAnchor.MiddleLeft;
+            selfHostAddressInput = CreateInputField(selfHostSubPanel, "Input_SelfHostAddress", "", "Enter 6-char Relay Code or Host IP:7777...", font, null, new Vector2(0f, 42f), new Vector2(500f, 40f));
+            AddFrameOutline(selfHostAddressInput.gameObject, BronzeTrim, 1.2f);
+
+            Button selfHostHostBtn = CreateButton(selfHostSubPanel, "Btn_SelfHostHost", "Host Co-op (Relay / LAN)", BtnPrimary, boldFont, null, new Vector2(-126f, -16f), new Vector2(242f, 48f));
+            AddFrameOutline(selfHostHostBtn.gameObject, GoldTrim, 1.5f);
+            UnityEventTools.AddVoidPersistentListener(selfHostHostBtn.onClick, flow.OnSelfHostHostP2PClicked);
+
+            Button selfHostJoinBtn = CreateButton(selfHostSubPanel, "Btn_SelfHostJoin", "Join Room (Code / IP)", BtnSecondary, boldFont, null, new Vector2(126f, -16f), new Vector2(242f, 48f));
+            AddFrameOutline(selfHostJoinBtn.gameObject, BronzeTrim, 1.3f);
+            UnityEventTools.AddVoidPersistentListener(selfHostJoinBtn.onClick, flow.OnSelfHostJoinP2PClicked);
+
+            Button selfHostSoloBtn = CreateButton(selfHostSubPanel, "Btn_SelfHostSolo", "Play Solo (Offline)", BtnPlaySolo, boldFont, null, new Vector2(-126f, -78f), new Vector2(242f, 46f));
+            AddFrameOutline(selfHostSoloBtn.gameObject, GoldTrim, 1.3f);
+            UnityEventTools.AddVoidPersistentListener(selfHostSoloBtn.onClick, flow.OnSelfHostPlaySoloClicked);
+
+            Button selfHostBackBtn = CreateButton(selfHostSubPanel, "Btn_SelfHostBack", "Back", BtnSecondary, boldFont, null, new Vector2(126f, -78f), new Vector2(242f, 46f));
+            AddFrameOutline(selfHostBackBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(selfHostBackBtn.onClick, flow.OnBackFromSelfHostMenuClicked);
+
+            selfHostSubPanel.SetActive(false);
             roomPanel.SetActive(false);
 
             statusLabel = CreateLabel(card, "SessionStatus", "", 13, AccentGold, font, new Vector2(0f, statusY), new Vector2(580f, 36f));
@@ -594,22 +652,22 @@ namespace Eldoria.UI.Editor
             AddFrameOutline(exploreBtn.gameObject, GoldTrim, 1.3f);
             UnityEventTools.AddVoidPersistentListener(exploreBtn.onClick, flow.CloseHubToWorld);
 
-            // Modal Sub-Panel for Forgotten Crypt (Host P2P / Join P2P / Play Solo Offline)
+            // Modal Sub-Panel for Realm Select Mode (Host P2P / Relay / Join P2P / Play Solo Offline)
             GameObject dungeonModal = CreatePanel(panel, "SubPanel_DungeonConnect", new Color(0f, 0f, 0f, 0.82f), null);
             GameObject dungeonCard = CreateAnchoredBox(dungeonModal, "DungeonConnectCard", new Vector2(580f, 380f), PanelCard, null);
             AddFrameOutline(dungeonCard, GoldTrim, 1.8f);
 
-            CreateLabel(dungeonCard, "Title", "FORGOTTEN CRYPT — SELECT MODE", 20, AccentGold, boldFont, new Vector2(0f, 146f), new Vector2(520f, 30f));
+            Text dungeonModalTitle = CreateLabel(dungeonCard, "Title", "FORGOTTEN CRYPT — SELECT MODE", 20, AccentGold, boldFont, new Vector2(0f, 146f), new Vector2(520f, 30f));
             CreateDividerLine(dungeonCard, 120f, 520f, BronzeTrim);
 
-            Text dungeonStatus = CreateLabel(dungeonCard, "Txt_DungeonConnectStatus", "Choose Play Solo (Offline) or Host / Join a P2P Co-op Dungeon.", 12, TextMuted, font, new Vector2(0f, 92f), new Vector2(520f, 26f));
+            Text dungeonStatus = CreateLabel(dungeonCard, "Txt_DungeonConnectStatus", "Choose Play Solo (Offline) or Host / Join a P2P Co-op Realm.", 12, TextMuted, font, new Vector2(0f, 92f), new Vector2(520f, 26f));
 
             Text codeHdr = CreateLabel(dungeonCard, "Lbl_DungeonCode", "ROOM CODE / HOST IP (FOR JOINING)", 11, AccentGold, boldFont, new Vector2(0f, 58f), new Vector2(500f, 18f));
             codeHdr.alignment = TextAnchor.MiddleLeft;
             InputField dungeonJoinInput = CreateInputField(dungeonCard, "Input_DungeonJoinCode", "", "Enter 6-char Relay Code or Host IP:7777...", font, null, new Vector2(0f, 24f), new Vector2(500f, 40f));
             AddFrameOutline(dungeonJoinInput.gameObject, BronzeTrim, 1.2f);
 
-            Button dHostBtn = CreateButton(dungeonCard, "Btn_DungeonHostP2P", "Host P2P Dungeon", BtnPrimary, boldFont, null, new Vector2(-126f, -38f), new Vector2(242f, 48f));
+            Button dHostBtn = CreateButton(dungeonCard, "Btn_DungeonHostP2P", "Host P2P / Relay", BtnPrimary, boldFont, null, new Vector2(-126f, -38f), new Vector2(242f, 48f));
             AddFrameOutline(dHostBtn.gameObject, GoldTrim, 1.5f);
             UnityEventTools.AddVoidPersistentListener(dHostBtn.onClick, flow.StartDungeonHostP2PClicked);
 
@@ -629,7 +687,7 @@ namespace Eldoria.UI.Editor
 
             flow.ConfigureHubRestrictions(null, ashfallBtn, hubTitle, hubSub, frontierBtn);
             flow.ConfigureHostIpBanner(hostIpBar, hostIpText, copyIpLabel);
-            flow.ConfigureHubDungeonUi(dungeonModal, dungeonJoinInput, dungeonStatus);
+            flow.ConfigureHubDungeonUi(dungeonModal, dungeonJoinInput, dungeonStatus, dungeonModalTitle);
             return panel;
         }
 
@@ -965,7 +1023,7 @@ namespace Eldoria.UI.Editor
 
         private static void BuildSettingsOverlay(
             GameObject canvas, Font font, Font boldFont, Sprite sprite, SettingsOverlayUI overlay,
-            SettingsManager manager, ScreenFlowController flow)
+            SettingsManager manager, ScreenFlowController flow, TutorialOverlayUI tutorial)
         {
             GameObject panel = CreatePanel(canvas, "Overlay_Settings", new Color(0.02f, 0.03f, 0.05f, 0.88f), null);
             GameObject card = CreateAnchoredBox(panel, "SettingsCard", new Vector2(820f, 700f), PanelCard, null);
@@ -1005,15 +1063,19 @@ namespace Eldoria.UI.Editor
 
             Text statusText = CreateLabel(card, "SettingsStatus", "", 13, AccentGold, font, new Vector2(0f, -246f), new Vector2(720f, 24f));
 
-            Button resetBtn = CreateButton(card, "Btn_ResetDefaults", "Reset Defaults", new Color(0.56f, 0.20f, 0.15f, 1f), boldFont, null, new Vector2(-236f, -298f), new Vector2(190f, 42f));
+            Button resetBtn = CreateButton(card, "Btn_ResetDefaults", "Reset Defaults", new Color(0.56f, 0.20f, 0.15f, 1f), boldFont, null, new Vector2(-276f, -298f), new Vector2(172f, 42f));
             AddFrameOutline(resetBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(resetBtn.onClick, overlay.RequestResetDefaults);
 
-            Button dcBtn = CreateButton(card, "Btn_Logout", "Return to Title", BtnSecondary, boldFont, null, new Vector2(0f, -298f), new Vector2(190f, 42f));
+            Button dcBtn = CreateButton(card, "Btn_Logout", "Return to Title", BtnSecondary, boldFont, null, new Vector2(-92f, -298f), new Vector2(172f, 42f));
             AddFrameOutline(dcBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(dcBtn.onClick, overlay.RequestDisconnectToLogin);
 
-            Button closeBtn = CreateButton(card, "Btn_CloseSettings", "Close", BtnPrimary, boldFont, null, new Vector2(236f, -298f), new Vector2(190f, 42f));
+            Button exitGameBtn = CreateButton(card, "Btn_ExitGame", "Exit Game", new Color(0.32f, 0.11f, 0.12f, 1f), boldFont, null, new Vector2(92f, -298f), new Vector2(172f, 42f));
+            AddFrameOutline(exitGameBtn.gameObject, new Color(0.72f, 0.28f, 0.28f, 0.95f), 1.2f);
+            UnityEventTools.AddVoidPersistentListener(exitGameBtn.onClick, overlay.RequestExitGame);
+
+            Button closeBtn = CreateButton(card, "Btn_CloseSettings", "Close", BtnPrimary, boldFont, null, new Vector2(276f, -298f), new Vector2(172f, 42f));
             AddFrameOutline(closeBtn.gameObject, GoldTrim, 1.4f);
             UnityEventTools.AddVoidPersistentListener(closeBtn.onClick, overlay.Toggle);
 
@@ -1032,6 +1094,7 @@ namespace Eldoria.UI.Editor
             overlay.Configure(
                 panel, aimSlider, deadzoneSlider, masterSlider, bgmSlider, sfxSlider, bossSlider, allySlider,
                 statusText, keyLabels, confirmRoot, confirmText, manager, flow);
+            overlay.SetTutorialOverlay(tutorial);
             confirmRoot.SetActive(false);
             panel.SetActive(false);
         }
@@ -1110,6 +1173,128 @@ namespace Eldoria.UI.Editor
             AddFrameOutline(closeBtn.gameObject, GoldTrim, 1.4f);
             UnityEventTools.AddVoidPersistentListener(closeBtn.onClick, credits.Close);
             credits.Configure(panel, body);
+            panel.SetActive(false);
+        }
+
+        private static void BuildTutorialOverlay(
+            GameObject canvas, Font font, Font boldFont, Sprite solidSprite, TutorialOverlayUI tutorial)
+        {
+            GameObject panel = CreatePanel(canvas, "Overlay_Tutorial", new Color(0.02f, 0.03f, 0.05f, 0.88f), null);
+            GameObject card = CreateAnchoredBox(panel, "TutorialCard", new Vector2(880f, 620f), PanelCard, null);
+            AddFrameOutline(card, GoldTrim, 1.8f);
+
+            CreateLabel(card, "Title", "HOW TO PLAY — ELDORIA GUIDE", 22, AccentGold, boldFont, new Vector2(0f, 272f), new Vector2(780f, 34f));
+            CreateDividerLine(card, 246f, 816f, BronzeTrim);
+
+            string[] tabDefaults = { "1. Controls", "2. Combat & Classes", "3. Realms & Co-op", "4. Loot & Seasons" };
+            var tabBtns = new Button[4];
+            var tabBgs = new Image[4];
+            var tabBorders = new Outline[4];
+            for (int i = 0; i < 4; i++)
+            {
+                float tx = -309f + i * 206f;
+                Button tabBtn = CreateButton(card, $"Btn_TutorialTab_{i}", tabDefaults[i], new Color(0.09f, 0.10f, 0.14f, 0.96f), boldFont, null, new Vector2(tx, 212f), new Vector2(196f, 38f));
+                Text tLbl = tabBtn.GetComponentInChildren<Text>();
+                if (tLbl != null) tLbl.fontSize = 13;
+                tabBorders[i] = AddFrameOutline(tabBtn.gameObject, BronzeTrim, 1.1f);
+                tabBgs[i] = tabBtn.GetComponent<Image>();
+                tabBtns[i] = tabBtn;
+                UnityEventTools.AddIntPersistentListener(tabBtn.onClick, tutorial.SelectPage, i);
+            }
+
+            Text sectionTitle = CreateLabel(card, "TutorialSectionTitle", "CONTROLS & NAVIGATION", 15, AccentGold, boldFont, new Vector2(0f, 172f), new Vector2(810f, 26f));
+            sectionTitle.alignment = TextAnchor.MiddleLeft;
+
+            GameObject bodyWell = CreateRectPanel(card, "TutorialBodyWell", new Color(0.045f, 0.055f, 0.085f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -24f), new Vector2(816f, 356f));
+            AddFrameOutline(bodyWell, BronzeTrim, 1.2f);
+
+            var vpGo = new GameObject("TutorialViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+            vpGo.transform.SetParent(bodyWell.transform, false);
+            var vpRt = vpGo.GetComponent<RectTransform>();
+            vpRt.anchorMin = Vector2.zero;
+            vpRt.anchorMax = Vector2.one;
+            vpRt.offsetMin = new Vector2(16f, 12f);
+            vpRt.offsetMax = new Vector2(-24f, -12f);
+            var vpImg = vpGo.GetComponent<Image>();
+            vpImg.color = new Color(0f, 0f, 0f, 0.001f);
+            vpImg.raycastTarget = true;
+
+            Text bodyText = CreateLabel(vpGo, "TutorialBody", "", 14, TextLight, font, Vector2.zero, Vector2.zero);
+            RectTransform textRt = bodyText.rectTransform;
+            textRt.anchorMin = new Vector2(0f, 1f);
+            textRt.anchorMax = new Vector2(1f, 1f);
+            textRt.pivot = new Vector2(0.5f, 1f);
+            textRt.anchoredPosition = Vector2.zero;
+            textRt.sizeDelta = Vector2.zero;
+            bodyText.alignment = TextAnchor.UpperLeft;
+            bodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            bodyText.verticalOverflow = VerticalWrapMode.Overflow;
+            bodyText.supportRichText = true;
+            bodyText.lineSpacing = 1.18f;
+            bodyText.raycastTarget = false;
+
+            var fitter = bodyText.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var sbGo = new GameObject("TutorialScrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            sbGo.transform.SetParent(bodyWell.transform, false);
+            var sbRt = sbGo.GetComponent<RectTransform>();
+            sbRt.anchorMin = new Vector2(1f, 0f);
+            sbRt.anchorMax = new Vector2(1f, 1f);
+            sbRt.pivot = new Vector2(1f, 0.5f);
+            sbRt.anchoredPosition = new Vector2(-6f, 0f);
+            sbRt.sizeDelta = new Vector2(10f, -14f);
+            var sbBg = sbGo.GetComponent<Image>();
+            sbBg.sprite = solidSprite;
+            sbBg.color = new Color(0.03f, 0.04f, 0.06f, 0.85f);
+
+            var slidingArea = new GameObject("SlidingArea", typeof(RectTransform));
+            slidingArea.transform.SetParent(sbGo.transform, false);
+            var slideRt = slidingArea.GetComponent<RectTransform>();
+            slideRt.anchorMin = Vector2.zero;
+            slideRt.anchorMax = Vector2.one;
+            slideRt.offsetMin = new Vector2(1f, 2f);
+            slideRt.offsetMax = new Vector2(-1f, -2f);
+
+            var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handleGo.transform.SetParent(slidingArea.transform, false);
+            var handleRt = handleGo.GetComponent<RectTransform>();
+            handleRt.sizeDelta = Vector2.zero;
+            var handleImg = handleGo.GetComponent<Image>();
+            handleImg.sprite = solidSprite;
+            handleImg.color = new Color(0.66f, 0.49f, 0.22f, 0.92f);
+
+            var scrollbar = sbGo.GetComponent<Scrollbar>();
+            scrollbar.targetGraphic = handleImg;
+            scrollbar.handleRect = handleRt;
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+            var scroll = bodyWell.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 28f;
+            scroll.viewport = vpRt;
+            scroll.content = textRt;
+            scroll.verticalScrollbar = scrollbar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+
+            Button prevBtn = CreateButton(card, "Btn_TutorialPrev", "< Previous", BtnSecondary, boldFont, null, new Vector2(-318f, -252f), new Vector2(160f, 42f));
+            AddFrameOutline(prevBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(prevBtn.onClick, tutorial.PreviousPage);
+
+            Text pageCounter = CreateLabel(card, "Txt_TutorialPage", "Page 1 / 4", 13, TextMuted, boldFont, new Vector2(-130f, -252f), new Vector2(150f, 32f));
+
+            Button nextBtn = CreateButton(card, "Btn_TutorialNext", "Next >", BtnSecondary, boldFont, null, new Vector2(58f, -252f), new Vector2(160f, 42f));
+            AddFrameOutline(nextBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(nextBtn.onClick, tutorial.NextPage);
+
+            Button closeTutBtn = CreateButton(card, "Btn_TutorialClose", "Close", BtnPrimary, boldFont, null, new Vector2(308f, -252f), new Vector2(180f, 42f));
+            AddFrameOutline(closeTutBtn.gameObject, GoldTrim, 1.4f);
+            UnityEventTools.AddVoidPersistentListener(closeTutBtn.onClick, tutorial.Close);
+
+            tutorial.Configure(panel, sectionTitle, bodyText, pageCounter, tabBtns, tabBgs, tabBorders, prevBtn, nextBtn, scroll);
             panel.SetActive(false);
         }
 

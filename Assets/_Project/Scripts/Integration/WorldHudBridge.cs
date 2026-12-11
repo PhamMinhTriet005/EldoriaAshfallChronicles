@@ -199,7 +199,7 @@ namespace Eldoria.Integration
                 sessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
 
             wasConnectedToOfficialDedicated = false;
-            if (sessionController != null && (sessionController.IsConnected || sessionController.IsConnectedToOfficialDedicatedServer))
+            if (sessionController != null && sessionController.IsConnectedToOfficialDedicatedServer)
                 sessionController.StartOfflineSandbox();
 
             if (screenFlow != null)

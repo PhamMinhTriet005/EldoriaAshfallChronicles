@@ -5,6 +5,7 @@ using Eldoria.UI;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace Eldoria.M3.Tests
 {
@@ -585,6 +586,192 @@ namespace Eldoria.M3.Tests
                 AccountSaveRepository.OverrideLocalSaveDirectoryForTests = null;
                 if (System.IO.Directory.Exists(tempDir))
                     System.IO.Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void NetworkSessionController_CanEnterZoneForMode_AllowsOfflineOpenMapWhenSelfHostEnabled()
+        {
+            Assert.IsFalse(NetworkSessionController.CanEnterZoneForMode(ZoneId.ContestedFrontier, isOnlineSessionActive: false));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ContestedFrontier, isOnlineSessionActive: false, allowOfflineOpenMap: true));
+
+            var go = new GameObject("SessionOpenMapModeTest");
+            try
+            {
+                var session = go.AddComponent<NetworkSessionController>();
+                session.StartOfflineSandbox();
+                Assert.IsFalse(session.CanEnterZone(ZoneId.ContestedFrontier));
+
+                session.SetAllowOfflineOpenMap(true);
+                Assert.IsTrue(session.AllowOfflineOpenMap);
+                Assert.IsTrue(session.CanEnterZone(ZoneId.ContestedFrontier));
+                Assert.IsFalse(session.IsP2POrRelaySession);
+
+                session.SignOutAccount();
+                Assert.IsFalse(session.AllowOfflineOpenMap);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void TutorialOverlayUI_TabsNavigationAndOpenClose_WorkCleanly()
+        {
+            var rootGo = new GameObject("TutorialTestRoot");
+            try
+            {
+                var panel = new GameObject("Overlay_Tutorial", typeof(RectTransform));
+                panel.transform.SetParent(rootGo.transform, false);
+
+                var titleTxt = new GameObject("SectionTitle", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                titleTxt.transform.SetParent(panel.transform, false);
+
+                var bodyTxt = new GameObject("BodyText", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                bodyTxt.transform.SetParent(panel.transform, false);
+
+                var pageTxt = new GameObject("PageCounter", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                pageTxt.transform.SetParent(panel.transform, false);
+
+                var prevBtn = new GameObject("PrevBtn", typeof(RectTransform), typeof(Image), typeof(Button)).GetComponent<Button>();
+                prevBtn.transform.SetParent(panel.transform, false);
+                var nextBtn = new GameObject("NextBtn", typeof(RectTransform), typeof(Image), typeof(Button)).GetComponent<Button>();
+                nextBtn.transform.SetParent(panel.transform, false);
+
+                var tabBtns = new Button[4];
+                var tabBgs = new Image[4];
+                var tabOutlines = new Outline[4];
+                for (int i = 0; i < 4; i++)
+                {
+                    var tabGo = new GameObject($"Tab_{i}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(Outline));
+                    tabGo.transform.SetParent(panel.transform, false);
+                    var txtGo = new GameObject("Text", typeof(RectTransform), typeof(Text));
+                    txtGo.transform.SetParent(tabGo.transform, false);
+                    tabBtns[i] = tabGo.GetComponent<Button>();
+                    tabBgs[i] = tabGo.GetComponent<Image>();
+                    tabOutlines[i] = tabGo.GetComponent<Outline>();
+                }
+
+                var tutorial = rootGo.AddComponent<TutorialOverlayUI>();
+                tutorial.Configure(panel, titleTxt, bodyTxt, pageTxt, tabBtns, tabBgs, tabOutlines, prevBtn, nextBtn, null);
+
+                Assert.That(tutorial.PageCount, Is.EqualTo(4));
+                tutorial.Open();
+                Assert.IsTrue(tutorial.IsOpen);
+                Assert.IsTrue(panel.activeSelf);
+                Assert.That(tutorial.CurrentPageIndex, Is.EqualTo(0));
+                Assert.IsFalse(prevBtn.interactable);
+                Assert.IsTrue(nextBtn.interactable);
+
+                tutorial.NextPage();
+                Assert.That(tutorial.CurrentPageIndex, Is.EqualTo(1));
+                Assert.IsTrue(prevBtn.interactable);
+                StringAssert.Contains("CLASSES", titleTxt.text);
+
+                tutorial.SelectPage(3);
+                Assert.That(tutorial.CurrentPageIndex, Is.EqualTo(3));
+                Assert.IsFalse(nextBtn.interactable);
+                StringAssert.Contains("Page 4 / 4", pageTxt.text);
+
+                tutorial.NextPage();
+                Assert.That(tutorial.CurrentPageIndex, Is.EqualTo(3));
+
+                tutorial.PreviousPage();
+                Assert.That(tutorial.CurrentPageIndex, Is.EqualTo(2));
+                StringAssert.Contains("REALMS", titleTxt.text);
+
+                tutorial.Close();
+                Assert.IsFalse(tutorial.IsOpen);
+                Assert.IsFalse(panel.activeSelf);
+                Assert.That(tutorial.LastClosedFrame, Is.EqualTo(Time.frameCount));
+            }
+            finally
+            {
+                Object.DestroyImmediate(rootGo);
+            }
+        }
+
+        [Test]
+        public void ScreenFlowController_SelfHostModeAndExitGame_WorkCleanly()
+        {
+            var rootGo = new GameObject("ScreenFlowSelfHostTest");
+            try
+            {
+                var session = rootGo.AddComponent<NetworkSessionController>();
+                typeof(NetworkSessionController)
+                    .GetField("authenticatedUsername", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    ?.SetValue(session, "Tester01");
+                typeof(NetworkSessionController)
+                    .GetField("authenticatedPlayerId", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    ?.SetValue(session, "acc_test_01");
+
+                var loginGo = new GameObject("Screen_Login");
+                loginGo.transform.SetParent(rootGo.transform, false);
+                var authPanel = new GameObject("Panel_AccountAuth");
+                authPanel.transform.SetParent(loginGo.transform, false);
+                var roomPanel = new GameObject("Panel_RoomConnect");
+                roomPanel.transform.SetParent(loginGo.transform, false);
+                var mainPlay = new GameObject("SubPanel_MainPlayMenu");
+                mainPlay.transform.SetParent(roomPanel.transform, false);
+                var selfHostPanel = new GameObject("SubPanel_SelfHosted");
+                selfHostPanel.transform.SetParent(roomPanel.transform, false);
+                var addrInput = new GameObject("Input_SelfHostAddress", typeof(RectTransform), typeof(InputField)).GetComponent<InputField>();
+                addrInput.transform.SetParent(selfHostPanel.transform, false);
+
+                var charSelectGo = new GameObject("Screen_CharacterSelect");
+                charSelectGo.transform.SetParent(rootGo.transform, false);
+                var hubGo = new GameObject("Screen_Hub");
+                hubGo.transform.SetParent(rootGo.transform, false);
+                var combatGo = new GameObject("Screen_Combat");
+                combatGo.transform.SetParent(rootGo.transform, false);
+                var rewardGo = new GameObject("Screen_RewardSummary");
+                rewardGo.transform.SetParent(rootGo.transform, false);
+
+                var flow = rootGo.AddComponent<ScreenFlowController>();
+                flow.Configure(loginGo, charSelectGo, hubGo, combatGo, rewardGo, session, null, null, null, null, null, null, null, null);
+                flow.ConfigureAccountAuthUi(authPanel, roomPanel, null, null, null);
+                flow.ConfigureSelfHostLoginUi(mainPlay, selfHostPanel, addrInput);
+                flow.ShowScreen(GameScreenId.Login);
+
+                Assert.IsTrue(mainPlay.activeSelf);
+                Assert.IsFalse(selfHostPanel.activeSelf);
+
+                flow.OnOpenSelfHostMenuClicked();
+                Assert.IsTrue(flow.IsShowingSelfHostLoginPanel);
+                Assert.IsFalse(mainPlay.activeSelf);
+                Assert.IsTrue(selfHostPanel.activeSelf);
+
+                flow.OnSelfHostPlaySoloClicked();
+                Assert.That(flow.ActiveLaunchMode, Is.EqualTo(SessionLaunchMode.OfflineSolo));
+                Assert.IsTrue(session.AllowOfflineOpenMap);
+                Assert.That(flow.CurrentScreen, Is.EqualTo(GameScreenId.CharacterSelect));
+
+                flow.ShowScreen(GameScreenId.Login);
+                flow.OnOpenSelfHostMenuClicked();
+                addrInput.text = "ABC123";
+                flow.OnSelfHostJoinP2PClicked();
+                Assert.That(flow.ActiveLaunchMode, Is.EqualTo(SessionLaunchMode.JoinP2PRelay));
+                Assert.IsTrue(session.AllowOfflineOpenMap);
+
+                flow.ShowScreen(GameScreenId.Login);
+                flow.OnPlayFromLoginClicked();
+                Assert.That(flow.ActiveLaunchMode, Is.EqualTo(SessionLaunchMode.OfficialServer));
+                Assert.IsFalse(session.AllowOfflineOpenMap);
+
+                int beforeQuitEvents = 0;
+                int quitCalls = 0;
+                flow.BeforeDisconnectOrLogout += () => beforeQuitEvents++;
+                ScreenFlowController.QuitApplicationOverrideForTests = () => quitCalls++;
+
+                flow.ExitGameClicked();
+                Assert.That(beforeQuitEvents, Is.EqualTo(1));
+                Assert.That(quitCalls, Is.EqualTo(1));
+            }
+            finally
+            {
+                ScreenFlowController.QuitApplicationOverrideForTests = null;
+                Object.DestroyImmediate(rootGo);
             }
         }
     }

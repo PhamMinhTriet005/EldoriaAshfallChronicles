@@ -12,11 +12,18 @@ using Unity.Netcode;
 
 namespace Eldoria.UI
 {
+    public enum SessionLaunchMode
+    {
+        OfficialServer = 0,
+        OfflineSolo = 1,
+        SelfHostP2PRelay = 2,
+        JoinP2PRelay = 3
+    }
+
     /// <summary>
     /// Coordinates the 5-Screen Flow (GDD Figure 6.2): Login -> CharacterSelect -> Hub/Sanctuary -> Combat -> RewardSummary.
-    /// - Single PLAY button on Login -> forced CharacterSelect (3-slot account roster with Create & Delete).
-    /// - No in-game character swapping; Sanctuary portals/cards route Forgotten Crypt to P2P/Offline and
-    ///   Contested Frontier to the Official Dedicated Server (54.251.70.63:7777).
+    /// - Supports PLAY (Official Server), Offline & Self-Host (Solo / P2P / Unity Relay), and Tutorial on Login.
+    /// - Forced CharacterSelect (3-slot account roster with Create & Delete) with no in-game character swapping.
     /// </summary>
     public sealed class ScreenFlowController : MonoBehaviour
     {
@@ -46,6 +53,11 @@ namespace Eldoria.UI
         [SerializeField] private InputField usernameInput;
         [SerializeField] private InputField passwordInput;
         [SerializeField] private Text accountSummaryLabel;
+
+        [Header("Login Self-Host & Mode Split UI")]
+        [SerializeField] private GameObject mainPlaySubPanel;
+        [SerializeField] private GameObject selfHostSubPanel;
+        [SerializeField] private InputField selfHostAddressInput;
 
         [Header("3-Slot Character Select UI")]
         [SerializeField] private GameObject characterRosterSubPanel;
@@ -86,24 +98,40 @@ namespace Eldoria.UI
         [SerializeField] private GameObject dungeonConnectSubPanel;
         [SerializeField] private InputField dungeonJoinInput;
         [SerializeField] private Text dungeonConnectStatusLabel;
+        [SerializeField] private Text dungeonConnectTitleLabel;
 
         private CharacterClassType pendingClass = CharacterClassType.AshWarden;
         private FactionType pendingFaction = FactionType.AshesOrder;
         private GameScreenId currentScreen = GameScreenId.Login;
         private ZoneId pendingTargetZone = ZoneId.ForgottenCrypt;
+        private ZoneId pendingModalRealmZone = ZoneId.ForgottenCrypt;
+        private SessionLaunchMode activeLaunchMode = SessionLaunchMode.OfficialServer;
         private bool pendingClientJoin;
+        private bool pendingSyncZoneToHost;
         private bool isSessionRequestInFlight;
+        private bool showingSelfHostLoginPanel;
         private bool showingCreateHeroPanel;
         private int pendingDeleteConfirmSlot = -1;
         private float pendingJoinTimeout;
         private string pendingJoinAddress = string.Empty;
+        private string pendingSelfHostJoinTarget = string.Empty;
         private string cachedHostLanIp = string.Empty;
         private SettingsOverlayUI cachedSettingsOverlay;
+
+        public static Action QuitApplicationOverrideForTests { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticTestHooks()
+        {
+            QuitApplicationOverrideForTests = null;
+        }
 
         public Func<bool> ExternalModalBlockingCheck { get; set; }
         public event Action BeforeDisconnectOrLogout;
 
         public GameScreenId CurrentScreen => currentScreen;
+        public SessionLaunchMode ActiveLaunchMode => activeLaunchMode;
+        public bool IsShowingSelfHostLoginPanel => showingSelfHostLoginPanel;
 
         public void Configure(
             GameObject login,
@@ -151,6 +179,16 @@ namespace Eldoria.UI
             accountSummaryLabel = summaryLabel;
         }
 
+        public void ConfigureSelfHostLoginUi(
+            GameObject mainSubPanel,
+            GameObject selfHostPanel,
+            InputField selfHostAddress)
+        {
+            mainPlaySubPanel = mainSubPanel;
+            selfHostSubPanel = selfHostPanel;
+            selfHostAddressInput = selfHostAddress;
+        }
+
         public void ConfigureCharacterRosterUi(
             GameObject rosterSubPanel,
             GameObject createSubPanel,
@@ -189,11 +227,13 @@ namespace Eldoria.UI
             classPortraitSprites = classPortraits;
         }
 
-        public void ConfigureHubDungeonUi(GameObject dungeonModalRoot, InputField joinInput, Text statusLabel)
+        public void ConfigureHubDungeonUi(GameObject dungeonModalRoot, InputField joinInput, Text statusLabel, Text titleLabel = null)
         {
             dungeonConnectSubPanel = dungeonModalRoot;
             dungeonJoinInput = joinInput;
             dungeonConnectStatusLabel = statusLabel;
+            if (titleLabel != null)
+                dungeonConnectTitleLabel = titleLabel;
         }
 
         public void ConfigureSelectionVisuals(
@@ -346,6 +386,22 @@ namespace Eldoria.UI
                 {
                     pendingClientJoin = false;
                     ZoneId targetZone = pendingTargetZone;
+                    if (pendingSyncZoneToHost)
+                    {
+                        pendingSyncZoneToHost = false;
+                        NetworkPlayerAvatar[] avatars = FindObjectsByType<NetworkPlayerAvatar>(FindObjectsInactive.Exclude);
+                        for (int i = 0; i < avatars.Length; i++)
+                        {
+                            NetworkPlayerAvatar av = avatars[i];
+                            if (av != null && av.IsNetworkSpawned && av != NetworkPlayerAvatar.LocalInstance &&
+                                av.NetworkOwnerClientId == NetworkManager.ServerClientId)
+                            {
+                                targetZone = av.CurrentZone;
+                                break;
+                            }
+                        }
+                    }
+
                     ApplySavedSelectionToAvatar();
                     SetActiveSafe(dungeonConnectSubPanel, false);
                     EnterZoneDirect(targetZone);
@@ -357,6 +413,7 @@ namespace Eldoria.UI
                 {
                     bool wasRelay = sessionController != null && sessionController.IsUsingRelay;
                     pendingClientJoin = false;
+                    pendingSyncZoneToHost = false;
                     sessionController?.Shutdown();
                     if (currentScreen == GameScreenId.Hub || currentScreen == GameScreenId.Combat)
                         sessionController?.StartOfflineSandbox();
@@ -365,6 +422,7 @@ namespace Eldoria.UI
                         ? $"Relay connection timed out ({pendingJoinAddress})"
                         : $"Unable to reach server at {pendingJoinAddress}";
                     HandleSessionStatus(failMsg);
+                    SetCharacterSelectStatus(failMsg);
                     SetDungeonConnectStatus(failMsg);
                     if (hubSubtitleLabel != null)
                         hubSubtitleLabel.text = failMsg.ToUpperInvariant();
@@ -432,6 +490,13 @@ namespace Eldoria.UI
             {
                 pendingDeleteConfirmSlot = -1;
                 showingCreateHeroPanel = AccountSaveRepository.Characters.Count == 0;
+                SetCharacterSelectStatus(activeLaunchMode switch
+                {
+                    SessionLaunchMode.SelfHostP2PRelay => "Mode: Host Co-op (P2P / Unity Relay) — Select or create a hero.",
+                    SessionLaunchMode.JoinP2PRelay => $"Mode: Join Room ({pendingSelfHostJoinTarget}) — Select or create a hero.",
+                    SessionLaunchMode.OfflineSolo => "Mode: Play Solo (Offline) — Both Realms Unlocked.",
+                    _ => string.Empty
+                });
                 RefreshCharacterSelectUI();
                 UpdateSelectionLabel();
             }
@@ -520,11 +585,24 @@ namespace Eldoria.UI
                 Transform tagTr = contestedFrontierButton.transform.Find("Tag");
                 if (tagTr != null && tagTr.TryGetComponent(out Text tagTxt))
                 {
-                    string ep = sessionController != null
-                        ? $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}"
-                        : $"{NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort}";
-                    tagTxt.text = $"DEDICATED SERVER · {ep}";
-                    tagTxt.color = new Color(0.56f, 0.84f, 1f, 1f);
+                    if (sessionController != null && sessionController.IsP2POrRelaySession)
+                    {
+                        tagTxt.text = "P2P / RELAY CO-OP · OPEN MAP";
+                        tagTxt.color = new Color(0.45f, 0.95f, 0.72f, 1f);
+                    }
+                    else if (sessionController != null && sessionController.AllowOfflineOpenMap)
+                    {
+                        tagTxt.text = "SOLO OFFLINE OR P2P CO-OP · OPEN MAP";
+                        tagTxt.color = new Color(0.56f, 0.84f, 1f, 1f);
+                    }
+                    else
+                    {
+                        string ep = sessionController != null
+                            ? $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}"
+                            : $"{NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort}";
+                        tagTxt.text = $"DEDICATED SERVER · {ep}";
+                        tagTxt.color = new Color(0.56f, 0.84f, 1f, 1f);
+                    }
                 }
             }
 
@@ -598,6 +676,7 @@ namespace Eldoria.UI
             BeforeDisconnectOrLogout?.Invoke();
             CancelPendingClientJoin();
             cachedHostLanIp = string.Empty;
+            showingSelfHostLoginPanel = false;
             showingCreateHeroPanel = false;
             pendingDeleteConfirmSlot = -1;
             SetActiveSafe(dungeonConnectSubPanel, false);
@@ -606,6 +685,29 @@ namespace Eldoria.UI
                 passwordInput.text = string.Empty;
             ShowScreen(GameScreenId.Login);
             RefreshLoginPanels();
+        }
+
+        public void ExitGameClicked()
+        {
+            BeforeDisconnectOrLogout?.Invoke();
+            CancelPendingClientJoin();
+            cachedHostLanIp = string.Empty;
+            showingSelfHostLoginPanel = false;
+            showingCreateHeroPanel = false;
+            pendingDeleteConfirmSlot = -1;
+            SetActiveSafe(dungeonConnectSubPanel, false);
+            sessionController?.Shutdown();
+
+            if (QuitApplicationOverrideForTests != null)
+            {
+                QuitApplicationOverrideForTests.Invoke();
+                return;
+            }
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         private async System.Threading.Tasks.Task ExecuteAccountAuthAsync(bool isRegister)
@@ -675,8 +777,13 @@ namespace Eldoria.UI
                 return;
 
             bool signedIn = sessionController != null && sessionController.IsAccountSignedIn;
+            if (!signedIn)
+                showingSelfHostLoginPanel = false;
+
             SetActiveSafe(accountAuthPanel, !signedIn);
             SetActiveSafe(roomConnectPanel, signedIn);
+            SetActiveSafe(mainPlaySubPanel, signedIn && !showingSelfHostLoginPanel);
+            SetActiveSafe(selfHostSubPanel, signedIn && showingSelfHostLoginPanel);
 
             if (signedIn && accountSummaryLabel != null)
             {
@@ -700,6 +807,104 @@ namespace Eldoria.UI
                 return;
             }
 
+            showingSelfHostLoginPanel = false;
+            activeLaunchMode = SessionLaunchMode.OfficialServer;
+            sessionController.SetAllowOfflineOpenMap(false);
+            ShowScreen(GameScreenId.CharacterSelect);
+        }
+
+        public void OnOpenSelfHostMenuClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            if (sessionController == null || !sessionController.IsAccountSignedIn)
+            {
+                HandleSessionStatus("Please sign in first.");
+                return;
+            }
+
+            showingSelfHostLoginPanel = true;
+            if (selfHostAddressInput != null && string.IsNullOrWhiteSpace(selfHostAddressInput.text) &&
+                !string.IsNullOrEmpty(NetworkSessionController.SavedLastServerAddress))
+            {
+                selfHostAddressInput.text = NetworkSessionController.SavedLastServerAddress;
+            }
+            RefreshLoginPanels();
+            HandleSessionStatus("Choose Solo Offline, Host Co-op (Unity Relay / LAN), or Join a Room.");
+        }
+
+        public void OnBackFromSelfHostMenuClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            showingSelfHostLoginPanel = false;
+            RefreshLoginPanels();
+            HandleSessionStatus(string.Empty);
+        }
+
+        public void OnSelfHostPlaySoloClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            CancelPendingClientJoin();
+            if (sessionController == null || !sessionController.IsAccountSignedIn)
+            {
+                HandleSessionStatus("Please sign in first.");
+                return;
+            }
+
+            showingSelfHostLoginPanel = false;
+            activeLaunchMode = SessionLaunchMode.OfflineSolo;
+            sessionController.SetAllowOfflineOpenMap(true);
+            ShowScreen(GameScreenId.CharacterSelect);
+        }
+
+        public void OnSelfHostHostP2PClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            CancelPendingClientJoin();
+            if (sessionController == null || !sessionController.IsAccountSignedIn)
+            {
+                HandleSessionStatus("Please sign in first.");
+                return;
+            }
+
+            showingSelfHostLoginPanel = false;
+            activeLaunchMode = SessionLaunchMode.SelfHostP2PRelay;
+            sessionController.SetAllowOfflineOpenMap(true);
+            ShowScreen(GameScreenId.CharacterSelect);
+        }
+
+        public void OnSelfHostJoinP2PClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            if (sessionController == null || !sessionController.IsAccountSignedIn)
+            {
+                HandleSessionStatus("Please sign in first.");
+                return;
+            }
+
+            string raw = selfHostAddressInput != null ? selfHostAddressInput.text.Trim() : string.Empty;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                HandleSessionStatus("Enter a 6-char Relay Code or Host IP first.");
+                if (selfHostAddressInput != null)
+                    selfHostAddressInput.ActivateInputField();
+                return;
+            }
+
+            CancelPendingClientJoin();
+            pendingSelfHostJoinTarget = raw;
+            showingSelfHostLoginPanel = false;
+            activeLaunchMode = SessionLaunchMode.JoinP2PRelay;
+            sessionController.SetAllowOfflineOpenMap(true);
             ShowScreen(GameScreenId.CharacterSelect);
         }
 
@@ -844,7 +1049,7 @@ namespace Eldoria.UI
                 }
 
                 showingCreateHeroPanel = false;
-                EnterSanctuaryWithSelectedHero();
+                await ExecuteLaunchAfterHeroSelectedAsync();
             }
             finally
             {
@@ -852,7 +1057,7 @@ namespace Eldoria.UI
             }
         }
 
-        public void EnterSanctuaryWithSelectedHeroClicked()
+        public async void EnterSanctuaryWithSelectedHeroClicked()
         {
             if (isSessionRequestInFlight)
                 return;
@@ -863,14 +1068,87 @@ namespace Eldoria.UI
                 return;
             }
 
-            EnterSanctuaryWithSelectedHero();
+            isSessionRequestInFlight = true;
+            try
+            {
+                await ExecuteLaunchAfterHeroSelectedAsync();
+            }
+            finally
+            {
+                isSessionRequestInFlight = false;
+            }
         }
 
-        private void EnterSanctuaryWithSelectedHero()
+        private async System.Threading.Tasks.Task ExecuteLaunchAfterHeroSelectedAsync()
         {
-            ApplySavedSelectionToAvatar();
-            sessionController?.StartOfflineSandbox();
-            EnterZoneDirect(ZoneId.SanctuaryOfCinders);
+            CancelPendingClientJoin();
+
+            switch (activeLaunchMode)
+            {
+                case SessionLaunchMode.OfflineSolo:
+                    sessionController?.SetAllowOfflineOpenMap(true);
+                    ApplySavedSelectionToAvatar();
+                    sessionController?.StartOfflineSandbox();
+                    EnterZoneDirect(ZoneId.SanctuaryOfCinders);
+                    break;
+
+                case SessionLaunchMode.SelfHostP2PRelay:
+                    sessionController?.SetAllowOfflineOpenMap(true);
+                    SetCharacterSelectStatus("Starting Unity Relay Co-op host...");
+                    if (sessionController != null)
+                    {
+                        bool ok = await sessionController.StartRelayHostAsync(
+                            NetworkSessionController.DefaultAddress,
+                            NetworkSessionController.DefaultPort);
+                        if (this == null)
+                            return;
+                        if (!ok)
+                        {
+                            SetCharacterSelectStatus("Failed to start P2P / Relay host.");
+                            return;
+                        }
+                        cachedHostLanIp = sessionController.ActiveRoomCode;
+                    }
+                    ApplySavedSelectionToAvatar();
+                    EnterZoneDirect(ZoneId.SanctuaryOfCinders);
+                    if (!string.IsNullOrEmpty(cachedHostLanIp))
+                        NetworkPlayerAvatar.DispatchStatusBannerReceived($"Hosting Co-op · Room Code: {cachedHostLanIp} (Press [M] to Copy)");
+                    break;
+
+                case SessionLaunchMode.JoinP2PRelay:
+                    if (sessionController == null)
+                    {
+                        SetCharacterSelectStatus("Session controller unavailable.");
+                        return;
+                    }
+                    sessionController.SetAllowOfflineOpenMap(true);
+                    SetCharacterSelectStatus($"Joining room ({pendingSelfHostJoinTarget})...");
+                    bool started = await sessionController.JoinSmartAsync(
+                        pendingSelfHostJoinTarget,
+                        NetworkSessionController.DefaultPort);
+                    if (this == null)
+                        return;
+                    if (!started)
+                    {
+                        SetCharacterSelectStatus("Unable to connect to room. Check Code / Host IP.");
+                        return;
+                    }
+                    pendingTargetZone = ZoneId.SanctuaryOfCinders;
+                    pendingSyncZoneToHost = true;
+                    pendingClientJoin = true;
+                    pendingJoinAddress = NetworkSessionController.IsLikelyIpAddress(pendingSelfHostJoinTarget)
+                        ? pendingSelfHostJoinTarget
+                        : NetworkSessionController.NormalizeJoinCode(pendingSelfHostJoinTarget);
+                    pendingJoinTimeout = sessionController.IsUsingRelay ? 10.0f : 5.0f;
+                    break;
+
+                default:
+                    sessionController?.SetAllowOfflineOpenMap(false);
+                    ApplySavedSelectionToAvatar();
+                    sessionController?.StartOfflineSandbox();
+                    EnterZoneDirect(ZoneId.SanctuaryOfCinders);
+                    break;
+            }
         }
 
         private void RefreshCharacterSelectUI()
@@ -999,6 +1277,23 @@ namespace Eldoria.UI
                 return;
 
             CancelPendingClientJoin();
+            if (sessionController != null && sessionController.IsP2POrRelaySession)
+            {
+                ApplySavedSelectionToAvatar();
+                SetActiveSafe(dungeonConnectSubPanel, false);
+                EnterZoneDirect(ZoneId.ForgottenCrypt);
+                return;
+            }
+
+            OpenRealmConnectModal(
+                ZoneId.ForgottenCrypt,
+                "FORGOTTEN CRYPT — SELECT MODE",
+                "Choose Play Solo (Offline) or Host / Join a P2P / Relay Co-op Dungeon.");
+        }
+
+        private void OpenRealmConnectModal(ZoneId realmZone, string titleText, string promptText)
+        {
+            pendingModalRealmZone = realmZone;
             if (currentScreen != GameScreenId.Hub)
             {
                 currentScreen = GameScreenId.Hub;
@@ -1008,7 +1303,9 @@ namespace Eldoria.UI
                 RefreshHubOverlayState();
             }
 
-            SetDungeonConnectStatus("Choose Play Solo (Offline) or Host / Join a P2P Co-op Dungeon.");
+            if (dungeonConnectTitleLabel != null)
+                dungeonConnectTitleLabel.text = titleText;
+            SetDungeonConnectStatus(promptText);
             SetActiveSafe(dungeonConnectSubPanel, true);
         }
 
@@ -1026,11 +1323,15 @@ namespace Eldoria.UI
 
             isSessionRequestInFlight = true;
             CancelPendingClientJoin();
+            ZoneId targetZone = pendingModalRealmZone;
             SetDungeonConnectStatus("Starting Unity Relay Co-op host...");
             try
             {
                 if (sessionController != null)
                 {
+                    if (targetZone == ZoneId.ContestedFrontier)
+                        sessionController.SetAllowOfflineOpenMap(true);
+
                     bool ok = await sessionController.StartRelayHostAsync(NetworkSessionController.DefaultAddress, NetworkSessionController.DefaultPort);
                     if (this == null || !ok)
                     {
@@ -1042,7 +1343,7 @@ namespace Eldoria.UI
 
                 ApplySavedSelectionToAvatar();
                 SetActiveSafe(dungeonConnectSubPanel, false);
-                EnterZoneDirect(ZoneId.ForgottenCrypt);
+                EnterZoneDirect(targetZone);
             }
             finally
             {
@@ -1064,7 +1365,8 @@ namespace Eldoria.UI
 
             isSessionRequestInFlight = true;
             CancelPendingClientJoin();
-            SetDungeonConnectStatus($"Joining P2P Dungeon ({rawInput})...");
+            ZoneId targetZone = pendingModalRealmZone;
+            SetDungeonConnectStatus($"Joining P2P Realm ({rawInput})...");
             try
             {
                 if (sessionController == null)
@@ -1072,6 +1374,9 @@ namespace Eldoria.UI
                     SetDungeonConnectStatus("Session controller unavailable.");
                     return;
                 }
+
+                if (targetZone == ZoneId.ContestedFrontier)
+                    sessionController.SetAllowOfflineOpenMap(true);
 
                 bool started = await sessionController.JoinSmartAsync(rawInput, NetworkSessionController.DefaultPort);
                 if (this == null)
@@ -1083,7 +1388,8 @@ namespace Eldoria.UI
                     return;
                 }
 
-                pendingTargetZone = ZoneId.ForgottenCrypt;
+                pendingTargetZone = targetZone;
+                pendingSyncZoneToHost = false;
                 pendingClientJoin = true;
                 pendingJoinAddress = NetworkSessionController.IsLikelyIpAddress(rawInput)
                     ? rawInput
@@ -1102,10 +1408,13 @@ namespace Eldoria.UI
                 return;
 
             CancelPendingClientJoin();
+            ZoneId targetZone = pendingModalRealmZone;
+            if (targetZone == ZoneId.ContestedFrontier)
+                sessionController?.SetAllowOfflineOpenMap(true);
             sessionController?.StartOfflineSandbox();
             ApplySavedSelectionToAvatar();
             SetActiveSafe(dungeonConnectSubPanel, false);
-            EnterZoneDirect(ZoneId.ForgottenCrypt);
+            EnterZoneDirect(targetZone);
         }
 
         public void RequestEnterContestedFrontierFromHub()
@@ -1114,6 +1423,24 @@ namespace Eldoria.UI
                 return;
 
             CancelPendingClientJoin();
+
+            if (sessionController != null && sessionController.IsP2POrRelaySession)
+            {
+                ApplySavedSelectionToAvatar();
+                SetActiveSafe(dungeonConnectSubPanel, false);
+                EnterZoneDirect(ZoneId.ContestedFrontier);
+                return;
+            }
+
+            if (sessionController != null && sessionController.AllowOfflineOpenMap)
+            {
+                OpenRealmConnectModal(
+                    ZoneId.ContestedFrontier,
+                    "CONTESTED FRONTIER — SELECT MODE",
+                    "Choose Play Solo (Offline) or Host / Join a P2P / Relay Open Map.");
+                return;
+            }
+
             SetActiveSafe(dungeonConnectSubPanel, false);
 
             if (sessionController == null)
@@ -1139,7 +1466,7 @@ namespace Eldoria.UI
             if (!sessionController.ConnectToOfficialDedicatedServer())
             {
                 sessionController.StartOfflineSandbox();
-                string err = $"Unable to connect to {sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}";
+                string err = $"Official Server offline ({sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}) — use Offline & Self-Host (P2P / Relay) on Title.";
                 if (hubSubtitleLabel != null)
                     hubSubtitleLabel.text = err.ToUpperInvariant();
                 NetworkPlayerAvatar.DispatchStatusBannerReceived(err);
@@ -1147,6 +1474,7 @@ namespace Eldoria.UI
             }
 
             pendingTargetZone = ZoneId.ContestedFrontier;
+            pendingSyncZoneToHost = false;
             pendingClientJoin = true;
             pendingJoinAddress = $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}";
             pendingJoinTimeout = 6.0f;
@@ -1154,6 +1482,7 @@ namespace Eldoria.UI
 
         private void CancelPendingClientJoin()
         {
+            pendingSyncZoneToHost = false;
             if (!pendingClientJoin)
                 return;
 
@@ -1256,6 +1585,8 @@ namespace Eldoria.UI
             BeforeDisconnectOrLogout?.Invoke();
             cachedHostLanIp = string.Empty;
             pendingClientJoin = false;
+            pendingSyncZoneToHost = false;
+            showingSelfHostLoginPanel = false;
             showingCreateHeroPanel = false;
             pendingDeleteConfirmSlot = -1;
             SetActiveSafe(dungeonConnectSubPanel, false);

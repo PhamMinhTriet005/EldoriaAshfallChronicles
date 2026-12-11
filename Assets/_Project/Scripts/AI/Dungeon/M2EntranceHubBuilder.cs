@@ -66,7 +66,7 @@ namespace Eldoria.AI.Dungeon
             BuildRealmPortal(
                 "HubPortal_ContestedFrontier",
                 RightPortalPosition,
-                "[G] Enter Contested Frontier (Official Dedicated Server)",
+                "[G] Enter Contested Frontier (Open Map & World Boss)",
                 new Color32(0x00, 0xA8, 0xE8, 0xFF),
                 hub != null ? hub.HubBluePedestalSprite : null,
                 hub != null ? hub.HubBlueFlagFrames : null,

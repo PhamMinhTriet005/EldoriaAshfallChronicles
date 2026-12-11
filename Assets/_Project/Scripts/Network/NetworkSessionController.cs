@@ -38,6 +38,7 @@ namespace Eldoria.Network
 
         private bool isOfflineSandbox;
         private bool isUsingRelay;
+        private bool allowOfflineOpenMap;
         private bool isBusy;
         private string activeJoinCode = string.Empty;
         private string cachedLanIp = string.Empty;
@@ -54,6 +55,7 @@ namespace Eldoria.Network
 
         public bool IsOfflineSandbox => isOfflineSandbox;
         public bool IsUsingRelay => isUsingRelay;
+        public bool AllowOfflineOpenMap => allowOfflineOpenMap;
         public bool IsBusy => isBusy;
         public string ActiveJoinCode => activeJoinCode;
         public string CurrentAddress => currentAddress;
@@ -62,6 +64,7 @@ namespace Eldoria.Network
         public string AuthenticatedPlayerId => ResolveAuthenticatedPlayerId();
         public bool IsAccountSignedIn => ResolveIsAccountSignedIn();
         public bool IsOnlineSessionActive => IsConnected && !isOfflineSandbox;
+        public bool IsP2POrRelaySession => IsOnlineSessionActive && !IsConnectedToOfficialDedicatedServer;
         public string OfficialServerAddress => string.IsNullOrWhiteSpace(officialDedicatedAddress) ? OfficialDedicatedAddress : officialDedicatedAddress.Trim();
         public ushort OfficialServerPort => officialDedicatedPort == 0 ? OfficialDedicatedPort : officialDedicatedPort;
         public bool ForceDedicatedServerScene => forceDedicatedServerScene;
@@ -216,14 +219,24 @@ namespace Eldoria.Network
             PlayerPrefs.Save();
         }
 
+        public void SetAllowOfflineOpenMap(bool allow)
+        {
+            allowOfflineOpenMap = allow;
+        }
+
+        public static bool CanEnterZoneForMode(ZoneId zone, bool isOnlineSessionActive, bool allowOfflineOpenMap)
+        {
+            return zone != ZoneId.ContestedFrontier || isOnlineSessionActive || allowOfflineOpenMap;
+        }
+
         public static bool CanEnterZoneForMode(ZoneId zone, bool isOnlineSessionActive)
         {
-            return zone != ZoneId.ContestedFrontier || isOnlineSessionActive;
+            return CanEnterZoneForMode(zone, isOnlineSessionActive, allowOfflineOpenMap: false);
         }
 
         public bool CanEnterZone(ZoneId zone)
         {
-            return CanEnterZoneForMode(zone, IsOnlineSessionActive);
+            return CanEnterZoneForMode(zone, IsOnlineSessionActive, allowOfflineOpenMap);
         }
 
         public string ActiveRoomCode
@@ -531,6 +544,7 @@ namespace Eldoria.Network
         public void SignOutAccount()
         {
             ClearRememberedAccountFlag();
+            allowOfflineOpenMap = false;
             Shutdown();
             authenticatedUsername = string.Empty;
             authenticatedPlayerId = string.Empty;

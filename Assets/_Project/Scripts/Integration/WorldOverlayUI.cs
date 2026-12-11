@@ -417,8 +417,8 @@ namespace Eldoria.Integration
             DrawWorldPortalLabel(cam, M2EntranceHubBuilder.LeftPortalPosition + new Vector2(0f, 1.55f),
                 "<color=#FF8866><b>FORGOTTEN CRYPT</b></color>\n<color=#E8DFD0>(5-Zone Dungeon)</color>");
             string rightSub = IsOpenMapAllowed()
-                ? "<color=#E8DFD0>(Open Map · Ignis-Vahl)</color>"
-                : "<color=#FF7766>(Server Only · Host/Join)</color>";
+                ? "<color=#E8DFD0>(Solo / P2P · Ignis-Vahl)</color>"
+                : "<color=#FF7766>(Official Server Only)</color>";
             DrawWorldPortalLabel(cam, M2EntranceHubBuilder.RightPortalPosition + new Vector2(0f, 1.55f),
                 $"<color=#66D9FF><b>CONTESTED FRONTIER</b></color>\n{rightSub}");
         }
