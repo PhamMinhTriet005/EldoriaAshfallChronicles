@@ -4,6 +4,7 @@ using Eldoria.Combat;
 using Eldoria.Combat.Inventory;
 using Eldoria.Combat.Loot;
 using Eldoria.Core;
+using Eldoria.Gameplay;
 using Eldoria.Network;
 using Eldoria.UI;
 using NUnit.Framework;
@@ -863,6 +864,85 @@ namespace Eldoria.Integration.Tests
                         Object.DestroyImmediate(spawned[i].gameObject);
                 }
             }
+        }
+
+        [Test]
+        public void TutorialSimulationController_All8StagesAndPersistenceSuppression_WorkCleanly()
+        {
+            var playerGo = new GameObject("SimPlayer");
+            playerGo.transform.SetParent(rootGo.transform, false);
+            var combatant = playerGo.AddComponent<PlayerCombatant>();
+            combatant.ApplyClass(CharacterClassType.AshWarden, 1);
+            var wallet = playerGo.AddComponent<PlayerWallet>();
+            var progression = playerGo.AddComponent<PlayerProgression>();
+            var inventory = playerGo.AddComponent<PlayerInventory>();
+
+            var syncGo = new GameObject("ProgressSync");
+            syncGo.transform.SetParent(rootGo.transform, false);
+            var progressSync = syncGo.AddComponent<PlayerProgressSyncController>();
+            progressSync.Bind(combatant, progression, wallet, inventory, null);
+
+            var simGo = new GameObject("TutorialSim");
+            simGo.transform.SetParent(rootGo.transform, false);
+            var sim = simGo.AddComponent<TutorialSimulationController>();
+            sim.Configure(null, null, null, progressSync, null, null);
+            sim.BindPlayerForTest(combatant);
+
+            sim.BeginStageMachineForTest(TutorialStage.MoveAndAim);
+            Assert.IsTrue(sim.IsRunning);
+            Assert.IsTrue(progressSync.SuppressPersistence);
+            Assert.AreEqual(TutorialStage.MoveAndAim, sim.CurrentStage);
+            Assert.AreEqual(15, combatant.Level);
+
+            // Live class switching inside training
+            sim.SelectTutorialClass(CharacterClassType.Hellblade);
+            Assert.AreEqual(CharacterClassType.Hellblade, combatant.ClassType);
+            Assert.AreEqual(15, combatant.Level);
+
+            // Stage 1 -> 2 (2 waypoints: left then right)
+            sim.NotifyWaypointReachedForTest();
+            Assert.AreEqual(TutorialStage.MoveAndAim, sim.CurrentStage);
+            sim.NotifyWaypointReachedForTest();
+            Assert.AreEqual(TutorialStage.PrimaryAttackAndEmber, sim.CurrentStage);
+
+            // Stage 2 -> 3 (3 primary hits)
+            sim.NotifySkillHitForTest(SkillSlot.Primary);
+            sim.NotifySkillHitForTest(SkillSlot.Primary);
+            sim.NotifySkillHitForTest(SkillSlot.Primary);
+            Assert.AreEqual(TutorialStage.CoreAndActiveSkills, sim.CurrentStage);
+
+            // Stage 3 -> 4 (Core + Q/E skill)
+            sim.NotifySkillReleasedForTest(SkillSlot.Core);
+            sim.NotifySkillReleasedForTest(SkillSlot.Skill1);
+            Assert.AreEqual(TutorialStage.DodgeRedTelegraph, sim.CurrentStage);
+
+            // Stage 4 -> 5 (2 dodges)
+            sim.NotifyTelegraphDodgedForTest();
+            sim.NotifyTelegraphDodgedForTest();
+            Assert.AreEqual(TutorialStage.PotionAndEmberShrine, sim.CurrentStage);
+
+            // Stage 5 -> 6 (Potion + Shrine)
+            sim.NotifyPotionDrunkForTest();
+            sim.NotifyShrineActivatedForTest();
+            Assert.AreEqual(TutorialStage.LiveCombatAshHusks, sim.CurrentStage);
+
+            // Stage 6 -> 7 (2 Ash Husks killed)
+            sim.NotifyEnemyKilledForTest();
+            sim.NotifyEnemyKilledForTest();
+            Assert.AreEqual(TutorialStage.LootAndEquipGear, sim.CurrentStage);
+
+            // Stage 7 -> 8 (Loot + Equip)
+            sim.NotifyLootPickedUpForTest();
+            sim.NotifyGearEquippedForTest();
+            Assert.AreEqual(TutorialStage.ExtractionPortal, sim.CurrentStage);
+
+            // Stage 8 -> Completed
+            sim.NotifyPortalActivatedForTest();
+            Assert.AreEqual(TutorialStage.Completed, sim.CurrentStage);
+            Assert.AreEqual(TutorialSimulationController.TotalStages, sim.CompletedStepCount);
+
+            sim.EndSimulation();
+            Assert.IsFalse(sim.IsRunning);
         }
     }
 }

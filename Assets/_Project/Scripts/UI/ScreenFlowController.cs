@@ -111,6 +111,7 @@ namespace Eldoria.UI
         private bool isSessionRequestInFlight;
         private bool showingSelfHostLoginPanel;
         private bool showingCreateHeroPanel;
+        private bool isTutorialSimulationActive;
         private int pendingDeleteConfirmSlot = -1;
         private float pendingJoinTimeout;
         private string pendingJoinAddress = string.Empty;
@@ -128,10 +129,13 @@ namespace Eldoria.UI
 
         public Func<bool> ExternalModalBlockingCheck { get; set; }
         public event Action BeforeDisconnectOrLogout;
+        public event Action TutorialSimulationStarted;
+        public event Action TutorialSimulationExited;
 
         public GameScreenId CurrentScreen => currentScreen;
         public SessionLaunchMode ActiveLaunchMode => activeLaunchMode;
         public bool IsShowingSelfHostLoginPanel => showingSelfHostLoginPanel;
+        public bool IsTutorialSimulationActive => isTutorialSimulationActive;
 
         public void Configure(
             GameObject login,
@@ -440,6 +444,8 @@ namespace Eldoria.UI
 
         private void HandleHubToggleHotkey()
         {
+            if (isTutorialSimulationActive)
+                return;
             if (currentScreen != GameScreenId.Hub && currentScreen != GameScreenId.Combat)
                 return;
 
@@ -534,6 +540,9 @@ namespace Eldoria.UI
 
         public void ToggleHubOverlay()
         {
+            if (isTutorialSimulationActive)
+                return;
+
             if (currentScreen == GameScreenId.Hub)
             {
                 CloseHubToWorld();
@@ -649,6 +658,12 @@ namespace Eldoria.UI
 
         public void OnSanctuaryButtonClicked()
         {
+            if (isTutorialSimulationActive)
+            {
+                ExitTutorialSimulationClicked();
+                return;
+            }
+
             if (currentScreen == GameScreenId.Hub)
             {
                 CloseHubToWorld();
@@ -673,7 +688,16 @@ namespace Eldoria.UI
             if (isSessionRequestInFlight)
                 return;
 
-            BeforeDisconnectOrLogout?.Invoke();
+            if (isTutorialSimulationActive)
+            {
+                isTutorialSimulationActive = false;
+                TutorialSimulationExited?.Invoke();
+            }
+            else
+            {
+                BeforeDisconnectOrLogout?.Invoke();
+            }
+
             CancelPendingClientJoin();
             cachedHostLanIp = string.Empty;
             showingSelfHostLoginPanel = false;
@@ -689,7 +713,16 @@ namespace Eldoria.UI
 
         public void ExitGameClicked()
         {
-            BeforeDisconnectOrLogout?.Invoke();
+            if (isTutorialSimulationActive)
+            {
+                isTutorialSimulationActive = false;
+                TutorialSimulationExited?.Invoke();
+            }
+            else
+            {
+                BeforeDisconnectOrLogout?.Invoke();
+            }
+
             CancelPendingClientJoin();
             cachedHostLanIp = string.Empty;
             showingSelfHostLoginPanel = false;
@@ -708,6 +741,47 @@ namespace Eldoria.UI
 #else
             Application.Quit();
 #endif
+        }
+
+        public void StartTutorialSimulationClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            CancelPendingClientJoin();
+            FindFirstObjectByType<TutorialOverlayUI>(FindObjectsInactive.Include)?.Close();
+            SetActiveSafe(dungeonConnectSubPanel, false);
+            showingSelfHostLoginPanel = false;
+            isTutorialSimulationActive = true;
+            activeLaunchMode = SessionLaunchMode.OfflineSolo;
+
+            sessionController?.StartOfflineSandbox();
+            zoneRouter?.TravelToZone(ZoneId.SanctuaryOfCinders);
+            pvpController?.SetCurrentZone(ZoneId.SanctuaryOfCinders);
+            ShowScreen(GameScreenId.Combat);
+            TutorialSimulationStarted?.Invoke();
+        }
+
+        public void ExitTutorialSimulationClicked()
+        {
+            if (!isTutorialSimulationActive)
+            {
+                ReturnToLoginDisconnected();
+                return;
+            }
+
+            isTutorialSimulationActive = false;
+            TutorialSimulationExited?.Invoke();
+            CancelPendingClientJoin();
+            cachedHostLanIp = string.Empty;
+            pendingSyncZoneToHost = false;
+            showingSelfHostLoginPanel = false;
+            showingCreateHeroPanel = false;
+            pendingDeleteConfirmSlot = -1;
+            SetActiveSafe(dungeonConnectSubPanel, false);
+            sessionController?.Shutdown();
+            ShowScreen(GameScreenId.Login);
+            RefreshLoginPanels();
         }
 
         private async System.Threading.Tasks.Task ExecuteAccountAuthAsync(bool isRegister)
@@ -1582,6 +1656,12 @@ namespace Eldoria.UI
 
         public void ReturnToLoginDisconnected()
         {
+            if (isTutorialSimulationActive)
+            {
+                ExitTutorialSimulationClicked();
+                return;
+            }
+
             BeforeDisconnectOrLogout?.Invoke();
             cachedHostLanIp = string.Empty;
             pendingClientJoin = false;

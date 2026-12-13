@@ -101,6 +101,7 @@ namespace Eldoria.Integration.Editor
             FloatingDamageNumbersController floatingNumbers = null;
             MinimapController minimap = null;
             PlayerProgressSyncController progressSync = null;
+            TutorialSimulationController tutorialSim = null;
 
             if (!forDedicatedServer)
             {
@@ -110,6 +111,7 @@ namespace Eldoria.Integration.Editor
                 floatingNumbers = integrationRoot.AddComponent<FloatingDamageNumbersController>();
                 minimap = integrationRoot.AddComponent<MinimapController>();
                 progressSync = integrationRoot.AddComponent<PlayerProgressSyncController>();
+                tutorialSim = integrationRoot.AddComponent<TutorialSimulationController>();
             }
 
             var bootstrap = Object.FindFirstObjectByType<M2DungeonBootstrap>(FindObjectsInactive.Include);
@@ -176,11 +178,13 @@ namespace Eldoria.Integration.Editor
             {
                 overlay.Configure(flow, settings, quickTestDock, bootstrap, mapMode, bagOverlay, lootPopupOverlay, lootSync);
                 minimap.Configure(flow, router, settings, overlay, bootstrap, mapMode, remoteAllies, enemySync);
+                TutorialOverlayUI tutorialOverlay = Object.FindFirstObjectByType<TutorialOverlayUI>(FindObjectsInactive.Include);
+                tutorialSim.Configure(flow, bootstrap, mapMode, progressSync, tutorialOverlay, bagOverlay);
             }
 
             bridge.Configure(
                 bootstrap, mapMode, flow, router, pvp, settings, avatar, audio,
-                bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers, enemySync, minimap, lootSync, progressSync);
+                bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers, enemySync, minimap, lootSync, progressSync, tutorialSim);
 
             if (forDedicatedServer)
                 StripClientOnlyPresentationForDedicatedServer();

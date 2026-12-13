@@ -160,7 +160,7 @@ namespace Eldoria.UI.Editor
             BuildSettingsOverlay(canvasGo, font, boldFont, uiSprite, settingsOverlay, settingsMgr, screenFlow, tutorialOverlay);
             BuildSeasonalOverlay(canvasGo, font, boldFont, seasonOverlay, seasonMgr, avatar);
             BuildCreditsOverlay(canvasGo, font, boldFont, creditsOverlay);
-            BuildTutorialOverlay(canvasGo, font, boldFont, ResolveSolidWhiteSprite(), tutorialOverlay);
+            BuildTutorialOverlay(canvasGo, font, boldFont, ResolveSolidWhiteSprite(), tutorialOverlay, screenFlow);
 
             selectScreen.SetActive(false);
             hubScreen.SetActive(false);
@@ -244,7 +244,7 @@ namespace Eldoria.UI.Editor
 
             Button authTutorialBtn = CreateButton(authPanel, "Btn_AuthTutorial", "Tutorial", BtnSecondary, boldFont, null, new Vector2(-205.5f, -132f), new Vector2(128f, 44f));
             AddFrameOutline(authTutorialBtn.gameObject, BronzeTrim, 1.2f);
-            UnityEventTools.AddVoidPersistentListener(authTutorialBtn.onClick, tutorial.Open);
+            UnityEventTools.AddVoidPersistentListener(authTutorialBtn.onClick, flow.StartTutorialSimulationClicked);
 
             Button authOptionsBtn = CreateButton(authPanel, "Btn_AuthOptions", "Settings", BtnSecondary, boldFont, null, new Vector2(-68.5f, -132f), new Vector2(128f, 44f));
             AddFrameOutline(authOptionsBtn.gameObject, BronzeTrim, 1.2f);
@@ -289,7 +289,7 @@ namespace Eldoria.UI.Editor
             Text tutLbl = tutorialBtn.GetComponentInChildren<Text>();
             if (tutLbl != null) tutLbl.fontSize = 15;
             AddFrameOutline(tutorialBtn.gameObject, BronzeTrim, 1.4f);
-            UnityEventTools.AddVoidPersistentListener(tutorialBtn.onClick, tutorial.Open);
+            UnityEventTools.AddVoidPersistentListener(tutorialBtn.onClick, flow.StartTutorialSimulationClicked);
 
             Button optionsBtn = CreateButton(mainPlaySubPanel, "Btn_Options", "Settings", BtnSecondary, boldFont, null, new Vector2(-163f, -104f), new Vector2(154f, 40f));
             AddFrameOutline(optionsBtn.gameObject, BronzeTrim, 1.2f);
@@ -1177,7 +1177,7 @@ namespace Eldoria.UI.Editor
         }
 
         private static void BuildTutorialOverlay(
-            GameObject canvas, Font font, Font boldFont, Sprite solidSprite, TutorialOverlayUI tutorial)
+            GameObject canvas, Font font, Font boldFont, Sprite solidSprite, TutorialOverlayUI tutorial, ScreenFlowController flow)
         {
             GameObject panel = CreatePanel(canvas, "Overlay_Tutorial", new Color(0.02f, 0.03f, 0.05f, 0.88f), null);
             GameObject card = CreateAnchoredBox(panel, "TutorialCard", new Vector2(880f, 620f), PanelCard, null);
@@ -1280,18 +1280,23 @@ namespace Eldoria.UI.Editor
             scroll.verticalScrollbar = scrollbar;
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
 
-            Button prevBtn = CreateButton(card, "Btn_TutorialPrev", "< Previous", BtnSecondary, boldFont, null, new Vector2(-318f, -252f), new Vector2(160f, 42f));
+            Button prevBtn = CreateButton(card, "Btn_TutorialPrev", "< Previous", BtnSecondary, boldFont, null, new Vector2(-328f, -252f), new Vector2(136f, 42f));
             AddFrameOutline(prevBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(prevBtn.onClick, tutorial.PreviousPage);
 
-            Text pageCounter = CreateLabel(card, "Txt_TutorialPage", "Page 1 / 4", 13, TextMuted, boldFont, new Vector2(-130f, -252f), new Vector2(150f, 32f));
+            Text pageCounter = CreateLabel(card, "Txt_TutorialPage", "Page 1 / 4", 13, TextMuted, boldFont, new Vector2(-192f, -252f), new Vector2(120f, 32f));
 
-            Button nextBtn = CreateButton(card, "Btn_TutorialNext", "Next >", BtnSecondary, boldFont, null, new Vector2(58f, -252f), new Vector2(160f, 42f));
+            Button nextBtn = CreateButton(card, "Btn_TutorialNext", "Next >", BtnSecondary, boldFont, null, new Vector2(-56f, -252f), new Vector2(136f, 42f));
             AddFrameOutline(nextBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(nextBtn.onClick, tutorial.NextPage);
 
-            Button closeTutBtn = CreateButton(card, "Btn_TutorialClose", "Close", BtnPrimary, boldFont, null, new Vector2(308f, -252f), new Vector2(180f, 42f));
-            AddFrameOutline(closeTutBtn.gameObject, GoldTrim, 1.4f);
+            Button startSimBtn = CreateButton(card, "Btn_TutorialStartSim", "Start Training", BtnPrimary, boldFont, null, new Vector2(124f, -252f), new Vector2(192f, 42f));
+            AddFrameOutline(startSimBtn.gameObject, GoldTrim, 1.4f);
+            UnityEventTools.AddVoidPersistentListener(startSimBtn.onClick, tutorial.Close);
+            UnityEventTools.AddVoidPersistentListener(startSimBtn.onClick, flow.StartTutorialSimulationClicked);
+
+            Button closeTutBtn = CreateButton(card, "Btn_TutorialClose", "Close", BtnSecondary, boldFont, null, new Vector2(316f, -252f), new Vector2(160f, 42f));
+            AddFrameOutline(closeTutBtn.gameObject, BronzeTrim, 1.2f);
             UnityEventTools.AddVoidPersistentListener(closeTutBtn.onClick, tutorial.Close);
 
             tutorial.Configure(panel, sectionTitle, bodyText, pageCounter, tabBtns, tabBgs, tabBorders, prevBtn, nextBtn, scroll);

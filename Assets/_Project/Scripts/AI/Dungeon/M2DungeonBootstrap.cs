@@ -511,6 +511,13 @@ namespace Eldoria.AI.Dungeon
             M2MapModeController mapCtrl = FindAnyObjectByType<M2MapModeController>();
             SandboxMapMode mode = mapCtrl != null ? mapCtrl.CurrentMode : SandboxMapMode.ForgottenCryptDungeon;
 
+            if (mode == SandboxMapMode.TutorialArena)
+            {
+                playerCombatant?.Revive(1f);
+                playerCombatant?.RefillPotion(PlayerCombatant.MaxPotionCharges);
+                return;
+            }
+
             if (mode == SandboxMapMode.EntranceHub)
             {
                 mapCtrl?.SwitchToHub();

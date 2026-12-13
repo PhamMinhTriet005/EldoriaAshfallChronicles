@@ -555,6 +555,12 @@ namespace Eldoria.Integration
                 return;
             }
 
+            if (mode == SandboxMapMode.TutorialArena)
+            {
+                BakeStaticBoxTerrain(new Rect(-10f, -7.5f, 20f, 15f));
+                return;
+            }
+
             Grid targetGrid = null;
             if (m2Bootstrap != null)
             {

@@ -774,5 +774,70 @@ namespace Eldoria.M3.Tests
                 Object.DestroyImmediate(rootGo);
             }
         }
+
+        [Test]
+        public void ScreenFlowController_TutorialSimulationStartAndExit_KeepRealSavesUntouched()
+        {
+            var rootGo = new GameObject("TutorialFlowTestRoot");
+            try
+            {
+                var nmGo = new GameObject("TestNetworkManager");
+                nmGo.transform.SetParent(rootGo.transform, false);
+                var session = nmGo.AddComponent<NetworkSessionController>();
+
+                var loginGo = new GameObject("Screen_Login");
+                loginGo.transform.SetParent(rootGo.transform, false);
+                var charSelectGo = new GameObject("Screen_CharacterSelect");
+                charSelectGo.transform.SetParent(rootGo.transform, false);
+                var hubGo = new GameObject("Screen_Hub");
+                hubGo.transform.SetParent(rootGo.transform, false);
+                var combatGo = new GameObject("Screen_Combat");
+                combatGo.transform.SetParent(rootGo.transform, false);
+                var rewardGo = new GameObject("Screen_RewardSummary");
+                rewardGo.transform.SetParent(rootGo.transform, false);
+
+                var flow = rootGo.AddComponent<ScreenFlowController>();
+                flow.Configure(loginGo, charSelectGo, hubGo, combatGo, rewardGo, session, null, null, null, null, null, null, null, null);
+                flow.ShowScreen(GameScreenId.Login);
+
+                int startedCount = 0;
+                int exitedCount = 0;
+                int beforeDisconnectSaveCalls = 0;
+                flow.TutorialSimulationStarted += () => startedCount++;
+                flow.TutorialSimulationExited += () => exitedCount++;
+                flow.BeforeDisconnectOrLogout += () => beforeDisconnectSaveCalls++;
+
+                flow.StartTutorialSimulationClicked();
+                Assert.That(startedCount, Is.EqualTo(1));
+                Assert.IsTrue(flow.IsTutorialSimulationActive);
+                Assert.That(flow.CurrentScreen, Is.EqualTo(GameScreenId.Combat));
+                Assert.That(flow.ActiveLaunchMode, Is.EqualTo(SessionLaunchMode.OfflineSolo));
+
+                // [M] / Hub toggle must remain locked during tutorial simulation.
+                flow.ToggleHubOverlay();
+                Assert.That(flow.CurrentScreen, Is.EqualTo(GameScreenId.Combat));
+
+                // Exiting tutorial must not flush tutorial hero state over real account saves.
+                flow.ExitTutorialSimulationClicked();
+                Assert.That(exitedCount, Is.EqualTo(1));
+                Assert.IsFalse(flow.IsTutorialSimulationActive);
+                Assert.That(beforeDisconnectSaveCalls, Is.EqualTo(0));
+                Assert.That(flow.CurrentScreen, Is.EqualTo(GameScreenId.Login));
+
+                // Even ExitGameClicked while in tutorial skips BeforeDisconnectOrLogout save flush.
+                int quitCalls = 0;
+                ScreenFlowController.QuitApplicationOverrideForTests = () => quitCalls++;
+                flow.StartTutorialSimulationClicked();
+                flow.ExitGameClicked();
+                Assert.That(beforeDisconnectSaveCalls, Is.EqualTo(0));
+                Assert.That(quitCalls, Is.EqualTo(1));
+                Assert.IsFalse(flow.IsTutorialSimulationActive);
+            }
+            finally
+            {
+                ScreenFlowController.QuitApplicationOverrideForTests = null;
+                Object.DestroyImmediate(rootGo);
+            }
+        }
     }
 }

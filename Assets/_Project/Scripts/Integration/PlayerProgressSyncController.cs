@@ -35,6 +35,7 @@ namespace Eldoria.Integration
         private static List<ItemBaseData> cachedItemCatalog;
 
         public bool HasRestoredActiveProfile => hasRestoredForActiveProfile;
+        public bool SuppressPersistence { get; set; }
 
         public void Bind(
             PlayerCombatant pc,
@@ -77,6 +78,9 @@ namespace Eldoria.Integration
 
         public bool TryRestoreActiveProfileIfNeeded(NetworkPlayerAvatar activeAvatar, bool ignoreMenuScreenCheck = false)
         {
+            if (SuppressPersistence)
+                return false;
+
             boundAvatar = activeAvatar != null ? activeAvatar : boundAvatar;
             PlayerSaveProfile profile = AccountSaveRepository.ActiveProfile;
             if (profile == null || !profile.HasSavedCharacter)
@@ -102,6 +106,8 @@ namespace Eldoria.Integration
 
         public void SaveNow(bool immediate = true)
         {
+            if (SuppressPersistence)
+                return;
             if (!hasRestoredForActiveProfile)
                 return;
             if (combatant == null || wallet == null || inventory == null || progression == null)
@@ -133,7 +139,7 @@ namespace Eldoria.Integration
 
         private void Update()
         {
-            if (!hasRestoredForActiveProfile || !dirty || isRestoring)
+            if (SuppressPersistence || !hasRestoredForActiveProfile || !dirty || isRestoring)
                 return;
 
             saveTimer -= Time.unscaledDeltaTime;
@@ -143,13 +149,15 @@ namespace Eldoria.Integration
 
         private void OnApplicationPause(bool paused)
         {
+            if (SuppressPersistence)
+                return;
             if (paused && hasRestoredForActiveProfile && dirty)
                 SaveNow(immediate: true);
         }
 
         private void OnApplicationQuit()
         {
-            if (!hasRestoredForActiveProfile)
+            if (SuppressPersistence || !hasRestoredForActiveProfile)
                 return;
             if (combatant != null && AccountSaveRepository.ActiveProfile != null && AccountSaveRepository.ActiveProfile.HasSavedCharacter)
                 SaveNow(immediate: true);
@@ -209,7 +217,7 @@ namespace Eldoria.Integration
 
         private void HandleProgressChanged()
         {
-            if (isRestoring || !hasRestoredForActiveProfile || AccountSaveRepository.ActiveProfile == null || !AccountSaveRepository.ActiveProfile.HasSavedCharacter)
+            if (SuppressPersistence || isRestoring || !hasRestoredForActiveProfile || AccountSaveRepository.ActiveProfile == null || !AccountSaveRepository.ActiveProfile.HasSavedCharacter)
                 return;
             dirty = true;
             saveTimer = AutoSaveDebounceSeconds;

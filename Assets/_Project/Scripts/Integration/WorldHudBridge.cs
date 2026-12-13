@@ -47,6 +47,7 @@ namespace Eldoria.Integration
         [SerializeField] private NetworkLootSyncController lootSync;
         [SerializeField] private MinimapController minimap;
         [SerializeField] private PlayerProgressSyncController progressSync;
+        [SerializeField] private TutorialSimulationController tutorialSim;
 
         private PlayerCombatant combatant;
         private PlayerController controller;
@@ -63,6 +64,7 @@ namespace Eldoria.Integration
         private bool bound;
         private bool wasCombatScreen;
         private bool wasHubScreen;
+        private bool wasInTutorial;
         private bool worldSuspendedForMenu;
         private bool needsWorldWakeSwitch;
         private bool wasBossActive;
@@ -126,7 +128,8 @@ namespace Eldoria.Integration
             NetworkEnemySyncController enemySyncCtrl = null,
             MinimapController minimapCtrl = null,
             NetworkLootSyncController lootSyncCtrl = null,
-            PlayerProgressSyncController progressSyncCtrl = null)
+            PlayerProgressSyncController progressSyncCtrl = null,
+            TutorialSimulationController tutorialSimCtrl = null)
         {
             m2Bootstrap = bootstrap;
             mapModeController = mapMode;
@@ -145,6 +148,7 @@ namespace Eldoria.Integration
             lootSync = lootSyncCtrl;
             minimap = minimapCtrl;
             progressSync = progressSyncCtrl;
+            tutorialSim = tutorialSimCtrl;
             if (enemySync != null)
                 enemySync.Configure(zoneRouter);
             if (lootSync != null)
@@ -210,8 +214,20 @@ namespace Eldoria.Integration
 
         private void HandleBeforeDisconnectOrLogout()
         {
-            progressSync?.SaveNow(immediate: true);
-            progressSync?.ResetRestoreState();
+            if (wasInTutorial || (tutorialSim != null && tutorialSim.IsRunning) || (screenFlow != null && screenFlow.IsTutorialSimulationActive))
+            {
+                tutorialSim?.EndSimulation();
+                wasInTutorial = false;
+            }
+
+            if (progressSync != null)
+            {
+                if (!progressSync.SuppressPersistence)
+                    progressSync.SaveNow(immediate: true);
+                progressSync.SuppressPersistence = false;
+                progressSync.ResetRestoreState();
+            }
+
             lastAppliedAvatarClass = null;
             wasCombatScreen = false;
             wasHubScreen = false;
@@ -260,6 +276,7 @@ namespace Eldoria.Integration
             GameScreenId currentScreen = screenFlow != null ? screenFlow.CurrentScreen : GameScreenId.Combat;
             bool inCombat = currentScreen == GameScreenId.Combat;
             bool inHubMenu = currentScreen == GameScreenId.Hub;
+            bool inTutorial = screenFlow != null && screenFlow.IsTutorialSimulationActive && inCombat;
             bool worldVisible = inCombat || inHubMenu;
 
             if (!worldVisible)
@@ -281,15 +298,70 @@ namespace Eldoria.Integration
 
             bool typingInUi = IsTypingInInputField();
             bool settingsOpen = settingsOverlay != null && settingsOverlay.IsOpen;
-            bool overlayBlocking = worldOverlay != null && worldOverlay.IsBlockingCombatInput;
+            bool overlayBlocking = (worldOverlay != null && worldOverlay.IsBlockingCombatInput)
+                || (tutorialSim != null && tutorialSim.IsBlockingInput);
 
             controller.ReadLocalInput = inCombat && !typingInUi && !settingsOpen && !overlayBlocking;
-            combatant.PvPEnabled = pvpController != null && pvpController.IsPvPEnabled;
+            combatant.PvPEnabled = !inTutorial && pvpController != null && pvpController.IsPvPEnabled;
             if (activeAvatar != null)
             {
                 combatant.ClientId = activeAvatar.NetworkOwnerClientId;
                 if (CombatantFactionField != null && combatant.Faction != activeAvatar.Faction)
                     CombatantFactionField.SetValue(combatant, activeAvatar.Faction);
+            }
+
+            if (inTutorial)
+            {
+                if (!wasInTutorial)
+                {
+                    if (progressSync != null)
+                    {
+                        if (!progressSync.SuppressPersistence)
+                            progressSync.SaveNow(immediate: true);
+                        progressSync.SuppressPersistence = true;
+                    }
+
+                    ClearDungeonEncounterResidue();
+                    floatingDamageNumbers?.ClearAll();
+                    minimap?.InvalidateTerrainCache();
+                    mapModeController?.SwitchToTutorialArena();
+                    if (tutorialSim == null)
+                        tutorialSim = GetComponent<TutorialSimulationController>();
+                    tutorialSim?.BeginSimulation();
+                    wasInTutorial = true;
+                    wasCombatScreen = false;
+                    wasHubScreen = false;
+                    PushCombatantVitals(activeAvatar, force: true);
+                    PushSkillSlots(force: true);
+                }
+
+                if (remoteAllies != null)
+                    remoteAllies.UpdateContext(null, Vector3.zero, false);
+                if (floatingDamageNumbers != null)
+                    floatingDamageNumbers.SetWorldVisible(true);
+
+                HandleIntegrationHotkeys(activeAvatar, typingInUi, settingsOpen, allowDungeonReset: false);
+                PushCombatantVitals(activeAvatar, force: false);
+                PushSkillSlots(force: false);
+                PushActiveBossStatus();
+                UpdateFloatingBubblePosition();
+                return;
+            }
+
+            if (wasInTutorial)
+            {
+                tutorialSim?.EndSimulation();
+                wasInTutorial = false;
+                lastAppliedAvatarClass = null;
+                wasCombatScreen = false;
+                wasHubScreen = false;
+                if (progressSync != null)
+                {
+                    progressSync.SuppressPersistence = false;
+                    progressSync.ResetRestoreState();
+                    if (!IsDedicatedHeadlessServer() && (sessionController == null || !sessionController.IsDedicatedServerMode))
+                        progressSync.TryRestoreActiveProfileIfNeeded(activeAvatar);
+                }
             }
 
             SyncDungeonDeathRuleForActiveZone();
@@ -607,6 +679,18 @@ namespace Eldoria.Integration
             wasHubScreen = false;
             nonDungeonRespawnTimer = -1f;
 
+            if (wasInTutorial || (tutorialSim != null && tutorialSim.IsRunning))
+            {
+                tutorialSim?.EndSimulation();
+                wasInTutorial = false;
+                lastAppliedAvatarClass = null;
+                if (progressSync != null)
+                {
+                    progressSync.SuppressPersistence = false;
+                    progressSync.ResetRestoreState();
+                }
+            }
+
             worldOverlay?.CloseAllModalsForMenu();
             ClearDungeonEncounterResidue();
             mapModeController?.SuspendAllWorldsForTitleScreen();
@@ -821,7 +905,7 @@ namespace Eldoria.Integration
             };
         }
 
-        private void HandleIntegrationHotkeys(NetworkPlayerAvatar activeAvatar, bool typingInUi, bool settingsOpen)
+        private void HandleIntegrationHotkeys(NetworkPlayerAvatar activeAvatar, bool typingInUi, bool settingsOpen, bool allowDungeonReset = true)
         {
             if (typingInUi || settingsOpen)
                 return;
@@ -839,7 +923,7 @@ namespace Eldoria.Integration
                     quickTestDock.SetActive(!quickTestDock.activeSelf);
             }
 
-            if (kb.f5Key.wasPressedThisFrame)
+            if (allowDungeonReset && kb.f5Key.wasPressedThisFrame)
             {
                 bool isClientOnly = activeAvatar != null && activeAvatar.IsNetworkSpawned && !IsServerListening();
                 if (!isClientOnly)

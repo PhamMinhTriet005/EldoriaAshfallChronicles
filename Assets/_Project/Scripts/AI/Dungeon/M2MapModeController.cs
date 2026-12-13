@@ -9,7 +9,8 @@ namespace Eldoria.AI.Dungeon
     {
         EntranceHub,
         ForgottenCryptDungeon,
-        ContestedFrontierOpenMap
+        ContestedFrontierOpenMap,
+        TutorialArena
     }
 
     /// <summary>
@@ -24,6 +25,7 @@ namespace Eldoria.AI.Dungeon
         private M2DungeonBootstrap bootstrap;
         private OpenWorldZonePopulator openWorldPopulator;
         private M2EntranceHubBuilder hubBuilder;
+        private M2TutorialArenaBuilder tutorialArenaBuilder;
 
         public SandboxMapMode CurrentMode { get; private set; } = SandboxMapMode.EntranceHub;
         public bool AllowF9Shortcut { get; set; } = true;
@@ -35,6 +37,8 @@ namespace Eldoria.AI.Dungeon
             if (openWorldPopulator == null) openWorldPopulator = gameObject.AddComponent<OpenWorldZonePopulator>();
             hubBuilder = GetComponent<M2EntranceHubBuilder>();
             if (hubBuilder == null) hubBuilder = gameObject.AddComponent<M2EntranceHubBuilder>();
+            tutorialArenaBuilder = GetComponent<M2TutorialArenaBuilder>();
+            if (tutorialArenaBuilder == null) tutorialArenaBuilder = gameObject.AddComponent<M2TutorialArenaBuilder>();
         }
 
         private void Update()
@@ -55,6 +59,7 @@ namespace Eldoria.AI.Dungeon
 
             M2DungeonBootstrap.ClearTransientWorldObjects();
             hubBuilder?.SetHubActive(false);
+            tutorialArenaBuilder?.SetArenaActive(false);
             openWorldPopulator?.SetOpenWorldActive(false);
             if (bootstrap != null && bootstrap.OpenMapGrid != null)
                 bootstrap.OpenMapGrid.gameObject.SetActive(false);
@@ -80,6 +85,7 @@ namespace Eldoria.AI.Dungeon
 
             CurrentMode = SandboxMapMode.EntranceHub;
             M2DungeonBootstrap.ClearTransientWorldObjects();
+            tutorialArenaBuilder?.SetArenaActive(false);
             openWorldPopulator?.SetOpenWorldActive(false);
             if (bootstrap.OpenMapGrid != null) bootstrap.OpenMapGrid.gameObject.SetActive(false);
             bootstrap.SetDungeonContentActive(false);
@@ -106,6 +112,7 @@ namespace Eldoria.AI.Dungeon
             CurrentMode = SandboxMapMode.ContestedFrontierOpenMap;
             M2DungeonBootstrap.ClearTransientWorldObjects();
             hubBuilder?.SetHubActive(false);
+            tutorialArenaBuilder?.SetArenaActive(false);
             bootstrap.SetDungeonContentActive(false);
 
             bootstrap.OpenMapGrid.gameObject.SetActive(true);
@@ -134,6 +141,7 @@ namespace Eldoria.AI.Dungeon
             CurrentMode = SandboxMapMode.ForgottenCryptDungeon;
             M2DungeonBootstrap.ClearTransientWorldObjects();
             hubBuilder?.SetHubActive(false);
+            tutorialArenaBuilder?.SetArenaActive(false);
             openWorldPopulator?.SetOpenWorldActive(false);
 
             if (bootstrap.OpenMapGrid != null) bootstrap.OpenMapGrid.gameObject.SetActive(false);
@@ -147,6 +155,32 @@ namespace Eldoria.AI.Dungeon
             TeleportPlayerTo(Vector2.zero);
             DungeonRunManager.Active?.NotifyZoneEntered(1, "Forgotten Crypt · Zone 1: Exploration & Approach");
             CombatEvents.RaiseStatusBanner("Entered Forgotten Crypt (5-Zone Dungeon)! Clear Zone 1 to unlock the progression gate.");
+        }
+
+        public void SwitchToTutorialArena()
+        {
+            if (bootstrap == null) bootstrap = FindAnyObjectByType<M2DungeonBootstrap>();
+            if (bootstrap == null) return;
+
+            CurrentMode = SandboxMapMode.TutorialArena;
+            M2DungeonBootstrap.ClearTransientWorldObjects();
+            hubBuilder?.SetHubActive(false);
+            openWorldPopulator?.SetOpenWorldActive(false);
+            if (bootstrap.OpenMapGrid != null) bootstrap.OpenMapGrid.gameObject.SetActive(false);
+            bootstrap.SetDungeonContentActive(false);
+
+            if (tutorialArenaBuilder == null) tutorialArenaBuilder = gameObject.AddComponent<M2TutorialArenaBuilder>();
+            tutorialArenaBuilder.SetArenaActive(true);
+            M2DungeonBootstrap.ConfigureAStarGrid(Vector3.zero, 22, 17);
+
+            if (DifficultyScaler.Active != null)
+            {
+                DifficultyScaler.Active.Mode = ScalingMode.InstancedDungeon;
+            }
+
+            TeleportPlayerTo(new Vector2(0f, -1.5f));
+            bootstrap.PlayerCombatant?.RefillPotion(PlayerCombatant.MaxPotionCharges);
+            DungeonRunManager.Active?.NotifyZoneEntered(0, "Proving Grounds (Interactive Tutorial)");
         }
 
         private void TeleportPlayerTo(Vector2 pos)
