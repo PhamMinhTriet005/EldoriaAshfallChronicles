@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using Eldoria.Combat.Loot;
 using Eldoria.Core;
 using Eldoria.Gameplay;
@@ -17,24 +18,34 @@ namespace Eldoria.Combat.Inventory
 
     /// <summary>
     /// World pickup implementing IInteractable (G key via PlayerController) with GDD §6.1/6.2
-    /// vertical rarity beams (White, Blue, Gold #F4C430, Ember Orange #FF6B1A) and auto-pickup for currencies/orbs.
+    /// vertical rarity beams (White, Blue, Gold #F4C430, Ember Orange #FF6B1A), auto-pickup for
+    /// currencies/orbs, tiered despawn lifetimes, and a global floor cap to keep grinding maps clean.
     /// </summary>
     [DisallowMultipleComponent]
     public class WorldLootDrop : MonoBehaviour, IInteractable
     {
         public const float DefaultOwnershipLockSeconds = 10f;
+        public const float CommonLifetimeSeconds = 60f;
+        public const float RareLifetimeSeconds = 90f;
+        public const float LegendaryLifetimeSeconds = 120f;
+        public const float DespawnWarningSeconds = 8f;
+        public const int MaxActiveFloorDrops = 48;
 
+        private static readonly List<WorldLootDrop> ActiveDrops = new List<WorldLootDrop>(64);
         private static Sprite fallbackIconSprite;
         private static Sprite beamSprite;
 
         [SerializeField] private WorldDropKind dropKind = WorldDropKind.GearItem;
         [SerializeField] private int currencyAmount;
         [SerializeField] private float autoPickupRadius = 1.15f;
+        [SerializeField] private float lifetimeSeconds = CommonLifetimeSeconds;
         [SerializeField] private AudioClip pickupClip;
 
         private ItemInstance item;
         private SpriteRenderer iconRenderer;
         private SpriteRenderer beamRenderer;
+        private Color baseIconColor = Color.white;
+        private Color baseBeamColor = Color.white;
         private float spawnTime;
         private Vector2 startPos;
         private Vector2 targetPos;
@@ -46,11 +57,14 @@ namespace Eldoria.Combat.Inventory
             OnInteractIntercept = null;
             ResolveLocalClientId = null;
             ArePartyMatesResolver = null;
+            MaxActiveDropsOverrideForTests = -1;
+            ActiveDrops.Clear();
         }
 
         public static System.Func<WorldLootDrop, bool> OnInteractIntercept;
         public static System.Func<ulong> ResolveLocalClientId;
         public static System.Func<ulong, ulong, bool> ArePartyMatesResolver;
+        public static int MaxActiveDropsOverrideForTests { get; set; } = -1;
 
         public ulong OwnerClientId { get; private set; }
         public string OwnerName { get; private set; } = string.Empty;
@@ -64,6 +78,47 @@ namespace Eldoria.Combat.Inventory
         public int CurrencyAmount => currencyAmount;
         public CurrencyType Currency => dropKind == WorldDropKind.UnstableEmber ? CurrencyType.UnstableEmber : CurrencyType.AshShards;
         public bool IsConsumed => consumed;
+        public float LifetimeSeconds => lifetimeSeconds;
+        public float RemainingLifetimeSeconds => lifetimeSeconds > 0f ? Mathf.Max(0f, (spawnTime + lifetimeSeconds) - Time.time) : float.PositiveInfinity;
+        public static int ActiveDropCount
+        {
+            get
+            {
+                PruneNullDrops();
+                return ActiveDrops.Count;
+            }
+        }
+
+        public void SetLifetime(float seconds) => lifetimeSeconds = seconds;
+
+        public static float GetDefaultLifetime(WorldDropKind kind, ItemRarity rarity)
+        {
+            if (kind == WorldDropKind.GearItem)
+            {
+                return rarity switch
+                {
+                    ItemRarity.EmberForged => LegendaryLifetimeSeconds,
+                    ItemRarity.Rare => RareLifetimeSeconds,
+                    _ => CommonLifetimeSeconds
+                };
+            }
+            return kind == WorldDropKind.UnstableEmber ? RareLifetimeSeconds : CommonLifetimeSeconds;
+        }
+
+        private int GetEvictionPriority()
+        {
+            if (dropKind == WorldDropKind.GearItem && item != null)
+            {
+                return item.Rarity switch
+                {
+                    ItemRarity.EmberForged => 5,
+                    ItemRarity.Rare => 4,
+                    ItemRarity.Magic => 2,
+                    _ => 1
+                };
+            }
+            return dropKind == WorldDropKind.UnstableEmber ? 3 : 0;
+        }
 
         public void ConfigureOwnership(ulong ownerClientId, string ownerName, float lockDurationSeconds, bool isPartyShared)
         {
@@ -132,11 +187,13 @@ namespace Eldoria.Combat.Inventory
             WorldLootDrop drop = CreateBase("Loot_" + rolledItem.DisplayName, position, sfx);
             drop.dropKind = WorldDropKind.GearItem;
             drop.item = rolledItem;
+            drop.lifetimeSeconds = GetDefaultLifetime(WorldDropKind.GearItem, rolledItem.Rarity);
             Sprite resolvedIcon = icon != null
                 ? icon
                 : (rolledItem.CachedIcon != null ? rolledItem.CachedIcon : ItemIconRegistry.GetIcon(rolledItem.BaseData?.IconResourceKey));
             if (rolledItem.CachedIcon == null && resolvedIcon != null) rolledItem.CachedIcon = resolvedIcon;
             drop.SetupVisuals(resolvedIcon, ItemInstance.GetRarityColor(rolledItem.Rarity), showBeam: true);
+            RegisterAndEnforceCap(drop);
             return drop;
         }
 
@@ -151,8 +208,10 @@ namespace Eldoria.Combat.Inventory
             WorldLootDrop drop = CreateBase($"Drop_{currency}_{amount}", position, sfx);
             drop.dropKind = kind;
             drop.currencyAmount = amount;
+            drop.lifetimeSeconds = GetDefaultLifetime(kind, ItemRarity.Common);
             Sprite resolvedIcon = icon != null ? icon : ItemIconRegistry.GetCurrencyIcon(currency);
             drop.SetupVisuals(resolvedIcon, tint, showBeam: currency == CurrencyType.UnstableEmber);
+            RegisterAndEnforceCap(drop);
             return drop;
         }
 
@@ -160,8 +219,10 @@ namespace Eldoria.Combat.Inventory
         {
             WorldLootDrop drop = CreateBase("Drop_PotionOrb", position, sfx);
             drop.dropKind = WorldDropKind.PotionOrb;
+            drop.lifetimeSeconds = GetDefaultLifetime(WorldDropKind.PotionOrb, ItemRarity.Common);
             Sprite resolvedIcon = icon != null ? icon : ItemIconRegistry.GetPotionOrbIcon();
             drop.SetupVisuals(resolvedIcon, new Color32(0x3A, 0x5F, 0x43, 0xFF), showBeam: false);
+            RegisterAndEnforceCap(drop);
             return drop;
         }
 
@@ -189,7 +250,8 @@ namespace Eldoria.Combat.Inventory
 
             iconRenderer = gameObject.AddComponent<SpriteRenderer>();
             iconRenderer.sprite = icon != null ? icon : GetFallbackIconSprite();
-            iconRenderer.color = icon != null ? Color.Lerp(Color.white, rarityColor, 0.2f) : rarityColor;
+            baseIconColor = icon != null ? Color.Lerp(Color.white, rarityColor, 0.2f) : rarityColor;
+            iconRenderer.color = baseIconColor;
             if (playerSortingId != 0) iconRenderer.sortingLayerID = playerSortingId;
             iconRenderer.sortingOrder = 8;
             if (icon == null) transform.localScale = Vector3.one * 0.45f;
@@ -203,15 +265,114 @@ namespace Eldoria.Combat.Inventory
                 beamGo.transform.localScale = new Vector3(0.22f, 1.8f, 1f);
                 beamRenderer = beamGo.AddComponent<SpriteRenderer>();
                 beamRenderer.sprite = GetBeamSprite();
-                beamRenderer.color = new Color(rarityColor.r, rarityColor.g, rarityColor.b, 0.68f);
+                baseBeamColor = new Color(rarityColor.r, rarityColor.g, rarityColor.b, 0.68f);
+                beamRenderer.color = baseBeamColor;
                 if (playerSortingId != 0) beamRenderer.sortingLayerID = playerSortingId;
                 beamRenderer.sortingOrder = 7;
             }
         }
 
+        private static void RegisterAndEnforceCap(WorldLootDrop added)
+        {
+            PruneNullDrops();
+            if (added != null && !ActiveDrops.Contains(added))
+                ActiveDrops.Add(added);
+
+            int cap = MaxActiveDropsOverrideForTests > 0 ? MaxActiveDropsOverrideForTests : MaxActiveFloorDrops;
+            while (ActiveDrops.Count > cap)
+            {
+                WorldLootDrop victim = PickEvictionCandidate(added);
+                if (victim == null)
+                    break;
+                victim.ExpireDespawn();
+            }
+        }
+
+        private static WorldLootDrop PickEvictionCandidate(WorldLootDrop exclude)
+        {
+            WorldLootDrop best = null;
+            int bestPriority = int.MaxValue;
+            float oldestSpawn = float.MaxValue;
+
+            for (int i = 0; i < ActiveDrops.Count; i++)
+            {
+                WorldLootDrop candidate = ActiveDrops[i];
+                if (candidate == null || candidate == exclude || candidate.consumed || candidate.lifetimeSeconds <= 0f)
+                    continue;
+
+                int prio = candidate.GetEvictionPriority();
+                if (prio < bestPriority || (prio == bestPriority && candidate.spawnTime < oldestSpawn))
+                {
+                    bestPriority = prio;
+                    oldestSpawn = candidate.spawnTime;
+                    best = candidate;
+                }
+            }
+
+            return best;
+        }
+
+        private static void PruneNullDrops()
+        {
+            for (int i = ActiveDrops.Count - 1; i >= 0; i--)
+            {
+                if (ActiveDrops[i] == null || ActiveDrops[i].consumed)
+                    ActiveDrops.RemoveAt(i);
+            }
+        }
+
+        public bool EvaluateLifecycle(float currentTime)
+        {
+            if (consumed || lifetimeSeconds <= 0f)
+                return false;
+
+            float remaining = (spawnTime + lifetimeSeconds) - currentTime;
+            if (remaining <= 0f)
+            {
+                ExpireDespawn();
+                return true;
+            }
+
+            if (remaining <= DespawnWarningSeconds)
+            {
+                float alpha = 0.28f + 0.72f * (0.5f + 0.5f * Mathf.Sin(currentTime * 18f));
+                if (iconRenderer != null)
+                {
+                    Color c = baseIconColor;
+                    c.a = baseIconColor.a * alpha;
+                    iconRenderer.color = c;
+                }
+                if (beamRenderer != null)
+                {
+                    Color b = baseBeamColor;
+                    b.a = baseBeamColor.a * alpha;
+                    beamRenderer.color = b;
+                }
+            }
+
+            return false;
+        }
+
+        public void ExpireDespawn()
+        {
+            if (consumed) return;
+            consumed = true;
+            ActiveDrops.Remove(this);
+            if (Application.isPlaying)
+                Destroy(gameObject);
+            else
+                DestroyImmediate(gameObject);
+        }
+
+        private void OnDestroy()
+        {
+            ActiveDrops.Remove(this);
+        }
+
         private void Update()
         {
             if (consumed) return;
+            if (EvaluateLifecycle(Time.time)) return;
 
             float age = Time.time - spawnTime;
             if (age < 0.25f)
@@ -264,6 +425,7 @@ namespace Eldoria.Combat.Inventory
         {
             if (consumed) return;
             consumed = true;
+            ActiveDrops.Remove(this);
             if (pickupClip != null) AudioSource.PlayClipAtPoint(pickupClip, transform.position, 0.7f);
             if (Application.isPlaying)
                 Destroy(gameObject);
@@ -307,6 +469,7 @@ namespace Eldoria.Combat.Inventory
             }
 
             consumed = true;
+            ActiveDrops.Remove(this);
             if (pickupClip != null) AudioSource.PlayClipAtPoint(pickupClip, transform.position, 0.7f);
             Destroy(gameObject);
         }

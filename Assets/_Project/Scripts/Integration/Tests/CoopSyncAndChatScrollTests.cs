@@ -792,5 +792,77 @@ namespace Eldoria.Integration.Tests
                 WorldLootDrop.ResolveLocalClientId = null;
             }
         }
+
+        [Test]
+        public void WorldLootDrop_LifetimeExpirationAndCapEviction_ProtectHigherRarityAndCleanOldDrops()
+        {
+            Assert.AreEqual(WorldLootDrop.CommonLifetimeSeconds, WorldLootDrop.GetDefaultLifetime(WorldDropKind.GearItem, ItemRarity.Common));
+            Assert.AreEqual(WorldLootDrop.CommonLifetimeSeconds, WorldLootDrop.GetDefaultLifetime(WorldDropKind.AshShards, ItemRarity.Common));
+            Assert.AreEqual(WorldLootDrop.CommonLifetimeSeconds, WorldLootDrop.GetDefaultLifetime(WorldDropKind.PotionOrb, ItemRarity.Common));
+            Assert.AreEqual(WorldLootDrop.RareLifetimeSeconds, WorldLootDrop.GetDefaultLifetime(WorldDropKind.GearItem, ItemRarity.Rare));
+            Assert.AreEqual(WorldLootDrop.RareLifetimeSeconds, WorldLootDrop.GetDefaultLifetime(WorldDropKind.UnstableEmber, ItemRarity.Common));
+            Assert.AreEqual(WorldLootDrop.LegendaryLifetimeSeconds, WorldLootDrop.GetDefaultLifetime(WorldDropKind.GearItem, ItemRarity.EmberForged));
+
+            var gen = new LootGenerator(seed: 9191);
+            var spawned = new System.Collections.Generic.List<WorldLootDrop>();
+            WorldLootDrop.MaxActiveDropsOverrideForTests = 4;
+            try
+            {
+                WorldLootDrop rareDrop = WorldLootDrop.SpawnGear(gen.GenerateItem(ItemRarity.Rare, 5, identifiedOverride: true), Vector2.zero);
+                Assert.IsNotNull(rareDrop);
+                Assert.AreEqual(WorldLootDrop.RareLifetimeSeconds, rareDrop.LifetimeSeconds, 0.01f);
+                spawned.Add(rareDrop);
+
+                var commons = new System.Collections.Generic.List<WorldLootDrop>();
+                for (int i = 0; i < 4; i++)
+                {
+                    WorldLootDrop c = WorldLootDrop.SpawnGear(gen.GenerateItem(ItemRarity.Common, 1, identifiedOverride: true), new Vector2(i + 1f, 0f));
+                    Assert.IsNotNull(c);
+                    spawned.Add(c);
+                    commons.Add(c);
+                }
+
+                // Cap is 4, so spawning 5 drops must evict a lower-priority Common drop while keeping the Rare drop intact.
+                Assert.AreEqual(4, WorldLootDrop.ActiveDropCount);
+                Assert.IsFalse(rareDrop.IsConsumed);
+                int consumedCommons = 0;
+                for (int i = 0; i < commons.Count; i++)
+                {
+                    if (commons[i].IsConsumed)
+                        consumedCommons++;
+                }
+                Assert.AreEqual(1, consumedCommons);
+
+                // Infinite lifetime (0s) used for tutorial stage loot never expires.
+                rareDrop.SetLifetime(0f);
+                rareDrop.EvaluateLifecycle(Time.time + 10000f);
+                Assert.IsFalse(rareDrop.IsConsumed);
+
+                // Standard Common drop expires silently once elapsed exceeds 60s.
+                WorldLootDrop activeCommon = null;
+                for (int i = 0; i < commons.Count; i++)
+                {
+                    if (!commons[i].IsConsumed)
+                    {
+                        activeCommon = commons[i];
+                        break;
+                    }
+                }
+                Assert.IsNotNull(activeCommon);
+                activeCommon.EvaluateLifecycle(Time.time + WorldLootDrop.CommonLifetimeSeconds - 3f);
+                Assert.IsFalse(activeCommon.IsConsumed);
+                activeCommon.EvaluateLifecycle(Time.time + WorldLootDrop.CommonLifetimeSeconds + 1f);
+                Assert.IsTrue(activeCommon.IsConsumed);
+            }
+            finally
+            {
+                WorldLootDrop.MaxActiveDropsOverrideForTests = -1;
+                for (int i = 0; i < spawned.Count; i++)
+                {
+                    if (spawned[i] != null)
+                        Object.DestroyImmediate(spawned[i].gameObject);
+                }
+            }
+        }
     }
 }
