@@ -21,12 +21,20 @@
 | **AI & Combat Systems** | `@PhamMinhTriet005` | Hierarchical FSM squad AI, A* pathfinding, Boss AI (*Warden Malakor*), combat/balance math, procedural Prefix/Suffix loot & inventory. |
 | **Network, Level & UI/UX** | `@Phu2302` | Always-Online Unity NGO sync, optional party, PvP flag, 4-channel chat RPCs, tilemaps, HUD/menus, audio & seasonal reset flow. |
 
-## 3. MVP Acceptance Scope
+## 3. MVP & Current Feature Scope
 
-* **Playable Classes:** 2 Base Classes (*Ash-Warden*, *Flame-Weaver*) + 1 Hybrid Class (*Hellblade*) with 4 active skills and dodge-roll i-frames.
-* **3 Online Scenes:** *Sanctuary of Cinders* (Shared Hub), *Forgotten Crypt* (5-Zone PvE Dungeon), and *Contested Frontier* (Shared PvPvE & Boss Map).
-* **Enemy Roster:** 4 Core AI Roles (*Ash Husk*, *Cinder-Archer*, *Iron-Bound Sentinel*, *Ash-Priest*) + 1 Multi-Phase Boss (*Warden Malakor*).
-* **Systems & UI:** Prefix/Suffix loot generator (Common to Ember-Forged Orange), Inventory & Ember Forge, Keybind/Sensitivity Settings (`ESC`), 4-channel filtered Chat, and a **"Trigger Ashfall Reset"** debug button demonstrating seasonal reset and Legacy *Ember Sparks* conversion.
+* **Playable Classes:** 2 Base Classes (*Ash-Warden*, *Flame-Weaver*) + 1 Hybrid Class (*Hellblade*, unlocked at Level 15) with 4–5 active skills and dodge-roll i-frames.
+* **Playable Realms:**
+  * **Sanctuary of Cinders** — Shared Entrance Hub with portal pedestals, Ember Shrine, Ember Forge Anvil, and Realm Select cards.
+  * **Forgotten Crypt** — 5-Zone PvE Dungeon (`15:00` Rift) with animated spike traps, Iron Gates, shrines, Ember Chests, and multi-phase boss *Warden Malakor* (Solo Offline or P2P/Relay Co-op).
+  * **Contested Frontier** — Open-World PvPvE map with persistent respawns, Unstable Ember nodes, Corrupted Elites, Faction PvP (`Alt + P`), and World Boss *Ignis-Vahl* (Dedicated / Custom Self-Hosted Server or Offline / P2P).
+  * **Proving Grounds of Ash (Interactive Tutorial Simulation)** — Live 8-stage hands-on training arena (Movement & Aim -> Primary Attack & Ember -> Core & Q/E Skills -> Dodge Red Telegraphs -> Potions & Shrine -> Live Ash Husk Combat -> Loot & Equip `[G]`/`[I]` -> Extraction Portal) with a Lv.15 3-class switcher and strict save isolation.
+* **Multiplayer, Offline & Self-Host Modes:**
+  * **PLAY (Official / Custom Server):** Connects to the official Linux dedicated server or automatically opens a **Custom Server IP & Port** fallback modal when unreachable so players can join any self-hosted server (`ip:port`).
+  * **Offline & Self-Host (P2P / Unity Relay):** Play Solo Offline, Host Co-op via Unity Relay (`6`-character Room Code) / LAN IP, or Join friends without an external dedicated server.
+  * **Account & Roster:** Unity Authentication + 3-Slot Cloud/Local Hero Roster (`AccountSaveRepository`), safe autosave restore guards, and clean Disconnect / Logout / Exit Game flows.
+* **Enemy Roster:** 4 Core AI Roles (*Ash Husk*, *Crypt Skitterer*, *Ember Slime*, *Iron-Bound Sentinel*, *Cinder-Archer*, *Ash-Priest*), procedural 1–2 Affix Corrupted Elites (`Molten`, `Vampiric`, `Hasted`), *Warden Malakor*, and World Boss *Ignis-Vahl*.
+* **Systems & UI:** Prefix/Suffix loot generator (`Common` to `Ember-Forged` Orange) with 10s kill-ownership / party-shared dungeon loot, **tiered floor drop lifetimes (`60s` / `90s` / `120s`, 8s blink warning, and `48`-drop floor cap)**, `[I]` Bag & Ember Forge, Witcher-style Loot Popup, ESC Keybind/Audio Settings, 4-channel filtered Chat, live Session Mode HUD Badge, and **"The Great Ashfall"** seasonal reset.
 
 ## 4. Controls (PC Default)
 
@@ -47,11 +55,12 @@
 
 ### Running the Playable Build
 
-> *Update this section before release with the exact build archive name.*
-
-1. Download and extract the latest standalone PC build from **GitHub Releases** (or the `/Builds/` archive).
-2. Run `EldoriaAshfallChronicles.exe` (Windows) or `EldoriaAshfallChronicles.app` (macOS).
-3. On the Title Screen, select **Start Host (Local Server + Client)** on the first instance, or **Join Server** with the Host IP / Unity Relay Join Code on additional instances (supports 2–4+ players).
+1. Download and extract the latest client build from **GitHub Releases** (or open `Assets/Scenes/Production/Eldoria_Integrated.unity` in Unity Editor).
+2. Run `EldoriaAshfallChronicles.exe` (Windows) and Sign In or Register (or launch **Tutorial** directly before signing in).
+3. On the main menu:
+   * **PLAY:** Enter the 3-slot Character Select screen and join via Official Dedicated Server (automatically opens the **Custom Server IP & Port** fallback dialog if the default server is offline so you can point to your own self-hosted server).
+   * **OFFLINE & SELF-HOST (P2P / RELAY):** Play Solo Offline across all unlocked realms, Host a P2P / Unity Relay session (shares a copyable Room Code), or Join via Room Code / Host IP.
+   * **TUTORIAL (HOW TO PLAY):** Launch straight into the interactive 8-stage *Proving Grounds of Ash* training arena without modifying your saved heroes.
 
 ### Opening the Project in Unity Editor
 
@@ -97,20 +106,32 @@ Every design or scope change made during implementation and playtesting is logge
 | :--- | :--- | :--- | :--- | :--- |
 | `CHG-001` (2026-11-19) | All Sections | Initial GDD Baseline | Initial repository & architecture setup | Formal acceptance baseline for development. |
 | `CHG-002` (2026-11-27) | §2.2 Table 2.1 (Interact) | Interact / Loot on `G` / `Left Click` | `Interact` input action bound to `G` (+ D-Pad Down) only | `Left Click` is already Primary Attack; binding both would swing the weapon on every loot pickup. Click-to-loot can be added later by the UI layer on hovered items. |
+| `CHG-003` (2026-12-09) | §6.2 & §7 (Network / Login Flow) | Always-Online Official Server only | Split **PLAY** (Dedicated + **Custom Server IP Fallback**) vs **Offline & Self-Host (P2P / Unity Relay)** + **3-Slot Roster** | Ensures the game remains fully playable in Solo Offline, LAN P2P, Unity Relay Co-op, and custom self-hosted dedicated servers even when the cloud server is down. |
+| `CHG-004` (2026-12-10) | §4.5 (Loot & Drop Sync) | Unbounded ground loot pickup | Added **Party-Shared Dungeon Loot**, **10s Kill-Ownership Lock** with live countdown prompt, and **Tiered Drop Lifetimes (`60s`/`90s`/`120s`, 8s blink) + 48-Drop Floor Cap** | Prevents floor clutter during sustained Open World / Dungeon grinding and stops ninja-looting on boss/elite drops while letting lower-tier clutter expire cleanly. |
+| `CHG-005` (2026-12-11) | §6.2 (Onboarding & Training) | Static control reference only | Added **4-Tab How-to-Play Guide** (`TutorialOverlayUI`) + **Interactive 8-Stage Playable Tutorial Simulation** (*Proving Grounds of Ash*) & **Exit Game** | Gives new players hands-on practice with combat, red telegraphs, shrines, gear equip, and all 3 classes at Lv.15 without risking their real saved roster. |
 
 ## 8. External Asset Credits & Licenses
 
-All third-party assets are stored under `Assets/ThirdParty/` and credited below. Core gameplay, physics, AI, networking, shaders, and UI logic are authored by the team.
+Third-party sprites, tilesets, visual effects, and audio packs used in *Eldoria: Ashfall Chronicles* are credited below. All gameplay, physics, combat math, AI, networking, shaders, and UI systems are authored by the team.
 
-| Asset / Pack Name | Category | Author / Source | License | Usage in Project |
+| Asset / Pack Name | Category | Author / Source | License Summary | Usage in Project |
 | :--- | :--- | :--- | :--- | :--- |
-| *0x72 DungeonTileset II* *(planned)* | 2D Pixel Sprites & Tiles | 0x72 (itch.io) | CC0 1.0 | Base dungeon tileset & character sprite references (customized palette) |
-| *Free Effect and Bullet 16x16* | 2D Pixel VFX Sprites | BDragon1727 ([itch.io](https://bdragon1727.itch.io/free-effect-and-bullet-16x16)) | Free for non-commercial use; commercial use requires a contribution (any value); modification allowed; resale / redistribution prohibited | Class skill VFX (projectiles, slashes, impacts, explosions): `Fire` sheet for Flame-Weaver & Hellblade, `Purple` palette variant for Ash-Warden (`Assets/_Project/Art/VFX/Skills/<Class>/`) |
-| *Freesound / Sonniss GDC Audio* *(planned)* | BGM & Combat SFX | Freesound.org / Sonniss | CC0 / Royalty-Free | Combat impacts, boss telegraphs, and dark-fantasy ambient loops |
-
-*(Update every row with exact URLs and asset filenames as packs are imported.)*
+| *Free 2D Top-Down Pixel Dungeon Asset Pack* | Dungeon Environment & Animated Props | CraftPix ([itch.io](https://free-game-assets.itch.io/free-2d-top-down-pixel-dungeon-asset-pack)) | Free-Game-Assets / CraftPix Free License (commercial & personal use allowed; no standalone asset resale) | Dungeon floor/props, animated 5-frame Spike Traps, animated Chest Open (`EmberChest`), Iron Gate Bars, Fire Braziers & Torches (`Assets/_Project/Art/DungeonM2/`). |
+| *Ninja Adventure - Asset Pack* | Characters, Monsters, Bosses, Tilesets, Items & Audio | Pixel-Boy & AAA ([itch.io](https://pixel-boy.itch.io/ninja-adventure-asset-pack)) | **CC0 1.0 Universal (Public Domain)** | Tier 1–2 enemy walk/idle sprite sheets, Boss flipbooks (*Warden Malakor*, *Ignis-Vahl*, upcoming realm bosses), Sanctuary Hub pedestals/flags, equipment/currency icons, projectile/impact FX, and combat/loot/UI SFX (`Assets/_Project/Art/Enemies/`, `Assets/_Project/Art/Items/`, `Assets/_Project/Art/VFX/M2/`, `Assets/_Project/Audio/SFX/Enemies/`). |
+| *Free Undead Tileset Top-Down Pixel Art* | Top-Down Crypt Tileset & Props | CraftPix ([itch.io](https://free-game-assets.itch.io/free-undead-tileset-top-down-pixel-art)) | Free-Game-Assets / CraftPix Free License (commercial & personal use allowed; no standalone asset resale) | Crypt & Contested Frontier terrain tilesets, walls, skulls, ruins, and environmental details (`Assets/_Project/Art/Tileset/`). |
+| *Free Effect and Bullet 16x16* | 2D Pixel VFX Sprites | BDragon1727 ([itch.io](https://bdragon1727.itch.io/free-effect-and-bullet-16x16)) | Free for non-commercial use; commercial use requires a contribution; modification allowed; resale prohibited | Class skill VFX sheets (slashes, impacts, fire/arcane projectiles, explosions) under `Assets/_Project/Art/VFX/Skills/<Class>/`. |
+| *Unity 6 Packages & A\* Pathfinding* | Engine, Networking & Pathfinding SDKs | Unity Technologies & Aron Granberg | Unity Companion / Package License; A\* Pathfinding Project Free License | URP 2D (`Light2D`), Unity Input System, Netcode for GameObjects (`com.unity.netcode.gameobjects`), Unity Gaming Services (Authentication, Cloud Save, Relay, Multiplayer), and 2D A\* Grid Graph pathfinding. |
 
 ## 9. Declaration of AI Tools Usage
 
-* **Documentation:** Generative AI assistants were used to assist with GDD formatting, mathematical formula verification, and repository documentation templates (`README.md`, `CONTRIBUTING.md`).
-* **Implementation:** Any AI-assisted code suggestions are reviewed, refactored, and tested by the owning team member before merging.
+*Eldoria: Ashfall Chronicles* used AI coding assistants strictly as development aids alongside human engineering design, testing, and review:
+
+* **Tools Used:** AI pair-programming & coding assistants (Claude / Gemini / Cursor / Antigravity agentic workflows).
+* **Scope of AI Assistance:**
+  * **Architecture & Prototyping:** Structuring modular C# 9.0 interfaces, Sync/RPC contracts, UI state machines, and Unity Editor automation builders (`M2DungeonBuilder`, `M3SandboxBuilder`, `IntegrationSceneBuilder`).
+  * **Implementation & Refactoring:** Assisting with boilerplate code, edge-case guards, UI layout coordinates, bug diagnosis, and resolving serialization or multiplayer synchronization bugs.
+  * **Automated Test Authoring:** Writing EditMode and PlayMode NUnit test suites (`Eldoria.M3.Tests`, `Eldoria.Integration.Tests`, `Eldoria.AI.Tests`, `Eldoria.Combat.Tests`) covering combat math, AI states, loot lifecycles, P2P/Custom-IP flows, and tutorial progression.
+  * **Documentation:** Formatting and maintaining `README.md`, `contributing.md`, and technical GDD change-log notes.
+* **Human Review, Verification & Asset Policy:**
+  * All AI-assisted code is inspected, compiled in Unity `6000.6.9f1` (`BUILD_EXIT=0`, zero Console errors), verified through EditMode + PlayMode automated test suites (`0` failures), and playtested in Unity before being committed to `origin`.
+  * No unlicensed external art/audio or unauthorized generated asset packages are bundled in the project; all visual and audio assets strictly originate from the credited packs in **Section 8**.
