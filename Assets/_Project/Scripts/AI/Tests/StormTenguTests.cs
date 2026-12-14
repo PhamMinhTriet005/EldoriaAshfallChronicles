@@ -170,5 +170,25 @@ namespace Eldoria.AI.Tests
             Assert.AreEqual(0, Object.FindObjectsByType<StormWispAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length);
             Assert.GreaterOrEqual(Object.FindObjectsByType<JadeStalkerAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length, 4);
         }
+
+        [UnityTest]
+        public IEnumerator EntranceHub_BuildsNinjaTilemapCourtyardWithThreePortals()
+        {
+            arenaGo = new GameObject("EntranceHubHost");
+            var hub = arenaGo.AddComponent<M2EntranceHubBuilder>();
+            hub.SetHubActive(true);
+            yield return null;
+
+            Assert.IsTrue(hub.IsHubActive);
+            Assert.IsNotNull(hub.HubGrid);
+            Assert.IsNotNull(hub.HubGrid.transform.Find("Ground"));
+            Assert.IsNotNull(hub.HubGrid.transform.Find("Ground_Boss"));
+            Assert.IsNotNull(hub.HubGrid.transform.Find("Water"));
+            Assert.IsNotNull(hub.HubGrid.transform.Find("Collision"));
+            Assert.IsNotNull(GameObject.Find("HubPortal_ForgottenCrypt"));
+            Assert.IsNotNull(GameObject.Find("HubPortal_ContestedFrontier"));
+            Assert.IsNotNull(GameObject.Find("HubPortal_StormveilSanctum"));
+            Object.Destroy(hub.HubGrid.transform.parent.gameObject);
+        }
     }
 }

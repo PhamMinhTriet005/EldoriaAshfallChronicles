@@ -500,6 +500,8 @@ namespace Eldoria.Integration
                 : "<color=#FF7766>(Official Server Only)</color>";
             DrawWorldPortalLabel(cam, M2EntranceHubBuilder.RightPortalPosition + new Vector2(0f, 1.55f),
                 $"<color=#66D9FF><b>CONTESTED FRONTIER</b></color>\n{rightSub}");
+            DrawWorldPortalLabel(cam, M2EntranceHubBuilder.NorthPortalPosition + new Vector2(0f, 1.55f),
+                "<color=#3EE68A><b>STORMVEIL SANCTUM</b></color>\n<color=#E8DFD0>(140×120 · Twin Boss & Ryujin)</color>");
         }
 
         private void DrawWorldPortalLabel(Camera cam, Vector2 worldPos, string labelText)

@@ -550,12 +550,6 @@ namespace Eldoria.Integration
                 cachedTerrainTexture = null;
             }
 
-            if (mode == SandboxMapMode.EntranceHub)
-            {
-                BakeStaticBoxTerrain(new Rect(-9f, -7f, 18f, 14f));
-                return;
-            }
-
             if (mode == SandboxMapMode.TutorialArena)
             {
                 BakeStaticBoxTerrain(new Rect(-10f, -7.5f, 20f, 15f));
@@ -563,7 +557,17 @@ namespace Eldoria.Integration
             }
 
             Grid targetGrid = null;
-            if (mode == SandboxMapMode.StormveilSanctum)
+            if (mode == SandboxMapMode.EntranceHub)
+            {
+                M2EntranceHubBuilder hubBuilder = FindAnyObjectByType<M2EntranceHubBuilder>(FindObjectsInactive.Include);
+                targetGrid = hubBuilder != null ? hubBuilder.HubGrid : null;
+                if (targetGrid == null)
+                {
+                    BakeStaticBoxTerrain(new Rect(-18f, -14f, 36f, 28f));
+                    return;
+                }
+            }
+            else if (mode == SandboxMapMode.StormveilSanctum)
             {
                 M2StormveilSanctumBuilder stormveil = FindAnyObjectByType<M2StormveilSanctumBuilder>(FindObjectsInactive.Include);
                 targetGrid = stormveil != null ? stormveil.StormveilGrid : null;

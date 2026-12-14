@@ -122,8 +122,17 @@ namespace Eldoria.Network
         {
             get
             {
-                ParseDedicatedServerArgs(Environment.GetCommandLineArgs(), out _, out _, out ZoneId zone);
+                ParseDedicatedServerArgs(Environment.GetCommandLineArgs(), out _, out _, out ZoneId zone, out _);
                 return zone;
+            }
+        }
+
+        public bool HasExplicitDedicatedZoneArg
+        {
+            get
+            {
+                ParseDedicatedServerArgs(Environment.GetCommandLineArgs(), out _, out _, out _, out bool explicitZone);
+                return explicitZone;
             }
         }
 
@@ -188,13 +197,24 @@ namespace Eldoria.Network
             out ushort port,
             out ZoneId initialZone)
         {
+            ParseDedicatedServerArgs(args, out dedicatedMode, out port, out initialZone, out _);
+        }
+
+        public static void ParseDedicatedServerArgs(
+            string[] args,
+            out bool dedicatedMode,
+            out ushort port,
+            out ZoneId initialZone,
+            out bool hasExplicitZoneArg)
+        {
 #if UNITY_SERVER && !UNITY_EDITOR
             dedicatedMode = true;
 #else
             dedicatedMode = false;
 #endif
             port = DefaultPort;
-            initialZone = ZoneId.ContestedFrontier;
+            initialZone = ZoneId.SanctuaryOfCinders;
+            hasExplicitZoneArg = false;
 
             if (args == null)
                 return;
@@ -225,10 +245,12 @@ namespace Eldoria.Network
                 else if (arg.StartsWith("--zone=", StringComparison.OrdinalIgnoreCase))
                 {
                     initialZone = ParseZoneArg(arg.Substring(7), initialZone);
+                    hasExplicitZoneArg = true;
                 }
                 else if (string.Equals(arg, "--zone", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
                     initialZone = ParseZoneArg(args[i + 1], initialZone);
+                    hasExplicitZoneArg = true;
                     i++;
                 }
             }
@@ -245,6 +267,7 @@ namespace Eldoria.Network
                 "crypt" or "forgottencrypt" or "dungeon" => ZoneId.ForgottenCrypt,
                 "sanctuary" or "hub" or "sanctuaryofcinders" => ZoneId.SanctuaryOfCinders,
                 "frontier" or "contestedfrontier" or "openmap" => ZoneId.ContestedFrontier,
+                "stormveil" or "stormveilsanctum" or "sanctum" => ZoneId.StormveilSanctum,
                 _ => fallback
             };
         }

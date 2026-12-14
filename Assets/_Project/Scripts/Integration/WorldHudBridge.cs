@@ -277,6 +277,7 @@ namespace Eldoria.Integration
                     floatingDamageNumbers.SetWorldVisible(false);
 
                 SyncDungeonDeathRuleForActiveZone();
+                UpdateDedicatedServerDynamicZone();
                 if (zoneRouter != null && mapModeController != null && ZoneToMapMode(zoneRouter.CurrentZone) != mapModeController.CurrentMode)
                     SyncZoneToMapMode(forceDungeonReset: false);
                 else
@@ -968,6 +969,69 @@ namespace Eldoria.Integration
 #else
             return false;
 #endif
+        }
+
+        private void UpdateDedicatedServerDynamicZone()
+        {
+            if (zoneRouter == null)
+                return;
+
+            if (sessionController == null)
+                sessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+            if (sessionController != null && sessionController.HasExplicitDedicatedZoneArg)
+                return;
+
+            if (remoteAllies == null)
+                remoteAllies = FindFirstObjectByType<RemoteAllyVisualController>(FindObjectsInactive.Include);
+
+            var playerZones = new System.Collections.Generic.List<ZoneId>(8);
+            if (remoteAllies != null && remoteAllies.SpawnedAvatars != null)
+            {
+                for (int i = 0; i < remoteAllies.SpawnedAvatars.Count; i++)
+                {
+                    NetworkPlayerAvatar av = remoteAllies.SpawnedAvatars[i];
+                    if (av != null)
+                        playerZones.Add(av.CurrentZone);
+                }
+            }
+
+            ZoneId desired = ResolveDedicatedServerDesiredZone(playerZones, zoneRouter.CurrentZone);
+            if (desired != zoneRouter.CurrentZone)
+            {
+                zoneRouter.TravelToZone(desired);
+                pvpController?.SetCurrentZone(desired);
+            }
+        }
+
+        public static ZoneId ResolveDedicatedServerDesiredZone(System.Collections.Generic.IReadOnlyList<ZoneId> playerZones, ZoneId currentZone)
+        {
+            if (playerZones == null || playerZones.Count == 0)
+                return ZoneId.SanctuaryOfCinders;
+
+            int stormveilCount = 0;
+            int frontierCount = 0;
+            int cryptCount = 0;
+            for (int i = 0; i < playerZones.Count; i++)
+            {
+                switch (playerZones[i])
+                {
+                    case ZoneId.StormveilSanctum: stormveilCount++; break;
+                    case ZoneId.ContestedFrontier: frontierCount++; break;
+                    case ZoneId.ForgottenCrypt: cryptCount++; break;
+                }
+            }
+
+            int maxCombat = Mathf.Max(stormveilCount, Mathf.Max(frontierCount, cryptCount));
+            if (maxCombat == 0)
+                return ZoneId.SanctuaryOfCinders;
+
+            if (currentZone == ZoneId.StormveilSanctum && stormveilCount == maxCombat) return ZoneId.StormveilSanctum;
+            if (currentZone == ZoneId.ContestedFrontier && frontierCount == maxCombat) return ZoneId.ContestedFrontier;
+            if (currentZone == ZoneId.ForgottenCrypt && cryptCount == maxCombat) return ZoneId.ForgottenCrypt;
+
+            if (stormveilCount == maxCombat) return ZoneId.StormveilSanctum;
+            if (frontierCount == maxCombat) return ZoneId.ContestedFrontier;
+            return ZoneId.ForgottenCrypt;
         }
 
         private void NeutralizeLocalServerPlayer()

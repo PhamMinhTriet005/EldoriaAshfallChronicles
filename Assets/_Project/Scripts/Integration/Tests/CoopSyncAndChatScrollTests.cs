@@ -1145,5 +1145,21 @@ namespace Eldoria.Integration.Tests
             Assert.That(motor.ExternalMoveSpeedMultiplier, Is.EqualTo(1f).Within(0.001f));
             Assert.That(combatant.ExternalCritChanceBonus, Is.EqualTo(0f).Within(0.001f));
         }
+
+        [Test]
+        public void WorldHudBridge_ResolveDedicatedServerDesiredZone_DefaultsToSanctuaryAndFollowsUserChoice()
+        {
+            Assert.AreEqual(ZoneId.SanctuaryOfCinders,
+                WorldHudBridge.ResolveDedicatedServerDesiredZone(System.Array.Empty<ZoneId>(), ZoneId.ContestedFrontier));
+
+            Assert.AreEqual(ZoneId.SanctuaryOfCinders,
+                WorldHudBridge.ResolveDedicatedServerDesiredZone(new[] { ZoneId.SanctuaryOfCinders, ZoneId.SanctuaryOfCinders }, ZoneId.StormveilSanctum));
+
+            Assert.AreEqual(ZoneId.StormveilSanctum,
+                WorldHudBridge.ResolveDedicatedServerDesiredZone(new[] { ZoneId.SanctuaryOfCinders, ZoneId.StormveilSanctum }, ZoneId.SanctuaryOfCinders));
+
+            Assert.AreEqual(ZoneId.ContestedFrontier,
+                WorldHudBridge.ResolveDedicatedServerDesiredZone(new[] { ZoneId.ContestedFrontier, ZoneId.StormveilSanctum }, ZoneId.ContestedFrontier));
+        }
     }
 }

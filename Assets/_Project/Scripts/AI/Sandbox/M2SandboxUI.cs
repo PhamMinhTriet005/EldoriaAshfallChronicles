@@ -543,6 +543,8 @@ namespace Eldoria.AI.Sandbox
                 "<color=#FF8866><b>FORGOTTEN CRYPT</b></color>\n<color=#E8DFD0>(5-Zone Dungeon)</color>");
             DrawWorldPortalLabel(cam, M2EntranceHubBuilder.RightPortalPosition + new Vector2(0f, 1.55f),
                 "<color=#66D9FF><b>CONTESTED FRONTIER</b></color>\n<color=#E8DFD0>(Open Map · Ignis-Vahl)</color>");
+            DrawWorldPortalLabel(cam, M2EntranceHubBuilder.NorthPortalPosition + new Vector2(0f, 1.55f),
+                "<color=#3EE68A><b>STORMVEIL SANCTUM</b></color>\n<color=#E8DFD0>(Ninja World · Twin Boss & Ryujin)</color>");
         }
 
         private void DrawWorldPortalLabel(Camera cam, Vector2 worldPos, string labelText)

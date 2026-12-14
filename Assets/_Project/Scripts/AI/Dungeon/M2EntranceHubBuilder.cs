@@ -1,29 +1,42 @@
 using System;
+using System.Collections.Generic;
 using Eldoria.Combat;
 using Eldoria.Core;
 using Eldoria.PhysicsSystems;
 using UnityEngine;
+using UnityEngine.Tilemaps;
 
 namespace Eldoria.AI.Dungeon
 {
     /// <summary>
-    /// Builds the first-login Entrance Sanctuary Hub ("Ashen Sanctuary") built from Ninja Adventure
-    /// Tilesets/Flags + Craftpix braziers with two realm portals:
-    /// - Left Portal (-4.5, 2.5): Forgotten Crypt (5-Zone Dungeon)
-    /// - Right Portal (4.5, 2.5): Contested Frontier (Open Map &amp; World Boss Ignis-Vahl)
+    /// Builds the First-Login Sanctuary Hub ("Ashen Sanctuary") into a 36m x 28m layered Unity Tilemap
+    /// courtyard crafted from the Ninja Adventure asset pack, with 3 Realm Portals:
+    /// - West Portal (-9.5, 3.0): Forgotten Crypt (5-Zone Dungeon)
+    /// - East Portal (9.5, 3.0): Contested Frontier (Open Map &amp; World Boss Ignis-Vahl)
+    /// - North Portal (0.0, 8.5): Stormveil Sanctum (140x120 Ninja World, Twin Bosses &amp; Ryujin)
+    /// Also houses the Central Medallion, Water Fountain, Ember Shrine, Ember Anvil, Dojos,
+    /// Shrines, Watchtower, Sakura/Emerald groves, and Twin Koi Pools.
     /// </summary>
     public class M2EntranceHubBuilder : MonoBehaviour
     {
-        public static readonly Vector2 LeftPortalPosition = new Vector2(-4.5f, 2.5f);
-        public static readonly Vector2 RightPortalPosition = new Vector2(4.5f, 2.5f);
-        public static readonly Vector2 NorthPortalPosition = new Vector2(0f, 4.3f);
+        public const int MapWidth = 36;
+        public const int MapHeight = 28;
+        public const int HalfW = 18;
+        public const int HalfH = 14;
+
+        public static readonly Vector2 LeftPortalPosition = new Vector2(-9.5f, 3.0f);
+        public static readonly Vector2 RightPortalPosition = new Vector2(9.5f, 3.0f);
+        public static readonly Vector2 NorthPortalPosition = new Vector2(0f, 8.5f);
 
         public static Action OnForgottenCryptPortalActivated;
         public static Action OnContestedFrontierPortalActivated;
         public static Action OnStormveilSanctumPortalActivated;
 
+        private static readonly Dictionary<Sprite, Tile> CachedTiles = new Dictionary<Sprite, Tile>(32);
+
         private GameObject hubRoot;
 
+        public Grid HubGrid { get; private set; }
         public bool IsHubActive => hubRoot != null && hubRoot.activeSelf;
 
         public void SetHubActive(bool active)
@@ -42,20 +55,22 @@ namespace Eldoria.AI.Dungeon
         private void BuildHub()
         {
             hubRoot = new GameObject("M2_EntranceHub");
+            M2VisualAssets assets = M2VisualAssets.Active;
 
-            BuildTiledFloor(new Vector2(20f, 15.5f));
-            BuildPerimeterWalls(halfW: 9.8f, halfH: 7.4f);
+            // 1. 36m x 28m layered Unity Tilemap Sanctuary
+            BuildTilemapSanctuary(assets);
 
-            M2VisualAssets hub = M2VisualAssets.Active;
+            // 2. Ninja Adventure courtyard structures, Torii gate, groves, koi ripples & statues
+            BuildCourtyardLandmarks(assets);
 
-            // Left Portal: Forgotten Crypt (5-Zone Dungeon)
+            // 3. Three Realm Portals (West Forgotten Crypt, East Contested Frontier, North Stormveil Sanctum)
             BuildRealmPortal(
                 "HubPortal_ForgottenCrypt",
                 LeftPortalPosition,
                 "[G] Enter Forgotten Crypt (5-Zone Dungeon)",
                 new Color32(0xFF, 0x6B, 0x1A, 0xFF),
-                hub != null ? hub.HubRedPedestalSprite : null,
-                hub != null ? hub.HubRedFlagFrames : null,
+                assets != null ? assets.HubRedPedestalSprite : null,
+                assets != null ? assets.HubRedFlagFrames : null,
                 () =>
                 {
                     if (OnForgottenCryptPortalActivated != null)
@@ -64,14 +79,13 @@ namespace Eldoria.AI.Dungeon
                         FindAnyObjectByType<M2MapModeController>()?.SwitchToDungeon();
                 });
 
-            // Right Portal: Contested Frontier (Open Map)
             BuildRealmPortal(
                 "HubPortal_ContestedFrontier",
                 RightPortalPosition,
                 "[G] Enter Contested Frontier (Open Map & World Boss)",
                 new Color32(0x00, 0xA8, 0xE8, 0xFF),
-                hub != null ? hub.HubBluePedestalSprite : null,
-                hub != null ? hub.HubBlueFlagFrames : null,
+                assets != null ? assets.HubBluePedestalSprite : null,
+                assets != null ? assets.HubBlueFlagFrames : null,
                 () =>
                 {
                     if (OnContestedFrontierPortalActivated != null)
@@ -80,14 +94,13 @@ namespace Eldoria.AI.Dungeon
                         FindAnyObjectByType<M2MapModeController>()?.SwitchToOpenMap();
                 });
 
-            // North-Center Portal: Stormveil Sanctum (Ninja Adventure Realm & Storm Tengu Boss)
             BuildRealmPortal(
                 "HubPortal_StormveilSanctum",
                 NorthPortalPosition,
-                "[G] Enter Stormveil Sanctum (Ninja Ruins & Storm Tengu)",
+                "[G] Enter Stormveil Sanctum (Ninja World & Ryujin Event)",
                 new Color32(0x3E, 0xE6, 0x8A, 0xFF),
-                hub != null && hub.StormveilGreenPedestalSprite != null ? hub.StormveilGreenPedestalSprite : (hub != null ? hub.HubBluePedestalSprite : null),
-                hub != null && hub.StormveilGreenFlagFrames != null && hub.StormveilGreenFlagFrames.Length > 0 ? hub.StormveilGreenFlagFrames : (hub != null ? hub.HubBlueFlagFrames : null),
+                assets != null && assets.StormveilGreenPedestalSprite != null ? assets.StormveilGreenPedestalSprite : (assets != null ? assets.HubBluePedestalSprite : null),
+                assets != null && assets.StormveilGreenFlagFrames != null && assets.StormveilGreenFlagFrames.Length > 0 ? assets.StormveilGreenFlagFrames : (assets != null ? assets.HubBlueFlagFrames : null),
                 () =>
                 {
                     if (OnStormveilSanctumPortalActivated != null)
@@ -96,10 +109,10 @@ namespace Eldoria.AI.Dungeon
                         FindAnyObjectByType<M2MapModeController>()?.SwitchToStormveilSanctum();
                 });
 
-            // Center-south Sanctuary Shrine & Anvil Station
+            // 4. South-central Sanctuary Shrine & Ember Forge Anvil Station
             var shrineGo = new GameObject("Hub_EmberShrine");
             shrineGo.transform.SetParent(hubRoot.transform, false);
-            shrineGo.transform.position = new Vector2(0f, -3.2f);
+            shrineGo.transform.position = new Vector2(0f, -4.5f);
             var shrine = shrineGo.AddComponent<EmberShrineCheckpoint>();
             shrine.Configure(useStatue: false);
 
@@ -108,16 +121,145 @@ namespace Eldoria.AI.Dungeon
             solidColGo.transform.localPosition = Vector3.zero;
             AddSolidBoxCollider(solidColGo, new Vector2(0.9f, 0.75f), new Vector2(0f, -0.1f));
 
-            Sprite anvilSp = ItemCatalogSpriteLookup("EmberAnvil");
-            if (anvilSp != null)
+            Sprite anvilSp = ItemCatalogSpriteLookup("EmberAnvil") ?? CreateFallbackFloorSprite();
+            var anvilGo = new GameObject("Hub_EmberAnvilDecor");
+            anvilGo.transform.SetParent(hubRoot.transform, false);
+            anvilGo.transform.position = new Vector2(-2.1f, -4.5f);
+            var anvilSr = anvilGo.AddComponent<SpriteRenderer>();
+            anvilSr.sprite = anvilSp;
+            if (ItemCatalogSpriteLookup("EmberAnvil") == null)
+                anvilSr.color = new Color(0.55f, 0.42f, 0.30f, 1f);
+            M2VisualHelper.ApplySpriteSorting(anvilSr, 4);
+            AddSolidBoxCollider(anvilGo, new Vector2(0.85f, 0.65f), new Vector2(0f, -0.05f));
+        }
+
+        private void BuildTilemapSanctuary(M2VisualAssets assets)
+        {
+            var gridGo = new GameObject("Hub_Grid");
+            gridGo.transform.SetParent(hubRoot.transform, false);
+            gridGo.transform.position = Vector3.zero;
+            HubGrid = gridGo.AddComponent<Grid>();
+            HubGrid.cellSize = new Vector3(1f, 1f, 0f);
+
+            int groundLayerId = SortingLayer.NameToID("Ground");
+            Tilemap groundMap = CreateTilemapLayer(gridGo.transform, "Ground", groundLayerId, 0, addCollider: false);
+            Tilemap bossGroundMap = CreateTilemapLayer(gridGo.transform, "Ground_Boss", groundLayerId, 1, addCollider: false);
+            Tilemap waterMap = CreateTilemapLayer(gridGo.transform, "Water", groundLayerId, 2, addCollider: true);
+            Tilemap detailMap = CreateTilemapLayer(gridGo.transform, "FloorDetails", groundLayerId, 3, addCollider: false);
+            int playerLayerId = SortingLayer.NameToID("Player");
+            Tilemap collisionMap = CreateTilemapLayer(gridGo.transform, "Collision", playerLayerId != 0 ? playerLayerId : groundLayerId, 2, addCollider: true);
+
+            bool[,] roadMask = new bool[MapWidth, MapHeight];
+            bool[,] stoneMask = new bool[MapWidth, MapHeight];
+            bool[,] waterMask = new bool[MapWidth, MapHeight];
+            bool[,] wallMask = new bool[MapWidth, MapHeight];
+
+            // Outer 2-tile Sanctuary boundary wall
+            for (int iy = 0; iy < MapHeight; iy++)
+            for (int ix = 0; ix < MapWidth; ix++)
             {
-                var anvilGo = new GameObject("Hub_EmberAnvilDecor");
-                anvilGo.transform.SetParent(hubRoot.transform, false);
-                anvilGo.transform.position = new Vector2(-1.6f, -3.2f);
-                var sr = anvilGo.AddComponent<SpriteRenderer>();
-                sr.sprite = anvilSp;
-                M2VisualHelper.ApplySpriteSorting(sr, 4);
-                AddSolidBoxCollider(anvilGo, new Vector2(0.85f, 0.65f), new Vector2(0f, -0.05f));
+                if (ix < 2 || ix >= MapWidth - 2 || iy < 2 || iy >= MapHeight - 2)
+                    wallMask[ix, iy] = true;
+            }
+
+            // Central Temple Stone Plaza & Portal Pads
+            FillRect(stoneMask, -6, -6, 6, 4, true);
+            FillRect(stoneMask, -4, 6, 4, 11, true);     // North Stormveil dais
+            FillRect(stoneMask, -12, 1, -7, 5, true);    // West Crypt dais
+            FillRect(stoneMask, 7, 1, 12, 5, true);      // East Frontier dais
+
+            // Dirt courtyard avenues connecting central plaza to all 3 portals & buildings
+            FillRect(roadMask, -2, -9, 2, 7, true);
+            FillRect(roadMask, -10, 1, 10, 4, true);
+            FillRect(roadMask, -13, -5, 13, -3, true);
+
+            // Twin Scenic Corner Koi Pools (clear of walkways)
+            FillRect(waterMask, -15, -10, -10, -7, true);
+            FillRect(waterMask, 10, -10, 15, -7, true);
+
+            Tile[] grassTiles = ToTileArray(assets?.StormveilGrassTiles, CreateSolidFallbackTile(new Color(0.24f, 0.44f, 0.22f)));
+            Tile[] road9 = ToTileArray(assets?.StormveilDirtRoad9Slice, CreateSolidFallbackTile(new Color(0.56f, 0.44f, 0.30f)));
+            Tile[] water9 = ToTileArray(assets?.StormveilWater9Slice, CreateSolidFallbackTile(new Color(0.22f, 0.65f, 0.80f)));
+            Tile[] detailTiles = ToTileArray(assets?.StormveilDetailTiles, null);
+            Tile stoneTile = GetOrCreateTile(assets?.StormveilTempleBrickTile != null ? assets.StormveilTempleBrickTile : assets?.HubFloorSprite, new Color(0.58f, 0.50f, 0.44f));
+            Tile wallTile = GetOrCreateTile(assets?.StormveilWallSprite, new Color(0.16f, 0.18f, 0.22f));
+
+            var groundBlock = new TileBase[MapWidth * MapHeight];
+            var stoneBlock = new TileBase[MapWidth * MapHeight];
+            var waterBlock = new TileBase[MapWidth * MapHeight];
+            var detailBlock = new TileBase[MapWidth * MapHeight];
+            var wallBlock = new TileBase[MapWidth * MapHeight];
+
+            for (int iy = 0; iy < MapHeight; iy++)
+            for (int ix = 0; ix < MapWidth; ix++)
+            {
+                int idx = iy * MapWidth + ix;
+                uint h = HashCell(ix, iy);
+
+                if (roadMask[ix, iy] && road9.Length == 9)
+                    groundBlock[idx] = road9[Compute9SliceIndex(roadMask, ix, iy)];
+                else
+                    groundBlock[idx] = grassTiles[h % (uint)grassTiles.Length];
+
+                if (stoneMask[ix, iy])
+                    stoneBlock[idx] = stoneTile;
+                if (waterMask[ix, iy])
+                    waterBlock[idx] = water9.Length == 9 ? water9[Compute9SliceIndex(waterMask, ix, iy)] : water9[0];
+                if (wallMask[ix, iy])
+                    wallBlock[idx] = wallTile;
+
+                if (!wallMask[ix, iy] && !waterMask[ix, iy] && !stoneMask[ix, iy] && !roadMask[ix, iy] &&
+                    detailTiles.Length > 0 && (h % 13u == 0u))
+                {
+                    detailBlock[idx] = detailTiles[(h >> 5) % (uint)detailTiles.Length];
+                }
+            }
+
+            var bounds = new BoundsInt(-HalfW, -HalfH, 0, MapWidth, MapHeight, 1);
+            groundMap.SetTilesBlock(bounds, groundBlock);
+            bossGroundMap.SetTilesBlock(bounds, stoneBlock);
+            waterMap.SetTilesBlock(bounds, waterBlock);
+            detailMap.SetTilesBlock(bounds, detailBlock);
+            collisionMap.SetTilesBlock(bounds, wallBlock);
+        }
+
+        private void BuildCourtyardLandmarks(M2VisualAssets assets)
+        {
+            if (assets == null) return;
+
+            PlaceLandmark("Hub_CentralMedallion", new Vector2(0f, -1.8f), assets.StormveilTempleMedallion, 2, Vector2.zero, 1.85f);
+            PlaceLandmark("Hub_CentralFountain", new Vector2(0f, 1.5f), assets.StormveilWaterFountain, 5, new Vector2(2.0f, 1.6f), 1.35f);
+            PlaceLandmark("Hub_NorthToriiGate", new Vector2(0f, 5.8f), assets.StormveilToriiGate, 6, Vector2.zero, 1.85f);
+
+            // Courtyard Buildings framing the East & West Wings
+            PlaceLandmark("Hub_CrimsonDojo", new Vector2(-13.2f, -2.2f), assets.StormveilCrimsonDojo, 6, new Vector2(3.4f, 1.7f), 1.5f);
+            PlaceLandmark("Hub_TealShrine", new Vector2(13.2f, -2.2f), assets.StormveilTealShrine, 6, new Vector2(2.6f, 1.7f), 1.5f);
+            PlaceLandmark("Hub_SlateHouse", new Vector2(-12.2f, 8.6f), assets.StormveilSlateHouse, 6, new Vector2(3.4f, 1.7f), 1.5f);
+            PlaceLandmark("Hub_Watchtower", new Vector2(12.2f, 8.6f), assets.StormveilWatchtower, 6, new Vector2(2.4f, 1.8f), 1.5f);
+
+            // Ornate Guardians & Pillars around Central Plaza
+            PlaceLandmark("Hub_SamuraiStatue_W", new Vector2(-5.4f, -4.8f), assets.StormveilMossySamuraiStatue, 5, new Vector2(1.2f, 0.9f), 1.3f);
+            PlaceLandmark("Hub_FrogStatue_E", new Vector2(5.4f, -4.8f), assets.StormveilMossyFrogStatue, 5, new Vector2(1.2f, 0.9f), 1.3f);
+            PlaceLandmark("Hub_Pillar_NW", new Vector2(-5.4f, 4.2f), assets.StormveilTemplePillar, 6, new Vector2(0.8f, 0.8f), 1.3f);
+            PlaceLandmark("Hub_Pillar_NE", new Vector2(5.4f, 4.2f), assets.StormveilTemplePillar, 6, new Vector2(0.8f, 0.8f), 1.3f);
+
+            // Corner Sakura & Emerald Trees
+            Vector2[] treeSpots =
+            {
+                new Vector2(-14.6f, 4.5f), new Vector2(14.6f, 4.5f),
+                new Vector2(-6.8f, 9.8f), new Vector2(6.8f, 9.8f),
+                new Vector2(-7.8f, -9.2f), new Vector2(7.8f, -9.2f)
+            };
+            for (int i = 0; i < treeSpots.Length; i++)
+            {
+                Sprite treeSp = (i % 2 == 0) ? assets.StormveilSakuraCluster : assets.StormveilEmeraldCluster;
+                PlaceLandmark($"Hub_Tree_{i}", treeSpots[i], treeSp, 6, new Vector2(1.4f, 0.9f), 1.35f);
+            }
+
+            if (assets.StormveilWaterRippleFrames != null && assets.StormveilWaterRippleFrames.Length > 0)
+            {
+                PlaceLoopAnim("Hub_KoiRipple_W", new Vector2(-12.5f, -8.5f), assets.StormveilWaterRippleFrames, 6f, 3, 1.15f);
+                PlaceLoopAnim("Hub_KoiRipple_E", new Vector2(12.5f, -8.5f), assets.StormveilWaterRippleFrames, 6f, 3, 1.15f);
             }
         }
 
@@ -137,108 +279,171 @@ namespace Eldoria.AI.Dungeon
             portal.Configure(prompt, openSummaryModal: false, overrideTint: tint);
             portal.Activated += onActivate;
 
-            // Flanking Ninja Adventure pedestals + animated flags + Craftpix braziers
             float[] sideOffsets = { -1.45f, 1.45f };
             for (int i = 0; i < sideOffsets.Length; i++)
             {
-                if (pedestalSprite != null)
-                {
-                    var pedGo = new GameObject($"{name}_Pedestal_{i}");
-                    pedGo.transform.SetParent(hubRoot.transform, false);
-                    pedGo.transform.position = center + new Vector2(sideOffsets[i], -0.25f);
-                    var pedSr = pedGo.AddComponent<SpriteRenderer>();
-                    pedSr.sprite = pedestalSprite;
-                    M2VisualHelper.ApplySpriteSorting(pedSr, 4);
-                    AddSolidBoxCollider(pedGo, new Vector2(0.85f, 0.75f), new Vector2(0f, -0.05f));
-                }
+                Sprite pedSp = pedestalSprite != null ? pedestalSprite : CreateFallbackFloorSprite();
+                var pedGo = new GameObject($"{name}_Pedestal_{i}");
+                pedGo.transform.SetParent(hubRoot.transform, false);
+                pedGo.transform.position = center + new Vector2(sideOffsets[i], -0.25f);
+                var pedSr = pedGo.AddComponent<SpriteRenderer>();
+                pedSr.sprite = pedSp;
+                if (pedestalSprite == null) pedSr.color = new Color(0.28f, 0.30f, 0.36f, 1f);
+                M2VisualHelper.ApplySpriteSorting(pedSr, 4);
+                AddSolidBoxCollider(pedGo, new Vector2(0.85f, 0.75f), new Vector2(0f, -0.05f));
 
                 if (flagFrames != null && flagFrames.Length > 0)
-                {
-                    var flagGo = new GameObject($"{name}_Flag_{i}");
-                    flagGo.transform.SetParent(hubRoot.transform, false);
-                    flagGo.transform.position = center + new Vector2(sideOffsets[i], 0.4f);
-                    var flagSr = flagGo.AddComponent<SpriteRenderer>();
-                    flagSr.sprite = flagFrames[0];
-                    M2VisualHelper.ApplySpriteSorting(flagSr, 5);
-                    var anim = flagGo.AddComponent<M2SpriteAnimator2D>();
-                    anim.Bind(flagSr);
-                    anim.PlayLoop(flagFrames, 7f);
-                }
+                    PlaceLoopAnim($"{name}_Flag_{i}", center + new Vector2(sideOffsets[i], 0.4f), flagFrames, 7f, 5, 1.0f);
             }
 
-            if (M2VisualAssets.Active != null && M2VisualAssets.Active.FireBrazierMedFrames != null && M2VisualAssets.Active.FireBrazierMedFrames.Length > 0)
+            var fireGo = new GameObject($"{name}_Brazier");
+            fireGo.transform.SetParent(hubRoot.transform, false);
+            fireGo.transform.position = center + new Vector2(0f, 1.35f);
+            fireGo.transform.localScale = Vector3.one * 0.7f;
+            var fireSr = fireGo.AddComponent<SpriteRenderer>();
+            Sprite[] brazierFrames = M2VisualAssets.Active != null ? M2VisualAssets.Active.FireBrazierMedFrames : null;
+            if (brazierFrames != null && brazierFrames.Length > 0)
             {
-                var fireGo = new GameObject($"{name}_Brazier");
-                fireGo.transform.SetParent(hubRoot.transform, false);
-                fireGo.transform.position = center + new Vector2(0f, 1.25f);
-                fireGo.transform.localScale = Vector3.one * 0.7f;
-                var fireSr = fireGo.AddComponent<SpriteRenderer>();
-                fireSr.sprite = M2VisualAssets.Active.FireBrazierMedFrames[0];
-                M2VisualHelper.ApplySpriteSorting(fireSr, 5);
+                fireSr.sprite = brazierFrames[0];
                 var anim = fireGo.AddComponent<M2SpriteAnimator2D>();
                 anim.Bind(fireSr);
-                anim.PlayLoop(M2VisualAssets.Active.FireBrazierMedFrames, 8f);
-
-                int obsLayer = PhysicsLayers.ObstacleLayer;
-                if (obsLayer >= 0) fireGo.layer = obsLayer;
-                var fireCol = fireGo.AddComponent<CircleCollider2D>();
-                fireCol.isTrigger = false;
-                fireCol.radius = 0.55f;
-            }
-        }
-
-        private void BuildTiledFloor(Vector2 size)
-        {
-            var floorGo = new GameObject("Hub_Floor");
-            floorGo.transform.SetParent(hubRoot.transform, false);
-            var sr = floorGo.AddComponent<SpriteRenderer>();
-            Sprite hubSp = M2VisualAssets.Active != null ? M2VisualAssets.Active.HubFloorSprite : null;
-            if (hubSp != null)
-            {
-                sr.sprite = hubSp;
-                sr.drawMode = SpriteDrawMode.Tiled;
-                sr.size = size;
-                sr.color = new Color(0.88f, 0.88f, 0.92f, 1f);
+                anim.PlayLoop(brazierFrames, 8f);
             }
             else
             {
-                sr.sprite = CreateFallbackFloorSprite();
-                sr.drawMode = SpriteDrawMode.Sliced;
-                sr.size = size;
-                sr.color = new Color(0.16f, 0.16f, 0.21f, 1f);
+                fireSr.sprite = CreateFallbackFloorSprite();
+                fireSr.color = tint;
             }
+            M2VisualHelper.ApplySpriteSorting(fireSr, 5);
 
-            int groundLayerId = SortingLayer.NameToID("Ground");
-            if (groundLayerId != 0) sr.sortingLayerID = groundLayerId;
-            sr.sortingOrder = 0;
-        }
-
-        private void BuildPerimeterWalls(float halfW, float halfH)
-        {
-            CreateWall("HubWall_North", new Vector2(0f, halfH), new Vector2(halfW * 2f + 1f, 1f));
-            CreateWall("HubWall_South", new Vector2(0f, -halfH), new Vector2(halfW * 2f + 1f, 1f));
-            CreateWall("HubWall_West", new Vector2(-halfW, 0f), new Vector2(1f, halfH * 2f + 1f));
-            CreateWall("HubWall_East", new Vector2(halfW, 0f), new Vector2(1f, halfH * 2f + 1f));
-        }
-
-        private void CreateWall(string name, Vector2 pos, Vector2 size)
-        {
-            var wallGo = new GameObject(name);
-            wallGo.transform.SetParent(hubRoot.transform, false);
-            wallGo.transform.position = pos;
             int obsLayer = PhysicsLayers.ObstacleLayer;
-            if (obsLayer >= 0) wallGo.layer = obsLayer;
-
-            var col = wallGo.AddComponent<BoxCollider2D>();
-            col.size = size;
-
-            var sr = wallGo.AddComponent<SpriteRenderer>();
-            sr.sprite = CreateFallbackFloorSprite();
-            sr.drawMode = SpriteDrawMode.Sliced;
-            sr.size = size;
-            sr.color = new Color(0.08f, 0.08f, 0.12f, 1f);
-            M2VisualHelper.ApplySpriteSorting(sr, 2);
+            if (obsLayer >= 0) fireGo.layer = obsLayer;
+            var fireCol = fireGo.AddComponent<CircleCollider2D>();
+            fireCol.isTrigger = false;
+            fireCol.radius = 0.55f;
         }
+
+        private void PlaceLandmark(string name, Vector2 pos, Sprite sprite, int sortingOrder, Vector2 colliderSize, float scale = 1f)
+        {
+            if (sprite == null) return;
+            var go = new GameObject(name);
+            go.transform.SetParent(hubRoot.transform, false);
+            go.transform.position = pos;
+            go.transform.localScale = Vector3.one * scale;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            M2VisualHelper.ApplySpriteSorting(sr, sortingOrder);
+
+            if (colliderSize.x > 0.05f && colliderSize.y > 0.05f)
+            {
+                int obs = PhysicsLayers.ObstacleLayer;
+                if (obs >= 0) go.layer = obs;
+                var box = go.AddComponent<BoxCollider2D>();
+                box.size = colliderSize / Mathf.Max(0.1f, scale);
+            }
+        }
+
+        private void PlaceLoopAnim(string name, Vector2 pos, Sprite[] frames, float fps, int sortingOrder, float scale)
+        {
+            if (frames == null || frames.Length == 0) return;
+            var go = new GameObject(name);
+            go.transform.SetParent(hubRoot.transform, false);
+            go.transform.position = pos;
+            go.transform.localScale = Vector3.one * scale;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = frames[0];
+            M2VisualHelper.ApplySpriteSorting(sr, sortingOrder);
+            var anim = go.AddComponent<M2SpriteAnimator2D>();
+            anim.Bind(sr);
+            anim.PlayLoop(frames, fps);
+        }
+
+        private static Tilemap CreateTilemapLayer(Transform parent, string name, int sortingLayerId, int sortingOrder, bool addCollider)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var tm = go.AddComponent<Tilemap>();
+            var tmr = go.AddComponent<TilemapRenderer>();
+            if (sortingLayerId != 0) tmr.sortingLayerID = sortingLayerId;
+            tmr.sortingOrder = sortingOrder;
+
+            if (addCollider)
+            {
+                int obs = PhysicsLayers.ObstacleLayer;
+                if (obs >= 0) go.layer = obs;
+                var rb = go.AddComponent<Rigidbody2D>();
+                rb.bodyType = RigidbodyType2D.Static;
+                var tc = go.AddComponent<TilemapCollider2D>();
+                tc.usedByComposite = true;
+                var cc = go.AddComponent<CompositeCollider2D>();
+                cc.geometryType = CompositeCollider2D.GeometryType.Polygons;
+            }
+            return tm;
+        }
+
+        private static void FillRect(bool[,] mask, int minX, int minY, int maxX, int maxY, bool val)
+        {
+            for (int y = minY; y <= maxY; y++)
+            for (int x = minX; x <= maxX; x++)
+            {
+                int ix = x + HalfW;
+                int iy = y + HalfH;
+                if (ix >= 0 && ix < MapWidth && iy >= 0 && iy < MapHeight)
+                    mask[ix, iy] = val;
+            }
+        }
+
+        private static int Compute9SliceIndex(bool[,] mask, int ix, int iy)
+        {
+            bool n = iy + 1 < MapHeight && mask[ix, iy + 1];
+            bool s = iy - 1 >= 0 && mask[ix, iy - 1];
+            bool w = ix - 1 >= 0 && mask[ix - 1, iy];
+            bool e = ix + 1 < MapWidth && mask[ix + 1, iy];
+
+            int ry = !n ? 0 : (!s ? 2 : 1);
+            int rx = !w ? 0 : (!e ? 2 : 1);
+            return ry * 3 + rx;
+        }
+
+        private static uint HashCell(int x, int y)
+        {
+            uint h = (uint)(x * 73856093 ^ y * 19349663);
+            h ^= h >> 16;
+            h *= 0x85ebca6bu;
+            h ^= h >> 13;
+            return h;
+        }
+
+        private static Tile[] ToTileArray(Sprite[] sprites, Tile fallback)
+        {
+            if (sprites == null || sprites.Length == 0)
+                return fallback != null ? new[] { fallback } : new Tile[0];
+            var list = new List<Tile>(sprites.Length);
+            for (int i = 0; i < sprites.Length; i++)
+            {
+                if (sprites[i] != null) list.Add(GetOrCreateTile(sprites[i], Color.white));
+            }
+            if (list.Count == 0 && fallback != null) list.Add(fallback);
+            return list.ToArray();
+        }
+
+        private static Tile GetOrCreateTile(Sprite sprite, Color fallbackColor)
+        {
+            if (sprite != null && CachedTiles.TryGetValue(sprite, out Tile existing) && existing != null)
+                return existing;
+
+            Sprite sp = sprite != null ? sprite : CreateFallbackFloorSprite();
+            if (CachedTiles.TryGetValue(sp, out Tile cached) && cached != null)
+                return cached;
+
+            var t = ScriptableObject.CreateInstance<Tile>();
+            t.sprite = sp;
+            t.color = sprite != null ? Color.white : fallbackColor;
+            CachedTiles[sp] = t;
+            return t;
+        }
+
+        private static Tile CreateSolidFallbackTile(Color col) => GetOrCreateTile(null, col);
 
         private static void AddSolidBoxCollider(GameObject go, Vector2 size, Vector2 offset)
         {

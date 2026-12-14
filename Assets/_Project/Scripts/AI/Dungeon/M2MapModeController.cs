@@ -99,16 +99,16 @@ namespace Eldoria.AI.Dungeon
 
             if (hubBuilder == null) hubBuilder = gameObject.AddComponent<M2EntranceHubBuilder>();
             hubBuilder.SetHubActive(true);
-            M2DungeonBootstrap.ConfigureAStarGrid(Vector3.zero, 20, 16);
+            M2DungeonBootstrap.ConfigureAStarGrid(Vector3.zero, 40, 32);
 
             if (DifficultyScaler.Active != null)
             {
                 DifficultyScaler.Active.Mode = ScalingMode.InstancedDungeon;
             }
 
-            TeleportPlayerTo(new Vector2(0f, -0.5f));
+            TeleportPlayerTo(new Vector2(0f, -2.0f));
             DungeonRunManager.Active?.NotifyZoneEntered(0, "Ashen Sanctuary (Entrance Hub)");
-            CombatEvents.RaiseStatusBanner("Welcome to Ashen Sanctuary! Walk to Left Portal (Forgotten Crypt) or Right Portal (Contested Frontier) [G]!");
+            CombatEvents.RaiseStatusBanner("Welcome to Ashen Sanctuary! Choose a Portal: Forgotten Crypt (West), Contested Frontier (East), or Stormveil Sanctum (North) [G]!");
         }
 
         public void SwitchToOpenMap()

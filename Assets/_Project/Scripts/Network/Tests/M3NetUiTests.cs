@@ -432,17 +432,30 @@ namespace Eldoria.M3.Tests
             Assert.That(zone2, Is.EqualTo(ZoneId.ForgottenCrypt));
 
             NetworkSessionController.ParseDedicatedServerArgs(
+                new[] { "./EldoriaServer", "-batchmode", "--server", "--port=7790", "--zone=stormveil" },
+                out bool isSrv4,
+                out ushort port4,
+                out ZoneId zone4,
+                out bool explicitZone4);
+            Assert.IsTrue(isSrv4);
+            Assert.IsTrue(explicitZone4);
+            Assert.That(port4, Is.EqualTo(7790));
+            Assert.That(zone4, Is.EqualTo(ZoneId.StormveilSanctum));
+
+            NetworkSessionController.ParseDedicatedServerArgs(
                 new[] { "./EldoriaGame" },
                 out bool isSrv3,
                 out ushort port3,
-                out ZoneId zone3);
+                out ZoneId zone3,
+                out bool explicitZone3);
 #if UNITY_SERVER && !UNITY_EDITOR
             Assert.IsTrue(isSrv3);
 #else
             Assert.IsFalse(isSrv3);
 #endif
+            Assert.IsFalse(explicitZone3);
             Assert.That(port3, Is.EqualTo(NetworkSessionController.DefaultPort));
-            Assert.That(zone3, Is.EqualTo(ZoneId.ContestedFrontier));
+            Assert.That(zone3, Is.EqualTo(ZoneId.SanctuaryOfCinders));
         }
 
         [Test]
