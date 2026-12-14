@@ -452,7 +452,7 @@ namespace Eldoria.Integration
             {
                 InstanceId = Guid.NewGuid().ToString("N"),
                 BaseData = baseData,
-                Rarity = (ItemRarity)Mathf.Clamp(data.RarityByte, 0, (int)ItemRarity.EmberForged),
+                Rarity = (ItemRarity)Mathf.Clamp(data.RarityByte, 0, (int)ItemRarity.Prismatic),
                 ItemLevel = Mathf.Max(1, data.ItemLevel),
                 IsIdentified = data.IsIdentified,
                 RolledBaseDamage = data.RolledBaseDamage,

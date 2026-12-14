@@ -41,9 +41,10 @@ MonoBehaviour:
       MinGearDrops: 2
       MaxGearDrops: 3
       CommonWeight: 0
-      MagicWeight: 15
-      RareWeight: 55
-      EmberForgedWeight: 30
+      MagicWeight: 14
+      RareWeight: 52
+      EmberForgedWeight: 28
+      PrismaticWeight: 6
       MinAshShards: 45
       MaxAshShards: 75
       UnstableEmberChance: 1

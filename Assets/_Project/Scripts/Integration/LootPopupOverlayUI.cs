@@ -291,6 +291,34 @@ namespace Eldoria.Integration
                 RefreshFromHostState();
             else
                 RefreshFromClientProxies();
+
+            AnimateRainbowRows(Time.unscaledTime);
+        }
+
+        private void AnimateRainbowRows(float t)
+        {
+            for (int i = 0; i < rows.Count; i++)
+            {
+                RowView row = rows[i];
+                if (row == null || !row.Root.activeSelf)
+                    continue;
+
+                bool isRainbow = (row.Entry != null && row.Entry.IsRainbow)
+                    || (row.Proxy != null && row.Proxy.Item != null && ItemInstance.IsRainbowRarity(row.Proxy.Item.Rarity));
+                if (!isRainbow)
+                    continue;
+
+                string label = row.Entry != null
+                    ? row.Entry.DisplayLabel
+                    : (row.Proxy != null && row.Proxy.Item != null ? row.Proxy.Item.DisplayName : "Prismatic Item");
+                Color c = ItemInstance.GetAnimatedRarityColor(ItemRarity.Prismatic, t, i * 0.1f);
+                if (row.TitleText != null)
+                    row.TitleText.text = $"<b>{ItemInstance.FormatRainbowRichText(label, t)}</b>";
+                if (row.Swatch != null)
+                    row.Swatch.color = row.Icon != null && row.Icon.enabled ? new Color(c.r, c.g, c.b, 0.24f) : c;
+                if (row.Border != null)
+                    row.Border.effectColor = new Color(c.r, c.g, c.b, 0.72f);
+            }
         }
 
         private void RefreshFromHostState()

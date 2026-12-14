@@ -68,6 +68,7 @@ namespace Eldoria.AI
 
         public int Phase => phase;
         public bool IsShieldActive => false;
+        public bool GuaranteedPrismaticBonusDrop { get; set; }
         public string ActiveWarningText { get; private set; }
         public string BossName => Data != null ? Data.DisplayName : DefaultBossName;
         public Transform Transform => transform;
@@ -128,9 +129,12 @@ namespace Eldoria.AI
         {
             Vector2 dropPos = motor != null ? motor.Position : (Vector2)transform.position;
             var gen = new LootGenerator();
-            ItemInstance guaranteedEmberForged = gen.GenerateItem(ItemRarity.EmberForged, Data != null ? Data.ZoneLevel : 6);
-            if (guaranteedEmberForged != null)
-                WorldLootDrop.SpawnGear(guaranteedEmberForged, dropPos + new Vector2(0.45f, -0.35f));
+            ItemRarity bonusRarity = (GuaranteedPrismaticBonusDrop || UnityEngine.Random.value < 0.25f)
+                ? ItemRarity.Prismatic
+                : ItemRarity.EmberForged;
+            ItemInstance guaranteedBonus = gen.GenerateItem(bonusRarity, Data != null ? Data.ZoneLevel : 6);
+            if (guaranteedBonus != null)
+                WorldLootDrop.SpawnGear(guaranteedBonus, dropPos + new Vector2(0.45f, -0.35f));
 
             BossDefeated?.Invoke(this);
         }

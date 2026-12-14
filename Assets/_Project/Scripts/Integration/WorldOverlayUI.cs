@@ -679,11 +679,16 @@ namespace Eldoria.Integration
                 Sprite sp = entry.Item != null && entry.Item.CachedIcon != null
                     ? entry.Item.CachedIcon
                     : ItemIconRegistry.GetIcon(entry.IconKey);
-                DrawSpriteOrSwatch(iconRect, sp, entry.RarityColor);
+                Color displayColor = entry.IsRainbow
+                    ? ItemInstance.GetAnimatedRarityColor(ItemRarity.Prismatic, Time.unscaledTime, i * 0.1f)
+                    : entry.RarityColor;
+                DrawSpriteOrSwatch(iconRect, sp, displayColor);
 
-                string hex = ColorUtility.ToHtmlStringRGB(entry.RarityColor);
+                string coloredTitle = entry.IsRainbow
+                    ? ItemInstance.FormatRainbowRichText(entry.DisplayLabel, Time.unscaledTime)
+                    : $"<color=#{ColorUtility.ToHtmlStringRGB(displayColor)}>{entry.DisplayLabel}</color>";
                 if (GUILayout.Button(
-                        $"<color=#{hex}><b>{entry.DisplayLabel}</b></color>\n<size=10><color=#BBBBBB>{entry.Subtitle}</color></size>",
+                        $"<b>{coloredTitle}</b>\n<size=10><color=#BBBBBB>{entry.Subtitle}</color></size>",
                         smallStyle, GUILayout.Height(32f)))
                 {
                     M2LootPopupState.TakeEntry(i, inventory, wallet, player);

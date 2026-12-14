@@ -802,13 +802,15 @@ namespace Eldoria.AI.Dungeon
             {
                 if (blueAlive && !greenAlive)
                 {
+                    ConvergenceBoss.GuaranteedPrismaticBonusDrop = true;
                     SetAtmosphereState(StormveilAtmosphereState.CrimsonTempest);
-                    CombatEvents.RaiseStatusBanner("Seiryu has fallen! Only Ryujin's Azure Tempest remains!");
+                    CombatEvents.RaiseStatusBanner("Seiryu has fallen! Only Ryujin's Azure Tempest remains — slay it for a Prismatic drop!");
                 }
                 else if (!blueAlive && greenAlive)
                 {
+                    JadeConvergenceBoss.GuaranteedPrismaticBonusDrop = true;
                     SetAtmosphereState(StormveilAtmosphereState.JadeMaelstrom);
-                    CombatEvents.RaiseStatusBanner("Ryujin has fallen! Only Seiryu's Jade Maelstrom remains!");
+                    CombatEvents.RaiseStatusBanner("Ryujin has fallen! Only Seiryu's Jade Maelstrom remains — slay it for a Prismatic drop!");
                 }
             }
         }

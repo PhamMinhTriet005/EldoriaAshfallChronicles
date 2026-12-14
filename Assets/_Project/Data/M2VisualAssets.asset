@@ -726,6 +726,38 @@ MonoBehaviour:
     Sprite: {fileID: 1393585422662692299, guid: b0a14d08414f1d740a2fdf2f8c2afa17, type: 3}
   - Key: RingJewelGold
     Sprite: {fileID: -4581924178411276822, guid: 40bb0d72454a7a042a00d4986169a5f6, type: 3}
+  - Key: Lance
+    Sprite: {fileID: -1879051247201540229, guid: 395fa848bfb42ef4e83ffe09eb65e7b2, type: 3}
+  - Key: Rapier
+    Sprite: {fileID: 2627569318837190064, guid: 911f7179dd26c1d479b0c67dd1246555, type: 3}
+  - Key: Bow2
+    Sprite: {fileID: -265020262598616362, guid: 6776409d4ab24884080c5ff389aa4e19, type: 3}
+  - Key: BookThunder
+    Sprite: {fileID: -8635129562309920127, guid: 5add7c36e6036c241a9b4d2c2a784409, type: 3}
+  - Key: BookWind
+    Sprite: {fileID: 2691710865796840110, guid: c5ce70636fa7b7a43ba3b7cd56ec9d20, type: 3}
+  - Key: Ninjaku
+    Sprite: {fileID: 3091302762383667522, guid: f0c2714fe1bb0fc419bd2d173acef086, type: 3}
+  - Key: ArmorSamuraiBlue
+    Sprite: {fileID: -231142991936427171, guid: fd344475e864e8d4bb244984dbc7e7c0, type: 3}
+  - Key: ArmorNinjaGold
+    Sprite: {fileID: -8342453117693073484, guid: e39a334ac432e874797385a697b09ea4, type: 3}
+  - Key: HelmetSamuraiRed
+    Sprite: {fileID: 7144202821326173424, guid: 8febb71e713bcbf40abd4e1038d8ce30, type: 3}
+  - Key: HatWitchRed
+    Sprite: {fileID: -977830626700687224, guid: 8719400aa0f36fd48a9b16bfa07b503b, type: 3}
+  - Key: TiaraJewelGold
+    Sprite: {fileID: 5460556388794143005, guid: ff866caed93a0384d864ec08aaa60759, type: 3}
+  - Key: RingSkullPurple
+    Sprite: {fileID: 7217154453326028929, guid: d97f48d78ada2ca49bcf1fef0790d28a, type: 3}
+  - Key: MagicSword
+    Sprite: {fileID: 580304011752998546, guid: 883e2312f448d714e8e017e0078bad0b, type: 3}
+  - Key: ArmorGold
+    Sprite: {fileID: 7877504432548898875, guid: 7c05050533503e8438fadd30ddb2f452, type: 3}
+  - Key: TiaraJewelPurple
+    Sprite: {fileID: 4851055810685572733, guid: 519f71289cbddbf479860934116b7d22, type: 3}
+  - Key: RingJewelPurple
+    Sprite: {fileID: 264850913552481488, guid: b294f04c234ea6a4f98b942836fa88a4, type: 3}
   - Key: AshShards
     Sprite: {fileID: -8285673235637658562, guid: d59fc83aba270d148902f38da9c3c390, type: 3}
   - Key: UnstableEmber

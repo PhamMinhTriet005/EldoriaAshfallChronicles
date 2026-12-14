@@ -439,7 +439,7 @@ namespace Eldoria.Integration
             {
                 InstanceId = Guid.NewGuid().ToString("N"),
                 BaseData = baseData,
-                Rarity = (ItemRarity)Mathf.Clamp(data.Rarity, 0, (int)ItemRarity.EmberForged),
+                Rarity = (ItemRarity)Mathf.Clamp(data.Rarity, 0, (int)ItemRarity.Prismatic),
                 ItemLevel = Mathf.Max(1, data.ItemLevel),
                 IsIdentified = data.IsIdentified,
                 RolledBaseDamage = data.RolledBaseDamage,
@@ -449,7 +449,7 @@ namespace Eldoria.Integration
                 RolledBaseFireDamagePercent = data.RolledBaseFireDamagePercent,
                 RolledBaseCritChancePercent = data.RolledBaseCritChancePercent,
                 RolledBasePoiseBonusPercent = data.RolledBasePoiseBonusPercent,
-                UniqueModifier = (UniqueModifierId)Mathf.Clamp(data.UniqueModifier, 0, 10),
+                UniqueModifier = (UniqueModifierId)Mathf.Clamp(data.UniqueModifier, 0, (int)UniqueModifierId.OuroborosPrismaticEcho),
                 UniqueDescription = data.UniqueDescription ?? string.Empty,
                 CachedIcon = baseData != null ? ItemIconRegistry.GetIcon(baseData.IconResourceKey) : null
             };

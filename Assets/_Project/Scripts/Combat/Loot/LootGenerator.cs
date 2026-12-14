@@ -37,6 +37,8 @@ namespace Eldoria.Combat.Loot
                     prefixCount = 2; suffixCount = 2; hasUnique = false; break;
                 case ItemRarity.EmberForged:
                     prefixCount = 2; suffixCount = 2; hasUnique = true; break;
+                case ItemRarity.Prismatic:
+                    prefixCount = 3; suffixCount = 3; hasUnique = true; break;
                 default:
                     prefixCount = 0; suffixCount = 0; hasUnique = false; break;
             }
@@ -94,8 +96,9 @@ namespace Eldoria.Combat.Loot
             GetAffixCounts(item.Rarity, out int preCount, out int sufCount, out bool hasUnique);
 
             var usedStats = new HashSet<AffixStatType>();
-            RollAffixList(AffixKind.Prefix, item.Slot, preCount, item.ItemLevel, usedStats, item.Prefixes);
-            RollAffixList(AffixKind.Suffix, item.Slot, sufCount, item.ItemLevel, usedStats, item.Suffixes);
+            float rarityScale = item.Rarity == ItemRarity.Prismatic ? 1.25f : 1.0f;
+            RollAffixList(AffixKind.Prefix, item.Slot, preCount, item.ItemLevel, rarityScale, usedStats, item.Prefixes);
+            RollAffixList(AffixKind.Suffix, item.Slot, sufCount, item.ItemLevel, rarityScale, usedStats, item.Suffixes);
 
             if (hasUnique)
             {
@@ -129,7 +132,7 @@ namespace Eldoria.Combat.Loot
             return candidates[rng.Next(0, candidates.Count)];
         }
 
-        private void RollAffixList(AffixKind kind, ItemSlotType slot, int count, int itemLevel, HashSet<AffixStatType> usedStats, List<RolledAffix> destination)
+        private void RollAffixList(AffixKind kind, ItemSlotType slot, int count, int itemLevel, float rarityScale, HashSet<AffixStatType> usedStats, List<RolledAffix> destination)
         {
             if (count <= 0) return;
 
@@ -152,7 +155,7 @@ namespace Eldoria.Combat.Loot
                 }
             }
 
-            float levelScale = 1f + 0.03f * Mathf.Max(0, itemLevel - 1);
+            float levelScale = (1f + 0.03f * Mathf.Max(0, itemLevel - 1)) * rarityScale;
             for (int c = 0; c < count && pool.Count > 0; c++)
             {
                 AffixData chosen = PickWeighted(pool);
@@ -193,6 +196,31 @@ namespace Eldoria.Combat.Loot
 
         private void AssignFallbackUnique(ItemInstance item)
         {
+            if (item.Rarity == ItemRarity.Prismatic)
+            {
+                if (item.Slot == ItemSlotType.Armor)
+                {
+                    item.UniqueModifier = UniqueModifierId.RyujinStormBarrier;
+                    item.UniqueDescription = "Mythic: Taking damage periodically grants an Azure Storm Shield (12% Max HP).";
+                    return;
+                }
+                if (item.Slot == ItemSlotType.Helm || item.Slot == ItemSlotType.Boots)
+                {
+                    item.UniqueModifier = UniqueModifierId.SeiryuGaleFury;
+                    item.UniqueDescription = "Mythic: +18% Attack Speed & crits restore 4% Max HP.";
+                    return;
+                }
+                if (item.Slot == ItemSlotType.Accessory)
+                {
+                    item.UniqueModifier = UniqueModifierId.OuroborosPrismaticEcho;
+                    item.UniqueDescription = "Mythic: +15% Fire/All Damage & +10% Crit Chance.";
+                    return;
+                }
+                item.UniqueModifier = UniqueModifierId.PrismfangTwinTempestSurge;
+                item.UniqueDescription = "Mythic: Critical hits unleash a 3.2m prismatic shockwave.";
+                return;
+            }
+
             if (item.Slot == ItemSlotType.Armor || item.Slot == ItemSlotType.Helm || item.Slot == ItemSlotType.Boots)
             {
                 item.UniqueModifier = UniqueModifierId.AegisQuarterHpKnockbackNova;

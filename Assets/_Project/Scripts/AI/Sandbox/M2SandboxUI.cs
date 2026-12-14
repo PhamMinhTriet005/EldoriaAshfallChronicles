@@ -351,10 +351,15 @@ namespace Eldoria.AI.Sandbox
                 Sprite sp = entry.Item != null && entry.Item.CachedIcon != null
                     ? entry.Item.CachedIcon
                     : ItemIconRegistry.GetIcon(entry.IconKey);
-                DrawSpriteOrSwatch(iconRect, sp, entry.RarityColor);
+                Color displayColor = entry.IsRainbow
+                    ? ItemInstance.GetAnimatedRarityColor(ItemRarity.Prismatic, Time.unscaledTime, i * 0.1f)
+                    : entry.RarityColor;
+                DrawSpriteOrSwatch(iconRect, sp, displayColor);
 
-                string hex = ColorUtility.ToHtmlStringRGB(entry.RarityColor);
-                if (GUILayout.Button($"<color=#{hex}><b>{entry.DisplayLabel}</b></color>\n<size=10><color=#BBBBBB>{entry.Subtitle}</color></size>", smallStyle, GUILayout.Height(32f)))
+                string coloredTitle = entry.IsRainbow
+                    ? ItemInstance.FormatRainbowRichText(entry.DisplayLabel, Time.unscaledTime)
+                    : $"<color=#{ColorUtility.ToHtmlStringRGB(displayColor)}>{entry.DisplayLabel}</color>";
+                if (GUILayout.Button($"<b>{coloredTitle}</b>\n<size=10><color=#BBBBBB>{entry.Subtitle}</color></size>", smallStyle, GUILayout.Height(32f)))
                 {
                     M2LootPopupState.TakeEntry(i, inventory, wallet, player);
                     GUILayout.EndHorizontal();
@@ -427,11 +432,11 @@ namespace Eldoria.AI.Sandbox
             bagScroll = GUILayout.BeginScrollView(bagScroll, GUILayout.Height(160));
             foreach (ItemInstance item in inventory.Container.Bag)
             {
-                string hex = ColorUtility.ToHtmlStringRGB(ItemInstance.GetRarityColor(item.Rarity));
+                string titleHtml = ItemInstance.FormatColoredTitle(item.Rarity, item.DisplayName, Time.unscaledTime);
                 GUILayout.BeginHorizontal();
                 Rect iconBox = GUILayoutUtility.GetRect(22, 22, GUILayout.Width(22), GUILayout.Height(22));
                 DrawItemSprite(iconBox, item);
-                if (GUILayout.Button($"<color=#{hex}>{item.DisplayName}</color> ({item.Slot})", smallStyle))
+                if (GUILayout.Button($"{titleHtml} ({item.Slot})", smallStyle))
                 {
                     selectedItem = item;
                     pendingConfirmationItem = null;
@@ -475,6 +480,11 @@ namespace Eldoria.AI.Sandbox
                     pendingConfirmationItem = selectedItem;
                     pendingConfirmationAction = "Upgrade";
                 }
+                if (EmberForgeService.CanAscendToPrismatic(selectedItem) && GUILayout.Button($"Forge: Ascend ({EmberForgeService.AscendEmberForgedToPrismaticCost} Ember)"))
+                {
+                    pendingConfirmationItem = selectedItem;
+                    pendingConfirmationAction = "Ascend";
+                }
                 if (inventory.Container.Bag.Contains(selectedItem) && GUILayout.Button($"Salvage (+{selectedItem.GetSalvageAshShardValue()})"))
                 {
                     if (selectedItem.RequiresDestructiveConfirmation)
@@ -506,6 +516,11 @@ namespace Eldoria.AI.Sandbox
                     else if (pendingConfirmationAction == "Upgrade")
                     {
                         EmberForgeService.TryUpgradeRareToEmberForged(pendingConfirmationItem, wallet, forgeGenerator);
+                        inventory.Recompute();
+                    }
+                    else if (pendingConfirmationAction == "Ascend")
+                    {
+                        EmberForgeService.TryAscendToPrismatic(pendingConfirmationItem, wallet, forgeGenerator);
                         inventory.Recompute();
                     }
                     pendingConfirmationItem = null;
@@ -596,7 +611,10 @@ namespace Eldoria.AI.Sandbox
         {
             if (item == null) return;
             Sprite sp = item.CachedIcon != null ? item.CachedIcon : ItemIconRegistry.GetIcon(item.BaseData != null ? item.BaseData.IconResourceKey : null);
-            DrawSpriteOrSwatch(rect, sp, ItemInstance.GetRarityColor(item.Rarity));
+            Color tint = ItemInstance.IsRainbowRarity(item.Rarity)
+                ? ItemInstance.GetAnimatedRarityColor(ItemRarity.Prismatic, Time.unscaledTime)
+                : ItemInstance.GetRarityColor(item.Rarity);
+            DrawSpriteOrSwatch(rect, sp, tint);
         }
 
         private static void DrawSpriteOrSwatch(Rect rect, Sprite sp, Color fallbackColor)

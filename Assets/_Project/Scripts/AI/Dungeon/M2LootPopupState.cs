@@ -31,6 +31,7 @@ namespace Eldoria.AI.Dungeon
         public string DisplayLabel;
         public string Subtitle;
         public Color RarityColor;
+        public bool IsRainbow;
         public string QuickStats;
 
         public static LootPopupEntry FromGear(ItemInstance item, WorldLootDrop src = null)
@@ -53,6 +54,7 @@ namespace Eldoria.AI.Dungeon
                 DisplayLabel = item.DisplayName,
                 Subtitle = $"{item.Rarity} {item.Slot}",
                 RarityColor = ItemInstance.GetRarityColor(item.Rarity),
+                IsRainbow = ItemInstance.IsRainbowRarity(item.Rarity),
                 QuickStats = stats
             };
         }

@@ -166,6 +166,7 @@ namespace Eldoria.AI.Tests
             yield return null;
             Assert.AreEqual(StormveilAtmosphereState.CrimsonTempest, builder.AtmosphereState);
             Assert.IsFalse(builder.ConvergenceBoss.IsDead);
+            Assert.IsTrue(builder.ConvergenceBoss.GuaranteedPrismaticBonusDrop);
 
             // Slay remaining Ryujin -> Calm & wildlife reverts
             builder.ConvergenceBoss.ReceiveDamageServer(new DamagePayload

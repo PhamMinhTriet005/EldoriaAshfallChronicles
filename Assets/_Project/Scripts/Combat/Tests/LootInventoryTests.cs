@@ -141,5 +141,41 @@ namespace Eldoria.Combat.Tests
             Assert.AreEqual(2, inv.StashTabCount);
             Assert.AreEqual(0, wallet.EmberSparks);
         }
+
+        [Test]
+        public void PrismaticRarity_GeneratesMythicAffixes_AnimatesRainbowColors_AndAscendsInForge()
+        {
+            var gen = new LootGenerator(seed: 123);
+            ItemInstance prism = gen.GenerateByBaseId("celestial_prism_blade", 18);
+            Assert.AreEqual(ItemRarity.Prismatic, prism.Rarity);
+            Assert.AreEqual(3, prism.Prefixes.Count);
+            Assert.AreEqual(3, prism.Suffixes.Count);
+            Assert.AreEqual(UniqueModifierId.PrismfangTwinTempestSurge, prism.UniqueModifier);
+            Assert.IsFalse(prism.IsIdentified);
+            Assert.IsTrue(prism.RequiresDestructiveConfirmation);
+            Assert.IsTrue(ItemInstance.IsRainbowRarity(prism.Rarity));
+            Assert.AreEqual(180f, WorldLootDrop.GetDefaultLifetime(WorldDropKind.GearItem, ItemRarity.Prismatic));
+
+            UnityEngine.Color c0 = ItemInstance.GetAnimatedRarityColor(ItemRarity.Prismatic, 0f);
+            UnityEngine.Color c1 = ItemInstance.GetAnimatedRarityColor(ItemRarity.Prismatic, 0.8f);
+            Assert.AreNotEqual(c0, c1, "Rainbow color must cycle smoothly over time");
+            StringAssert.Contains("<color=#", ItemInstance.FormatRainbowRichText("Prismfang", 0.25f));
+
+            // Upgrade Rare -> EmberForged -> Ascend to Prismatic in Ember Forge
+            var wallet = new WalletData();
+            wallet.Add(CurrencyType.AshShards, 300);
+            wallet.Add(CurrencyType.UnstableEmber, 120);
+            ItemInstance blade = gen.GenerateByBaseId("stormveil_sky_lance", 15, ItemRarity.EmberForged, identifiedOverride: true);
+            Assert.IsTrue(EmberForgeService.CanAscendToPrismatic(blade));
+            Assert.IsTrue(EmberForgeService.TryAscendToPrismatic(blade, wallet, gen));
+            Assert.AreEqual(ItemRarity.Prismatic, blade.Rarity);
+            Assert.AreEqual(3, blade.Prefixes.Count);
+            Assert.AreEqual(3, blade.Suffixes.Count);
+            Assert.AreNotEqual(UniqueModifierId.None, blade.UniqueModifier);
+            Assert.AreEqual(60, wallet.UnstableEmber);
+
+            Assert.IsTrue(EmberForgeService.TryRerollAffixes(blade, wallet, gen));
+            Assert.AreEqual(300 - EmberForgeService.PrismaticRerollAshShards, wallet.AshShards);
+        }
     }
 }

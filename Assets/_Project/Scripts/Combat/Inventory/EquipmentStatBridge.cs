@@ -33,6 +33,8 @@ namespace Eldoria.Combat.Inventory
         private float[] baseSkillPoise;
 
         private bool suppressingInternalNova;
+        private float nextStormBarrierAllowedTime;
+        private float nextPrismBurstAllowedTime;
 
         public LegacyAccountState LegacyState { get; } = new LegacyAccountState();
 
@@ -108,15 +110,19 @@ namespace Eldoria.Combat.Inventory
             ClassDefinition cls = combatant.Class;
             EquipmentStatTotals t = inventory.Totals;
 
-            // Weapon & flat/percent attack bonuses
+            // Weapon & flat/percent attack bonuses (+ Mythic Prismatic passive modifiers)
+            float mythicDmgMult = t.ActiveUniques.Contains(UniqueModifierId.OuroborosPrismaticEcho) ? 1.15f : 1.0f;
+            float mythicCritBonus = t.ActiveUniques.Contains(UniqueModifierId.OuroborosPrismaticEcho) ? 10f : 0f;
+            float mythicSpeedBonus = t.ActiveUniques.Contains(UniqueModifierId.SeiryuGaleFury) ? 18f : 0f;
+
             float fireScale = 1f + Mathf.Max(0f, t.FireDamagePercent) * 0.01f;
             float attrScale = 1f + Mathf.Max(0f, t.PrimaryAttribute) * CombatFormulas.AttributeScalePerPoint;
             float addedWeaponAtk = (t.FlatPhysicalDamage + t.FlatFireDamage) * fireScale;
 
             cls.BaseHP = baseHP + t.MaxHP;
-            cls.BaseATK = (baseATK + addedWeaponAtk) * attrScale;
+            cls.BaseATK = (baseATK + addedWeaponAtk) * attrScale * mythicDmgMult;
             cls.BaseArmor = baseArmor + t.Armor;
-            cls.CritChance = Mathf.Clamp01(baseCritChance + t.CritChancePercent * 0.01f);
+            cls.CritChance = Mathf.Clamp01(baseCritChance + (t.CritChancePercent + mythicCritBonus) * 0.01f);
             cls.CritDamageBonus = baseCritDamageBonus + t.CritDamagePercent * 0.01f;
             cls.Tenacity = Mathf.Clamp01(baseTenacity + t.TenacityPercent * 0.01f);
 
@@ -131,7 +137,7 @@ namespace Eldoria.Combat.Inventory
             // Apply attack speed (cooldown reduction) & poise bonus onto runtime skill clones
             if (cls.Skills != null && baseSkillCooldowns != null)
             {
-                float speedScale = 1f + Mathf.Max(0f, t.AttackSpeedPercent) * 0.01f;
+                float speedScale = 1f + Mathf.Max(0f, t.AttackSpeedPercent + mythicSpeedBonus) * 0.01f;
                 float poiseScale = 1f + Mathf.Max(0f, t.PoiseDamagePercent) * 0.01f;
                 for (int i = 0; i < cls.Skills.Length && i < baseSkillCooldowns.Length; i++)
                 {
@@ -168,6 +174,40 @@ namespace Eldoria.Combat.Inventory
                 {
                     controller.RefundDodgeCooldown(0.50f);
                 }
+            }
+
+            // Mythic 1: Prismfang, Blade of the Twin Dragons — Crits unleash a 3.2m prismatic shockwave
+            if (hit.IsCrit && t.ActiveUniques.Contains(UniqueModifierId.PrismfangTwinTempestSurge) &&
+                caster != null && combatant != null && Time.time >= nextPrismBurstAllowedTime)
+            {
+                nextPrismBurstAllowedTime = Time.time + 1.25f;
+                suppressingInternalNova = true;
+                var req = new HitRequest
+                {
+                    Payload = new DamagePayload
+                    {
+                        AttackerClientId = combatant.ClientId,
+                        AttackerFaction = combatant.Faction,
+                        AttackerLevel = combatant.Level,
+                        WeaponDamage = combatant.Attack,
+                        SkillMultiplier = 0.75f,
+                        Type = DamageType.Arcane,
+                        HitOrigin = hit.Point
+                    },
+                    TargetMask = caster.TargetMask,
+                    ObstacleMask = caster.ObstacleMask,
+                    RequireLineOfSight = true,
+                    KnockbackImpulse = 5f,
+                    IgnoreRoot = transform
+                };
+                HitQuery2D.Circle(hit.Point, 3.2f, req);
+                suppressingInternalNova = false;
+            }
+
+            // Mythic 3: Diadem of the Jade Maelstrom — Critical strikes restore 4% Max HP
+            if (hit.IsCrit && t.ActiveUniques.Contains(UniqueModifierId.SeiryuGaleFury) && combatant != null)
+            {
+                combatant.Heal(Mathf.Max(1f, combatant.MaxHP * 0.04f));
             }
         }
 
@@ -210,7 +250,16 @@ namespace Eldoria.Combat.Inventory
         private void OnPlayerDamaged(int finalDamage, bool isCrit)
         {
             if (combatant == null || inventory == null || caster == null) return;
-            if (!inventory.Totals.ActiveUniques.Contains(UniqueModifierId.AegisQuarterHpKnockbackNova)) return;
+            EquipmentStatTotals t = inventory.Totals;
+
+            // Mythic 2: Celestial Regalia of Ryujin — Taking damage periodically grants 12% Max HP Storm Shield
+            if (t.ActiveUniques.Contains(UniqueModifierId.RyujinStormBarrier) && Time.time >= nextStormBarrierAllowedTime)
+            {
+                nextStormBarrierAllowedTime = Time.time + 8.0f;
+                combatant.AddShield(Mathf.Max(5f, combatant.MaxHP * 0.12f), 4.0f);
+            }
+
+            if (!t.ActiveUniques.Contains(UniqueModifierId.AegisQuarterHpKnockbackNova)) return;
 
             // Unique 3: Aegis of the First Ashfall — Hits exceeding 25% Max HP trigger a knockback nova
             if (finalDamage >= combatant.MaxHP * 0.25f)

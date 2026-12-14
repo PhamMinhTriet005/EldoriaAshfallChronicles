@@ -44,6 +44,7 @@ MonoBehaviour:
       MagicWeight: 45
       RareWeight: 18
       EmberForgedWeight: 2
+      PrismaticWeight: 0
       MinAshShards: 8
       MaxAshShards: 16
       UnstableEmberChance: 0.3

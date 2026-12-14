@@ -190,6 +190,221 @@ namespace Eldoria.Combat.Loot
                     BaseFireDamagePercent = 8f,
                     BaseCritChancePercent = 5f,
                     IconResourceKey = "RingJewelGold"
+                },
+                new ItemBaseData
+                {
+                    Id = "stormveil_sky_lance",
+                    BaseName = "Stormveil Sky-Lance",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.TwoHandGreatsword,
+                    MinBaseDamage = 25f,
+                    MaxBaseDamage = 33f,
+                    AttackSpeed = 1.15f,
+                    BasePoiseBonusPercent = 18f,
+                    IconResourceKey = "Lance"
+                },
+                new ItemBaseData
+                {
+                    Id = "whispering_wind_rapier",
+                    BaseName = "Whispering Wind Rapier",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.OneHandSword,
+                    MinBaseDamage = 19f,
+                    MaxBaseDamage = 26f,
+                    AttackSpeed = 1.50f,
+                    BaseCritChancePercent = 9f,
+                    IconResourceKey = "Rapier"
+                },
+                new ItemBaseData
+                {
+                    Id = "takekage_jade_greatbow",
+                    BaseName = "Takekage's Jade Greatbow",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.TwoHandStaff,
+                    MinBaseDamage = 28f,
+                    MaxBaseDamage = 36f,
+                    AttackSpeed = 1.10f,
+                    BaseCritChancePercent = 10f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.Rare,
+                    IconResourceKey = "Bow2"
+                },
+                new ItemBaseData
+                {
+                    Id = "kurokaze_thunder_codex",
+                    BaseName = "Kurokaze's Thunder Codex",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.TwoHandStaff,
+                    MinBaseDamage = 23f,
+                    MaxBaseDamage = 30f,
+                    AttackSpeed = 1.25f,
+                    BaseFireDamagePercent = 15f,
+                    BaseCritChancePercent = 8f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.Rare,
+                    IconResourceKey = "BookThunder"
+                },
+                new ItemBaseData
+                {
+                    Id = "seiryu_gale_grimoire",
+                    BaseName = "Seiryu's Gale Grimoire",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.TwoHandStaff,
+                    MinBaseDamage = 27f,
+                    MaxBaseDamage = 35f,
+                    AttackSpeed = 1.35f,
+                    BaseFireDamagePercent = 16f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.EmberForged,
+                    UniqueModifier = UniqueModifierId.EternalPyreFireballSplit,
+                    UniqueDescription = "Unique: Fireballs split into 3 projectiles on impact.",
+                    IconResourceKey = "BookWind"
+                },
+                new ItemBaseData
+                {
+                    Id = "tempest_iron_ninjaku",
+                    BaseName = "Tempest Iron Ninjaku",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.DualDaggers,
+                    MinBaseDamage = 20f,
+                    MaxBaseDamage = 27f,
+                    AttackSpeed = 1.55f,
+                    BaseCritChancePercent = 11f,
+                    IconResourceKey = "Ninjaku"
+                },
+                new ItemBaseData
+                {
+                    Id = "stormveil_azure_domaru",
+                    BaseName = "Stormveil Azure Do-Maru",
+                    Slot = ItemSlotType.Armor,
+                    Category = WeaponCategory.HeavyArmor,
+                    BaseArmor = 68f,
+                    BaseHP = 55f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.Rare,
+                    IconResourceKey = "ArmorSamuraiBlue"
+                },
+                new ItemBaseData
+                {
+                    Id = "gilded_shinobi_brigandine",
+                    BaseName = "Gilded Shinobi Brigandine",
+                    Slot = ItemSlotType.Armor,
+                    Category = WeaponCategory.LightArmor,
+                    BaseArmor = 46f,
+                    BaseHP = 45f,
+                    BaseCritChancePercent = 6f,
+                    IconResourceKey = "ArmorNinjaGold"
+                },
+                new ItemBaseData
+                {
+                    Id = "crimson_warlord_kabuto",
+                    BaseName = "Crimson Warlord Kabuto",
+                    Slot = ItemSlotType.Helm,
+                    Category = WeaponCategory.Helm,
+                    BaseArmor = 34f,
+                    BaseHP = 42f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.Rare,
+                    IconResourceKey = "HelmetSamuraiRed"
+                },
+                new ItemBaseData
+                {
+                    Id = "ash_seer_witch_hat",
+                    BaseName = "Ash-Seer's Witch Hat",
+                    Slot = ItemSlotType.Helm,
+                    Category = WeaponCategory.Helm,
+                    BaseArmor = 20f,
+                    BaseHP = 30f,
+                    BaseFireDamagePercent = 10f,
+                    IconResourceKey = "HatWitchRed"
+                },
+                new ItemBaseData
+                {
+                    Id = "crown_of_the_convergence",
+                    BaseName = "Crown of the Convergence",
+                    Slot = ItemSlotType.Helm,
+                    Category = WeaponCategory.Helm,
+                    BaseArmor = 38f,
+                    BaseHP = 60f,
+                    BaseCritChancePercent = 8f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.EmberForged,
+                    UniqueModifier = UniqueModifierId.AegisQuarterHpKnockbackNova,
+                    UniqueDescription = "Unique: Hits exceeding 25% Max HP trigger a knockback nova.",
+                    IconResourceKey = "TiaraJewelGold"
+                },
+                new ItemBaseData
+                {
+                    Id = "soul_reaper_skull_ring",
+                    BaseName = "Soul-Reaper Skull Ring",
+                    Slot = ItemSlotType.Accessory,
+                    Category = WeaponCategory.Trinket,
+                    BaseFireDamagePercent = 12f,
+                    BaseCritChancePercent = 8f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.Rare,
+                    IconResourceKey = "RingSkullPurple"
+                },
+                // 4 Signature Prismatic (Rainbow) Mythic Chase Items
+                new ItemBaseData
+                {
+                    Id = "celestial_prism_blade",
+                    BaseName = "Prismfang, Blade of the Twin Dragons",
+                    Slot = ItemSlotType.Weapon,
+                    Category = WeaponCategory.OneHandSword,
+                    MinBaseDamage = 36f,
+                    MaxBaseDamage = 46f,
+                    AttackSpeed = 1.48f,
+                    BaseCritChancePercent = 14f,
+                    BasePoiseBonusPercent = 25f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.Prismatic,
+                    UniqueModifier = UniqueModifierId.PrismfangTwinTempestSurge,
+                    UniqueDescription = "Mythic: Critical hits unleash a 3.2m prismatic shockwave.",
+                    IconResourceKey = "MagicSword"
+                },
+                new ItemBaseData
+                {
+                    Id = "ryujin_storm_regalia",
+                    BaseName = "Celestial Regalia of Ryujin",
+                    Slot = ItemSlotType.Armor,
+                    Category = WeaponCategory.HeavyArmor,
+                    BaseArmor = 165f,
+                    BaseHP = 125f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.Prismatic,
+                    UniqueModifier = UniqueModifierId.RyujinStormBarrier,
+                    UniqueDescription = "Mythic: Taking damage periodically grants an Azure Storm Shield (12% Max HP).",
+                    IconResourceKey = "ArmorGold"
+                },
+                new ItemBaseData
+                {
+                    Id = "seiryu_jade_crown",
+                    BaseName = "Diadem of the Jade Maelstrom",
+                    Slot = ItemSlotType.Helm,
+                    Category = WeaponCategory.Helm,
+                    BaseArmor = 55f,
+                    BaseHP = 85f,
+                    BaseCritChancePercent = 9f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.Prismatic,
+                    UniqueModifier = UniqueModifierId.SeiryuGaleFury,
+                    UniqueDescription = "Mythic: +18% Attack Speed & crits restore 4% Max HP.",
+                    IconResourceKey = "TiaraJewelPurple"
+                },
+                new ItemBaseData
+                {
+                    Id = "infinity_prism_ring",
+                    BaseName = "Ouroboros Prismatic Band",
+                    Slot = ItemSlotType.Accessory,
+                    Category = WeaponCategory.Trinket,
+                    BaseFireDamagePercent = 18f,
+                    BaseCritChancePercent = 10f,
+                    ForceRarity = true,
+                    ForcedRarity = ItemRarity.Prismatic,
+                    UniqueModifier = UniqueModifierId.OuroborosPrismaticEcho,
+                    UniqueDescription = "Mythic: +15% Fire/All Damage & +10% Crit Chance.",
+                    IconResourceKey = "RingJewelPurple"
                 }
             };
             return weaponArmorOnly;
@@ -266,8 +481,9 @@ namespace Eldoria.Combat.Loot
             MaxGearDrops = 2,
             CommonWeight = 0f,
             MagicWeight = 40f,
-            RareWeight = 48f,
+            RareWeight = 47f,
             EmberForgedWeight = 12f,
+            PrismaticWeight = 1f,
             MinAshShards = 18,
             MaxAshShards = 32,
             UnstableEmberChance = 0.85f,
@@ -283,9 +499,10 @@ namespace Eldoria.Combat.Loot
             MinGearDrops = 2,
             MaxGearDrops = 3,
             CommonWeight = 0f,
-            MagicWeight = 15f,
-            RareWeight = 55f,
-            EmberForgedWeight = 30f,
+            MagicWeight = 14f,
+            RareWeight = 52f,
+            EmberForgedWeight = 28f,
+            PrismaticWeight = 6f,
             MinAshShards = 45,
             MaxAshShards = 75,
             UnstableEmberChance = 1.0f,
@@ -302,8 +519,9 @@ namespace Eldoria.Combat.Loot
             MaxGearDrops = 4,
             CommonWeight = 0f,
             MagicWeight = 0f,
-            RareWeight = 60f,
-            EmberForgedWeight = 40f,
+            RareWeight = 56f,
+            EmberForgedWeight = 36f,
+            PrismaticWeight = 8f,
             MinAshShards = 60,
             MaxAshShards = 100,
             UnstableEmberChance = 1.0f,

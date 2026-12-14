@@ -28,6 +28,7 @@ namespace Eldoria.Combat.Inventory
         public const float CommonLifetimeSeconds = 60f;
         public const float RareLifetimeSeconds = 90f;
         public const float LegendaryLifetimeSeconds = 120f;
+        public const float MythicLifetimeSeconds = 180f;
         public const float DespawnWarningSeconds = 8f;
         public const int MaxActiveFloorDrops = 48;
 
@@ -97,6 +98,7 @@ namespace Eldoria.Combat.Inventory
             {
                 return rarity switch
                 {
+                    ItemRarity.Prismatic => MythicLifetimeSeconds,
                     ItemRarity.EmberForged => LegendaryLifetimeSeconds,
                     ItemRarity.Rare => RareLifetimeSeconds,
                     _ => CommonLifetimeSeconds
@@ -111,6 +113,7 @@ namespace Eldoria.Combat.Inventory
             {
                 return item.Rarity switch
                 {
+                    ItemRarity.Prismatic => 6,
                     ItemRarity.EmberForged => 5,
                     ItemRarity.Rare => 4,
                     ItemRarity.Magic => 2,
@@ -323,7 +326,21 @@ namespace Eldoria.Combat.Inventory
 
         public bool EvaluateLifecycle(float currentTime)
         {
-            if (consumed || lifetimeSeconds <= 0f)
+            if (consumed)
+                return false;
+
+            if (dropKind == WorldDropKind.GearItem && item != null && ItemInstance.IsRainbowRarity(item.Rarity))
+            {
+                Color rainbow = ItemInstance.GetAnimatedRarityColor(ItemRarity.Prismatic, currentTime, 0.1f);
+                baseIconColor = iconRenderer != null && iconRenderer.sprite != GetFallbackIconSprite()
+                    ? Color.Lerp(Color.white, rainbow, 0.35f)
+                    : rainbow;
+                baseBeamColor = new Color(rainbow.r, rainbow.g, rainbow.b, 0.80f);
+                if (iconRenderer != null) iconRenderer.color = baseIconColor;
+                if (beamRenderer != null) beamRenderer.color = baseBeamColor;
+            }
+
+            if (lifetimeSeconds <= 0f)
                 return false;
 
             float remaining = (spawnTime + lifetimeSeconds) - currentTime;

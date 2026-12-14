@@ -13,7 +13,9 @@ namespace Eldoria.Combat.Inventory
         public const int MagicRerollAshShards = 15;
         public const int RareRerollAshShards = 40;
         public const int EmberForgedRerollAshShards = 80;
+        public const int PrismaticRerollAshShards = 140;
         public const int UpgradeRareToEmberForgedCost = 25;
+        public const int AscendEmberForgedToPrismaticCost = 60;
 
         public static int GetRerollCostAshShards(ItemRarity rarity)
         {
@@ -22,6 +24,7 @@ namespace Eldoria.Combat.Inventory
                 case ItemRarity.Magic: return MagicRerollAshShards;
                 case ItemRarity.Rare: return RareRerollAshShards;
                 case ItemRarity.EmberForged: return EmberForgedRerollAshShards;
+                case ItemRarity.Prismatic: return PrismaticRerollAshShards;
                 default: return 0;
             }
         }
@@ -34,6 +37,11 @@ namespace Eldoria.Combat.Inventory
         public static bool CanUpgradeToEmberForged(ItemInstance item)
         {
             return item != null && item.IsIdentified && item.Rarity == ItemRarity.Rare;
+        }
+
+        public static bool CanAscendToPrismatic(ItemInstance item)
+        {
+            return item != null && item.IsIdentified && item.Rarity == ItemRarity.EmberForged;
         }
 
         public static bool TryRerollAffixes(ItemInstance item, PlayerWallet wallet, LootGenerator generator)
@@ -68,6 +76,24 @@ namespace Eldoria.Combat.Inventory
             if (!CanUpgradeToEmberForged(item) || wallet == null || generator == null) return false;
             if (!wallet.TrySpend(CurrencyType.UnstableEmber, UpgradeRareToEmberForgedCost)) return false;
             item.Rarity = ItemRarity.EmberForged;
+            generator.RollAffixesForItem(item);
+            return true;
+        }
+
+        public static bool TryAscendToPrismatic(ItemInstance item, PlayerWallet wallet, LootGenerator generator)
+        {
+            if (!CanAscendToPrismatic(item) || wallet == null || generator == null) return false;
+            if (!wallet.TrySpend(CurrencyType.UnstableEmber, AscendEmberForgedToPrismaticCost)) return false;
+            item.Rarity = ItemRarity.Prismatic;
+            generator.RollAffixesForItem(item);
+            return true;
+        }
+
+        public static bool TryAscendToPrismatic(ItemInstance item, WalletData wallet, LootGenerator generator)
+        {
+            if (!CanAscendToPrismatic(item) || wallet == null || generator == null) return false;
+            if (!wallet.TrySpend(CurrencyType.UnstableEmber, AscendEmberForgedToPrismaticCost)) return false;
+            item.Rarity = ItemRarity.Prismatic;
             generator.RollAffixesForItem(item);
             return true;
         }

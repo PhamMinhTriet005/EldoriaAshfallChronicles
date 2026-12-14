@@ -17,6 +17,7 @@ namespace Eldoria.Combat.Loot
         public float MagicWeight = 28f;
         public float RareWeight = 10f;
         public float EmberForgedWeight = 2f;
+        public float PrismaticWeight = 0f;
 
         [Header("Currencies & Orbs")]
         public int MinAshShards = 4;
@@ -28,14 +29,16 @@ namespace Eldoria.Combat.Loot
 
         public ItemRarity RollRarity(System.Random rng)
         {
-            float total = Mathf.Max(0.01f, CommonWeight + MagicWeight + RareWeight + EmberForgedWeight);
+            float total = Mathf.Max(0.01f, CommonWeight + MagicWeight + RareWeight + EmberForgedWeight + PrismaticWeight);
             float r = (float)(rng.NextDouble() * total);
             if (r < CommonWeight) return ItemRarity.Common;
             r -= CommonWeight;
             if (r < MagicWeight) return ItemRarity.Magic;
             r -= MagicWeight;
             if (r < RareWeight) return ItemRarity.Rare;
-            return ItemRarity.EmberForged;
+            r -= RareWeight;
+            if (r < EmberForgedWeight || PrismaticWeight <= 0f) return ItemRarity.EmberForged;
+            return ItemRarity.Prismatic;
         }
     }
 

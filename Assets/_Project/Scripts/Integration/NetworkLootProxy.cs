@@ -166,7 +166,19 @@ namespace Eldoria.Integration
 
         private void Update()
         {
-            if (isConsumed || syncOwner == null)
+            if (isConsumed)
+                return;
+
+            if (DropKind == WorldDropKind.GearItem && Item != null && ItemInstance.IsRainbowRarity(Item.Rarity))
+            {
+                Color rainbow = ItemInstance.GetAnimatedRarityColor(ItemRarity.Prismatic, Time.time, 0.1f);
+                if (iconRenderer != null)
+                    iconRenderer.color = iconRenderer.sprite != GetFallbackIconSprite() ? Color.Lerp(Color.white, rainbow, 0.35f) : rainbow;
+                if (beamRenderer != null)
+                    beamRenderer.color = new Color(rainbow.r, rainbow.g, rainbow.b, 0.80f);
+            }
+
+            if (syncOwner == null)
                 return;
 
             if (pickupRetryTimer > 0f)
