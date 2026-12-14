@@ -208,13 +208,13 @@ namespace Eldoria.AI.Dungeon
 
             if (stormveilBuilder == null) stormveilBuilder = gameObject.AddComponent<M2StormveilSanctumBuilder>();
             stormveilBuilder.SetRealmActive(true);
-            M2DungeonBootstrap.ConfigureAStarGrid(Vector3.zero, 44, 38);
+            M2DungeonBootstrap.ConfigureAStarGrid(Vector3.zero, 144, 124);
 
             if (DifficultyScaler.Active != null)
                 DifficultyScaler.Active.Mode = ScalingMode.OpenWorldProximity;
 
-            TeleportPlayerTo(new Vector2(0f, -11.0f));
-            DungeonRunManager.Active?.NotifyZoneEntered(0, "Stormveil Sanctum · Ninja Ruins");
+            TeleportPlayerTo(new Vector2(0f, -45.5f));
+            DungeonRunManager.Active?.NotifyZoneEntered(0, "Stormveil Sanctum · 140x120 Ninja Realm");
             CombatEvents.RaiseStatusBanner("Entered Stormveil Sanctum! Defeat Jade Stalkers, Cursed Lanterns, Azure Onis & Kurokaze, the Storm Tengu!");
         }
 

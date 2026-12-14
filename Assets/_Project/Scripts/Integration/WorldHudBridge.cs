@@ -625,10 +625,18 @@ namespace Eldoria.Integration
             if (nonDungeonRespawnTimer <= 0f)
             {
                 nonDungeonRespawnTimer = -1f;
-                combatant.transform.position = Vector3.zero;
+                Vector3 respawnPos = Vector3.zero;
+                if (zoneRouter != null && zoneRouter.CurrentZone == ZoneId.StormveilSanctum)
+                {
+                    M2StormveilSanctumBuilder stormveil = FindAnyObjectByType<M2StormveilSanctumBuilder>(FindObjectsInactive.Exclude);
+                    respawnPos = stormveil != null
+                        ? (Vector3)stormveil.GetNearestShrineRespawnPosition(combatant.transform.position)
+                        : new Vector3(0f, -45.5f, 0f);
+                }
+                combatant.transform.position = respawnPos;
                 combatant.Revive(1f);
                 PushCombatantVitals(activeAvatar, force: true);
-                CombatEvents.RaiseStatusBanner("Respawned at Entrance.");
+                CombatEvents.RaiseStatusBanner("Respawned at nearest Shrine.");
             }
         }
 

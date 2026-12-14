@@ -33,6 +33,20 @@ namespace Eldoria.AI.Tests
             yield return null;
 
             Assert.IsTrue(builder.IsRealmActive);
+            Assert.IsNotNull(builder.StormveilGrid);
+            Assert.IsNotNull(builder.StormveilGrid.transform.Find("Ground"));
+            Assert.IsNotNull(builder.StormveilGrid.transform.Find("Ground_Boss"));
+            Assert.IsNotNull(builder.StormveilGrid.transform.Find("Water"));
+            Assert.IsNotNull(builder.StormveilGrid.transform.Find("Bridges"));
+            Assert.IsNotNull(builder.StormveilGrid.transform.Find("Collision"));
+            Transform realmRoot = builder.StormveilGrid.transform.parent;
+            Assert.IsNotNull(realmRoot);
+            Assert.AreEqual(3, realmRoot.GetComponentsInChildren<EmberShrineCheckpoint>(false).Length);
+            Assert.AreEqual(7, realmRoot.GetComponentsInChildren<UnstableEmberNode>(false).Length);
+            Assert.GreaterOrEqual(builder.SpawnedEnemies.Count, 48);
+            Assert.That(builder.GetNearestShrineRespawnPosition(new Vector2(-46f, 2f)), Is.EqualTo(new Vector2(-41.5f, 0f)));
+            Assert.That(builder.GetNearestShrineRespawnPosition(new Vector2(46f, -3f)), Is.EqualTo(new Vector2(41.5f, 0f)));
+
             Assert.IsNotNull(builder.StormBoss);
             Assert.That(builder.StormBoss.BossName, Is.EqualTo("Kurokaze, the Storm Tengu"));
             Assert.AreEqual(1, builder.StormBoss.Phase);

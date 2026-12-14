@@ -474,6 +474,7 @@ namespace Eldoria.Integration
                 {
                     ZoneId.ForgottenCrypt => SandboxMapMode.ForgottenCryptDungeon,
                     ZoneId.ContestedFrontier => SandboxMapMode.ContestedFrontierOpenMap,
+                    ZoneId.StormveilSanctum => SandboxMapMode.StormveilSanctum,
                     _ => SandboxMapMode.EntranceHub
                 };
             }
@@ -561,14 +562,18 @@ namespace Eldoria.Integration
                 return;
             }
 
+            Grid targetGrid = null;
             if (mode == SandboxMapMode.StormveilSanctum)
             {
-                BakeStaticBoxTerrain(new Rect(-20f, -17f, 40f, 34f));
-                return;
+                M2StormveilSanctumBuilder stormveil = FindAnyObjectByType<M2StormveilSanctumBuilder>(FindObjectsInactive.Include);
+                targetGrid = stormveil != null ? stormveil.StormveilGrid : null;
+                if (targetGrid == null)
+                {
+                    BakeStaticBoxTerrain(new Rect(-70f, -60f, 140f, 120f));
+                    return;
+                }
             }
-
-            Grid targetGrid = null;
-            if (m2Bootstrap != null)
+            else if (m2Bootstrap != null)
             {
                 targetGrid = mode == SandboxMapMode.ContestedFrontierOpenMap
                     ? m2Bootstrap.OpenMapGrid
@@ -585,6 +590,7 @@ namespace Eldoria.Integration
             Tilemap bossGroundMap = FindTilemap(targetGrid, "Ground_Boss");
             Tilemap collisionMap = FindTilemap(targetGrid, "Collision");
             Tilemap waterMap = FindTilemap(targetGrid, "Water");
+            Tilemap bridgeMap = FindTilemap(targetGrid, "Bridges");
 
             if (groundMap == null && bossGroundMap == null && collisionMap == null)
             {
@@ -609,9 +615,12 @@ namespace Eldoria.Integration
 
             Color32[] pixels = new Color32[w * h];
             Color32 emptyCol = new Color32(0, 0, 0, 0);
-            Color32 floorCol = new Color32(28, 35, 48, 235);
-            Color32 bossFloorCol = new Color32(46, 28, 34, 240);
-            Color32 waterCol = new Color32(14, 38, 56, 225);
+            Color32 floorCol = mode == SandboxMapMode.StormveilSanctum
+                ? new Color32(34, 62, 36, 235)
+                : new Color32(28, 35, 48, 235);
+            Color32 bossFloorCol = new Color32(56, 44, 38, 240);
+            Color32 bridgeCol = new Color32(138, 92, 52, 245);
+            Color32 waterCol = new Color32(24, 92, 118, 230);
             Color32 wallCol = new Color32(84, 72, 54, 250);
 
             for (int y = 0; y < h; y++)
@@ -623,18 +632,21 @@ namespace Eldoria.Integration
                     var cell = new Vector3Int(cx, cy, 0);
 
                     bool hasWall = collisionMap != null && collisionMap.HasTile(cell);
+                    bool hasBridge = bridgeMap != null && bridgeMap.HasTile(cell);
                     bool hasBossFloor = bossGroundMap != null && bossGroundMap.HasTile(cell);
                     bool hasGround = groundMap != null && groundMap.HasTile(cell);
                     bool hasWater = waterMap != null && waterMap.HasTile(cell);
 
                     if (hasWall)
                         pixels[y * w + x] = wallCol;
+                    else if (hasBridge)
+                        pixels[y * w + x] = bridgeCol;
                     else if (hasBossFloor)
                         pixels[y * w + x] = bossFloorCol;
-                    else if (hasGround)
-                        pixels[y * w + x] = floorCol;
                     else if (hasWater)
                         pixels[y * w + x] = waterCol;
+                    else if (hasGround)
+                        pixels[y * w + x] = floorCol;
                     else
                         pixels[y * w + x] = emptyCol;
                 }

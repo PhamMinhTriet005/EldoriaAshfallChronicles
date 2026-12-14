@@ -399,37 +399,115 @@ namespace Eldoria.AI.Editor
             var svTempleTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetTemple.png"));
             var svWaterTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetWater.png"));
             var svNatureTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetNature.png"));
+            var svHouseTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetHouse.png"));
+            var svDetailTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetFloorDetail.png"));
             var svGreenFlagTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Animated\Flag\FlagGreen16x16.png"));
+            var svWfTopTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Animated\Waterfall\TopSheet16x16.png"));
+            var svWfMidTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Animated\Waterfall\MiddleSheet16x16.png"));
+            var svWfBotTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Animated\Waterfall\BottomSheet16x16.png"));
+            var svRippleTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Animated\Water Ripples\SpriteSheet16x16.png"));
 
-            string svFloorPath = $"{DungeonArtRoot}/Stormveil/StormveilFloor.png";
-            SaveSubTextureTopDown(hubFloorTex, 176, 192, 16, 16, IoPath.Combine(projectRoot, svFloorPath), overwrite: true);
-            pendingImports.Add((svFloorPath, 16f, new Vector2(0.5f, 0.5f)));
+            string ExtractSv(Texture2D tex, int x, int yTop, int w, int h, string fileName, Vector2 pivot)
+            {
+                string ap = $"{DungeonArtRoot}/Stormveil/{fileName}.png";
+                if (tex != null)
+                {
+                    SaveSubTextureTopDown(tex, x, yTop, w, h, IoPath.Combine(projectRoot, ap), overwrite: true);
+                    pendingImports.Add((ap, 16f, pivot));
+                }
+                return ap;
+            }
 
-            string svTempleFloorPath = $"{DungeonArtRoot}/Stormveil/StormveilTempleFloor.png";
-            SaveSubTextureTopDown(svTempleTex, 192, 80, 16, 16, IoPath.Combine(projectRoot, svTempleFloorPath), overwrite: true);
-            pendingImports.Add((svTempleFloorPath, 16f, new Vector2(0.5f, 0.5f)));
+            string svFloorPath = ExtractSv(hubFloorTex, 176, 192, 16, 16, "StormveilFloor", new Vector2(0.5f, 0.5f));
+            string svTempleFloorPath = ExtractSv(svTempleTex, 192, 80, 16, 16, "StormveilTempleFloor", new Vector2(0.5f, 0.5f));
+            string svWallPath = ExtractSv(hubDungeonTex, 0, 32, 16, 16, "StormveilWall", new Vector2(0.5f, 0.5f));
+            string svWaterPath = ExtractSv(svWaterTex, 16, 16, 16, 16, "StormveilWater", new Vector2(0.5f, 0.5f));
+            string svBambooPath = ExtractSv(svNatureTex, 0, 32, 32, 32, "StormveilBamboo", new Vector2(0.5f, 0.35f));
+            string svGreenPedestalPath = ExtractSv(hubDungeonTex, 32, 32, 16, 16, "GreenPedestal", new Vector2(0.5f, 0.5f));
 
-            string svWallPath = $"{DungeonArtRoot}/Stormveil/StormveilWall.png";
-            SaveSubTextureTopDown(hubDungeonTex, 0, 32, 16, 16, IoPath.Combine(projectRoot, svWallPath), overwrite: true);
-            pendingImports.Add((svWallPath, 16f, new Vector2(0.5f, 0.5f)));
+            var svGrassPaths = new List<string>(4)
+            {
+                ExtractSv(hubFloorTex, 176, 192, 16, 16, "Grass_0", new Vector2(0.5f, 0.5f)),
+                ExtractSv(hubFloorTex, 192, 192, 16, 16, "Grass_1", new Vector2(0.5f, 0.5f)),
+                ExtractSv(hubFloorTex, 208, 192, 16, 16, "Grass_2", new Vector2(0.5f, 0.5f)),
+                ExtractSv(hubFloorTex, 224, 192, 16, 16, "Grass_3", new Vector2(0.5f, 0.5f))
+            };
 
-            string svWaterPath = $"{DungeonArtRoot}/Stormveil/StormveilWater.png";
-            SaveSubTextureTopDown(svWaterTex, 16, 16, 16, 16, IoPath.Combine(projectRoot, svWaterPath), overwrite: true);
-            pendingImports.Add((svWaterPath, 16f, new Vector2(0.5f, 0.5f)));
+            // 9-slice Dirt Road in forest green block (cols 11..13 -> x 176..208, rows 7..9 -> y 112..144)
+            var svRoadPaths = new List<string>(9);
+            for (int ry = 0; ry < 3; ry++)
+            for (int rx = 0; rx < 3; rx++)
+                svRoadPaths.Add(ExtractSv(hubFloorTex, 176 + rx * 16, 112 + ry * 16, 16, 16, $"Road9_{ry * 3 + rx}", new Vector2(0.5f, 0.5f)));
 
-            string svBambooPath = $"{DungeonArtRoot}/Stormveil/StormveilBamboo.png";
-            SaveSubTextureTopDown(svNatureTex, 0, 32, 32, 32, IoPath.Combine(projectRoot, svBambooPath), overwrite: true);
-            pendingImports.Add((svBambooPath, 16f, new Vector2(0.5f, 0.35f)));
+            // 9-slice Water with Green Grass Banks (cols 0..2 -> x 0..32, rows 6..8 -> y 96..128)
+            var svWater9Paths = new List<string>(9);
+            for (int wy = 0; wy < 3; wy++)
+            for (int wx = 0; wx < 3; wx++)
+                svWater9Paths.Add(ExtractSv(svWaterTex, wx * 16, 96 + wy * 16, 16, 16, $"Water9_{wy * 3 + wx}", new Vector2(0.5f, 0.5f)));
 
-            string svGreenPedestalPath = $"{DungeonArtRoot}/Stormveil/GreenPedestal.png";
-            SaveSubTextureTopDown(hubDungeonTex, 32, 32, 16, 16, IoPath.Combine(projectRoot, svGreenPedestalPath), overwrite: true);
-            pendingImports.Add((svGreenPedestalPath, 16f, new Vector2(0.5f, 0.5f)));
+            // Wooden Plank Bridges (x 0, 16, 48 at y 208)
+            var svBridgePaths = new List<string>(3)
+            {
+                ExtractSv(svWaterTex, 0, 208, 16, 16, "Bridge_L", new Vector2(0.5f, 0.5f)),
+                ExtractSv(svWaterTex, 16, 208, 16, 16, "Bridge_M", new Vector2(0.5f, 0.5f)),
+                ExtractSv(svWaterTex, 48, 208, 16, 16, "Bridge_R", new Vector2(0.5f, 0.5f))
+            };
+
+            // Floor details (grass tufts, flowers, clover, pebbles)
+            var svDetailPaths = new List<string>(6)
+            {
+                ExtractSv(svDetailTex, 0, 32, 16, 16, "Detail_0", new Vector2(0.5f, 0.5f)),
+                ExtractSv(svDetailTex, 16, 32, 16, 16, "Detail_1", new Vector2(0.5f, 0.5f)),
+                ExtractSv(svDetailTex, 48, 32, 16, 16, "Detail_2", new Vector2(0.5f, 0.5f)),
+                ExtractSv(svDetailTex, 80, 32, 16, 16, "Detail_3", new Vector2(0.5f, 0.5f)),
+                ExtractSv(svDetailTex, 112, 32, 16, 16, "Detail_4", new Vector2(0.5f, 0.5f)),
+                ExtractSv(svDetailTex, 0, 16, 16, 16, "Detail_5", new Vector2(0.5f, 0.5f))
+            };
+
+            // Temple structures & tiles
+            string svTempleBrickPath = ExtractSv(svTempleTex, 64, 96, 16, 16, "TempleBrickTile", new Vector2(0.5f, 0.5f));
+            string svTempleMedallionPath = ExtractSv(svTempleTex, 80, 48, 48, 48, "TempleMedallion", new Vector2(0.5f, 0.5f));
+            string svTempleStairsPath = ExtractSv(svTempleTex, 32, 160, 48, 32, "TempleStairs", new Vector2(0.5f, 0.5f));
+            string svTempleFacadePath = ExtractSv(svTempleTex, 176, 0, 144, 96, "TempleFacade", new Vector2(0.5f, 0.20f));
+            string svTemplePillarPath = ExtractSv(svTempleTex, 0, 0, 16, 48, "TemplePillar", new Vector2(0.5f, 0.20f));
+            string svGargoylePath = ExtractSv(svTempleTex, 16, 192, 32, 48, "GargoyleStatue", new Vector2(0.5f, 0.22f));
+            string svFountainPath = ExtractSv(svTempleTex, 176, 192, 48, 48, "WaterFountain", new Vector2(0.5f, 0.35f));
+
+            // Nature: Pine, Emerald, Sakura trees, Clusters, Bamboo, Cliffs, Boulders
+            string svPineTreePath = ExtractSv(svNatureTex, 32, 0, 32, 32, "PineTree", new Vector2(0.5f, 0.22f));
+            string svEmeraldTreePath = ExtractSv(svNatureTex, 0, 0, 32, 32, "EmeraldTree", new Vector2(0.5f, 0.22f));
+            string svSakuraTreePath = ExtractSv(svNatureTex, 224, 0, 32, 32, "SakuraTree", new Vector2(0.5f, 0.22f));
+            string svPineClusterPath = ExtractSv(svNatureTex, 0, 32, 64, 48, "PineCluster", new Vector2(0.5f, 0.22f));
+            string svEmeraldClusterPath = ExtractSv(svNatureTex, 64, 32, 64, 48, "EmeraldCluster", new Vector2(0.5f, 0.22f));
+            string svSakuraClusterPath = ExtractSv(svNatureTex, 192, 32, 64, 48, "SakuraCluster", new Vector2(0.5f, 0.22f));
+            string svSakuraFullPath = ExtractSv(svNatureTex, 0, 288, 48, 48, "SakuraFullTree", new Vector2(0.5f, 0.20f));
+            string svEmeraldFullPath = ExtractSv(svNatureTex, 48, 288, 48, 48, "EmeraldFullTree", new Vector2(0.5f, 0.20f));
+            string svAutumnFullPath = ExtractSv(svNatureTex, 144, 288, 48, 48, "AutumnFullTree", new Vector2(0.5f, 0.20f));
+            string svBambooStalkPath = ExtractSv(svNatureTex, 176, 128, 16, 48, "BambooStalk", new Vector2(0.5f, 0.18f));
+            string svMossyCliffPath = ExtractSv(svNatureTex, 272, 224, 64, 48, "MossyCliff", new Vector2(0.5f, 0.25f));
+            string svMossyBoulderPath = ExtractSv(svNatureTex, 240, 224, 32, 32, "MossyBoulder", new Vector2(0.5f, 0.30f));
+
+            // Village & Shrine Buildings
+            string svToriiPath = ExtractSv(svHouseTex, 0, 80, 48, 32, "ToriiGate", new Vector2(0.5f, 0.22f));
+            string svCrimsonDojoPath = ExtractSv(svHouseTex, 192, 0, 64, 48, "CrimsonDojo", new Vector2(0.5f, 0.20f));
+            string svTealShrinePath = ExtractSv(svHouseTex, 256, 0, 48, 48, "TealShrine", new Vector2(0.5f, 0.20f));
+            string svSlateHousePath = ExtractSv(svHouseTex, 304, 0, 64, 48, "SlateHouse", new Vector2(0.5f, 0.20f));
+            string svWatchtowerPath = ExtractSv(svHouseTex, 256, 96, 48, 80, "Watchtower", new Vector2(0.5f, 0.18f));
+            string svSamuraiStatuePath = ExtractSv(svHouseTex, 80, 336, 32, 32, "MossySamuraiStatue", new Vector2(0.5f, 0.22f));
+            string svFrogStatuePath = ExtractSv(svHouseTex, 48, 336, 32, 32, "MossyFrogStatue", new Vector2(0.5f, 0.22f));
+            string svStoneArchPath = ExtractSv(svHouseTex, 464, 320, 48, 48, "StoneArch", new Vector2(0.5f, 0.22f));
 
             var svGreenFlagPaths = SliceHorizontalStrip(svGreenFlagTex, 4, 16, 16, $"{DungeonArtRoot}/Stormveil/GreenFlag", 16f, new Vector2(0.5f, 0.15f), projectRoot, pendingImports);
+            var svWfTopPaths = SliceHorizontalStrip(svWfTopTex, 5, 16, 16, $"{DungeonArtRoot}/Stormveil/WaterfallTop", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+            var svWfMidPaths = SliceHorizontalStrip(svWfMidTex, 5, 16, 16, $"{DungeonArtRoot}/Stormveil/WaterfallMid", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+            var svWfBotPaths = SliceHorizontalStrip(svWfBotTex, 3, 16, 16, $"{DungeonArtRoot}/Stormveil/WaterfallBot", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+            var svRipplePaths = SliceHorizontalStrip(svRippleTex, 4, 16, 16, $"{DungeonArtRoot}/Stormveil/WaterRipple", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
 
             if (svTempleTex != null) Object.DestroyImmediate(svTempleTex);
             if (svWaterTex != null) Object.DestroyImmediate(svWaterTex);
             if (svNatureTex != null) Object.DestroyImmediate(svNatureTex);
+            if (svHouseTex != null) Object.DestroyImmediate(svHouseTex);
+            if (svDetailTex != null) Object.DestroyImmediate(svDetailTex);
             if (svGreenFlagTex != null) Object.DestroyImmediate(svGreenFlagTex);
 
             Object.DestroyImmediate(trapTex);
@@ -543,6 +621,42 @@ namespace Eldoria.AI.Editor
             hub.StormveilBambooSprite = AssetDatabase.LoadAssetAtPath<Sprite>(svBambooPath);
             hub.StormveilGreenPedestalSprite = AssetDatabase.LoadAssetAtPath<Sprite>(svGreenPedestalPath);
             hub.StormveilGreenFlagFrames = LoadSprites(svGreenFlagPaths);
+            hub.StormveilGrassTiles = LoadSprites(svGrassPaths);
+            hub.StormveilDirtRoad9Slice = LoadSprites(svRoadPaths);
+            hub.StormveilWater9Slice = LoadSprites(svWater9Paths);
+            hub.StormveilBridgeTiles = LoadSprites(svBridgePaths);
+            hub.StormveilDetailTiles = LoadSprites(svDetailPaths);
+            hub.StormveilTempleBrickTile = AssetDatabase.LoadAssetAtPath<Sprite>(svTempleBrickPath);
+            hub.StormveilTempleMedallion = AssetDatabase.LoadAssetAtPath<Sprite>(svTempleMedallionPath);
+            hub.StormveilTempleStairs = AssetDatabase.LoadAssetAtPath<Sprite>(svTempleStairsPath);
+            hub.StormveilTempleFacade = AssetDatabase.LoadAssetAtPath<Sprite>(svTempleFacadePath);
+            hub.StormveilTemplePillar = AssetDatabase.LoadAssetAtPath<Sprite>(svTemplePillarPath);
+            hub.StormveilGargoyleStatue = AssetDatabase.LoadAssetAtPath<Sprite>(svGargoylePath);
+            hub.StormveilWaterFountain = AssetDatabase.LoadAssetAtPath<Sprite>(svFountainPath);
+            hub.StormveilPineTree = AssetDatabase.LoadAssetAtPath<Sprite>(svPineTreePath);
+            hub.StormveilEmeraldTree = AssetDatabase.LoadAssetAtPath<Sprite>(svEmeraldTreePath);
+            hub.StormveilSakuraTree = AssetDatabase.LoadAssetAtPath<Sprite>(svSakuraTreePath);
+            hub.StormveilPineCluster = AssetDatabase.LoadAssetAtPath<Sprite>(svPineClusterPath);
+            hub.StormveilEmeraldCluster = AssetDatabase.LoadAssetAtPath<Sprite>(svEmeraldClusterPath);
+            hub.StormveilSakuraCluster = AssetDatabase.LoadAssetAtPath<Sprite>(svSakuraClusterPath);
+            hub.StormveilSakuraFullTree = AssetDatabase.LoadAssetAtPath<Sprite>(svSakuraFullPath);
+            hub.StormveilEmeraldFullTree = AssetDatabase.LoadAssetAtPath<Sprite>(svEmeraldFullPath);
+            hub.StormveilAutumnFullTree = AssetDatabase.LoadAssetAtPath<Sprite>(svAutumnFullPath);
+            hub.StormveilBambooStalk = AssetDatabase.LoadAssetAtPath<Sprite>(svBambooStalkPath);
+            hub.StormveilMossyCliff = AssetDatabase.LoadAssetAtPath<Sprite>(svMossyCliffPath);
+            hub.StormveilMossyBoulder = AssetDatabase.LoadAssetAtPath<Sprite>(svMossyBoulderPath);
+            hub.StormveilToriiGate = AssetDatabase.LoadAssetAtPath<Sprite>(svToriiPath);
+            hub.StormveilCrimsonDojo = AssetDatabase.LoadAssetAtPath<Sprite>(svCrimsonDojoPath);
+            hub.StormveilTealShrine = AssetDatabase.LoadAssetAtPath<Sprite>(svTealShrinePath);
+            hub.StormveilSlateHouse = AssetDatabase.LoadAssetAtPath<Sprite>(svSlateHousePath);
+            hub.StormveilWatchtower = AssetDatabase.LoadAssetAtPath<Sprite>(svWatchtowerPath);
+            hub.StormveilMossySamuraiStatue = AssetDatabase.LoadAssetAtPath<Sprite>(svSamuraiStatuePath);
+            hub.StormveilMossyFrogStatue = AssetDatabase.LoadAssetAtPath<Sprite>(svFrogStatuePath);
+            hub.StormveilStoneArch = AssetDatabase.LoadAssetAtPath<Sprite>(svStoneArchPath);
+            hub.StormveilWaterfallTopFrames = LoadSprites(svWfTopPaths);
+            hub.StormveilWaterfallMidFrames = LoadSprites(svWfMidPaths);
+            hub.StormveilWaterfallBotFrames = LoadSprites(svWfBotPaths);
+            hub.StormveilWaterRippleFrames = LoadSprites(svRipplePaths);
 
             hub.ExplosionClip = new VfxClip { Frames = LoadSprites(expPaths), FrameRate = 16f, Scale = 1.4f };
             hub.FlameBurstClip = new VfxClip { Frames = LoadSprites(flamePaths), FrameRate = 14f, Scale = 1.3f };
