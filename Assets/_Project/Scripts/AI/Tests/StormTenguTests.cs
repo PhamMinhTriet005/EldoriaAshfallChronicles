@@ -101,5 +101,68 @@ namespace Eldoria.AI.Tests
             Assert.AreEqual(2, builder.BambooBoss.Phase);
             Assert.IsFalse(builder.BambooBoss.IsDead);
         }
+
+        [UnityTest]
+        public IEnumerator StormveilConvergence_KillingBothBosses_TriggersCrimsonTempestAndSummonsShogunAkuma_ThenDefeatingClears()
+        {
+            arenaGo = new GameObject("StormveilConvergenceHost");
+            var builder = arenaGo.AddComponent<M2StormveilSanctumBuilder>();
+            builder.RespawnEnabled = false;
+            builder.SetRealmActive(true);
+            yield return null;
+
+            Assert.AreEqual(StormveilAtmosphereState.Calm, builder.AtmosphereState);
+            Assert.AreEqual(0, builder.BrokenSealsCount);
+            Assert.IsNull(builder.ConvergenceBoss);
+
+            // Kill Boss 1 (Kurokaze) -> RisingPressure (1/2 seals)
+            builder.StormBoss.ReceiveDamageServer(new DamagePayload
+            {
+                AttackerLevel = 15,
+                WeaponDamage = builder.StormBoss.MaxHP + 500,
+                SkillMultiplier = 1f,
+                Type = DamageType.TrueDamage,
+                PoiseDamage = 50f
+            }, out _, out _);
+            yield return null;
+
+            Assert.IsTrue(builder.StormBoss.IsDead);
+            Assert.AreEqual(StormveilAtmosphereState.RisingPressure, builder.AtmosphereState);
+            Assert.AreEqual(1, builder.BrokenSealsCount);
+            Assert.IsNull(builder.ConvergenceBoss);
+
+            // Kill Boss 2 (Takekage) -> CrimsonTempest (2/2 seals) & Shogun Akuma descends on Central Island
+            builder.BambooBoss.ReceiveDamageServer(new DamagePayload
+            {
+                AttackerLevel = 15,
+                WeaponDamage = builder.BambooBoss.MaxHP + 500,
+                SkillMultiplier = 1f,
+                Type = DamageType.TrueDamage,
+                PoiseDamage = 50f
+            }, out _, out _);
+            yield return null;
+
+            Assert.IsTrue(builder.BambooBoss.IsDead);
+            Assert.AreEqual(StormveilAtmosphereState.CrimsonTempest, builder.AtmosphereState);
+            Assert.AreEqual(2, builder.BrokenSealsCount);
+            Assert.IsNotNull(builder.ConvergenceBoss);
+            Assert.That(builder.ConvergenceBoss.BossName, Is.EqualTo("Shogun Akuma, the Crimson Tempest"));
+            Assert.That(Vector2.Distance(builder.ConvergenceBoss.transform.position, new Vector2(0f, -1f)), Is.LessThan(2.5f));
+
+            // Kill Shogun Akuma -> Atmosphere clears back to Calm
+            builder.ConvergenceBoss.ReceiveDamageServer(new DamagePayload
+            {
+                AttackerLevel = 15,
+                WeaponDamage = builder.ConvergenceBoss.MaxHP + 500,
+                SkillMultiplier = 1f,
+                Type = DamageType.TrueDamage,
+                PoiseDamage = 50f
+            }, out _, out _);
+            yield return null;
+
+            Assert.AreEqual(StormveilAtmosphereState.Calm, builder.AtmosphereState);
+            Assert.AreEqual(0, builder.BrokenSealsCount);
+            Assert.IsNull(builder.ConvergenceBoss);
+        }
     }
 }

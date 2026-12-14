@@ -40,6 +40,7 @@ namespace Eldoria.Integration
         private string pendingInviteName = string.Empty;
         private float pendingInviteTimer;
         private OptionalPartyManager cachedPartyManager;
+        private StormveilAtmosphereController atmosphereController;
         private Vector2 lootScroll;
         private int hoveredLootIndex = -1;
         private static Texture2D darkPanelTex;
@@ -135,6 +136,7 @@ namespace Eldoria.Integration
                 lootPopupOverlay.Configure(screenFlow, ResolveLootSync());
                 activeLootPopup = lootPopupOverlay;
             }
+            EnsureAtmosphereController();
         }
 
         private void OnDisable()
@@ -172,6 +174,18 @@ namespace Eldoria.Integration
             if (lootPopupOverlay == null)
                 lootPopupOverlay = gameObject.AddComponent<LootPopupOverlayUI>();
             return lootPopupOverlay;
+        }
+
+        private StormveilAtmosphereController EnsureAtmosphereController()
+        {
+            if (atmosphereController == null)
+            {
+                atmosphereController = GetComponent<StormveilAtmosphereController>();
+                if (atmosphereController == null)
+                    atmosphereController = gameObject.AddComponent<StormveilAtmosphereController>();
+            }
+            atmosphereController.Configure(screenFlow, FindFirstObjectByType<ZoneRouter>(FindObjectsInactive.Exclude));
+            return atmosphereController;
         }
 
         private NetworkLootSyncController ResolveLootSync()
@@ -302,6 +316,7 @@ namespace Eldoria.Integration
                 statBridge = player.GetComponent<EquipmentStatBridge>();
                 EnsureBagOverlay()?.BindPlayer(player, inventory, wallet, progression, statBridge);
                 EnsureLootPopupOverlay()?.BindPlayer(player, inventory, wallet);
+                EnsureAtmosphereController()?.BindPlayer(player);
             }
         }
 
@@ -315,6 +330,7 @@ namespace Eldoria.Integration
             EnsureStyles();
 
             DrawBanner();
+            DrawAtmosphereStatusPill();
             if (bagOverlay != null && bagOverlay.IsOpen)
                 return;
 
@@ -616,6 +632,17 @@ namespace Eldoria.Integration
             GUI.DrawTexture(new Rect(bannerRect.x + 2f, bannerRect.y + 4f, 3f, bannerRect.height - 8f), goldBorderTex);
             GUI.DrawTexture(new Rect(bannerRect.xMax - 5f, bannerRect.y + 4f, 3f, bannerRect.height - 8f), goldBorderTex);
             GUI.color = prev;
+        }
+
+        private void DrawAtmosphereStatusPill()
+        {
+            StormveilAtmosphereController atm = EnsureAtmosphereController();
+            string status = atm != null ? atm.GetHudStatusLabel() : string.Empty;
+            if (string.IsNullOrEmpty(status))
+                return;
+
+            Rect pill = new Rect((Screen.width - 520f) * 0.5f, 114f, 520f, 28f);
+            DrawObsidianBox(pill, status, goldBorder: atm.CurrentState == StormveilAtmosphereState.CrimsonTempest);
         }
 
         private void DrawLootPopup()

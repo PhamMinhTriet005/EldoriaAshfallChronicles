@@ -43,7 +43,8 @@ namespace Eldoria.AI.Editor
             (ZoneEnemyArchetype.CursedLantern, "cursed_lantern", @"Actor\Monster\LanternRed\SpriteSheet.png", "CursedLantern", 16, 16, 16f),
             (ZoneEnemyArchetype.AzureOni, "azure_oni", @"Actor\Monster\Cyclope2\SpriteSheet.png", "AzureOni", 16, 16, 16f),
             (ZoneEnemyArchetype.StormTengu, "storm_tengu", @"Actor\Boss\TenguBlue\Idle.png", "StormTengu", 68, 68, 28f),
-            (ZoneEnemyArchetype.BambooColossus, "bamboo_colossus", @"Actor\Boss\GiantBamboo\Idle.png", "BambooColossus", 62, 62, 26f)
+            (ZoneEnemyArchetype.BambooColossus, "bamboo_colossus", @"Actor\Boss\GiantBamboo\Idle.png", "BambooColossus", 62, 62, 26f),
+            (ZoneEnemyArchetype.CrimsonShogun, "crimson_shogun", @"Actor\Boss\GiantBlueSamurai\Idle.png", "CrimsonShogun", 96, 48, 28f)
         };
 
         private static readonly (string srcRel, string dstRel)[] VfxAssets =
@@ -59,7 +60,11 @@ namespace Eldoria.AI.Editor
             (@"FX\Elemental\Thunder\SpriteSheet.png", "Thunder.png"),
             (@"FX\Elemental\Ice\SpriteSheet.png", "Ice.png"),
             (@"FX\Elemental\Plant\SpriteSheet.png", "Plant.png"),
-            (@"FX\Elemental\RockSpike\SpriteSheet.png", "RockSpike.png")
+            (@"FX\Elemental\RockSpike\SpriteSheet.png", "RockSpike.png"),
+            (@"FX\Attack\CircularSlash\SpriteSheet.png", "CircularSlash.png"),
+            (@"FX\Magic\Circle\SpriteSheetOrange.png", "MagicCircleOrange.png"),
+            (@"FX\Environment\Fog.png", "StormFog.png"),
+            (@"FX\Particle\Rain.png", "StormRain.png")
         };
 
         private static readonly (string srcRel, string dstFile)[] EnemySfx =
@@ -215,7 +220,8 @@ namespace Eldoria.AI.Editor
                 (ZoneEnemyArchetype.CursedLantern, EnemyCatalogFactory.CursedLantern()),
                 (ZoneEnemyArchetype.AzureOni, EnemyCatalogFactory.AzureOni()),
                 (ZoneEnemyArchetype.StormTengu, EnemyCatalogFactory.StormTengu()),
-                (ZoneEnemyArchetype.BambooColossus, EnemyCatalogFactory.BambooColossus())
+                (ZoneEnemyArchetype.BambooColossus, EnemyCatalogFactory.BambooColossus()),
+                (ZoneEnemyArchetype.CrimsonShogun, EnemyCatalogFactory.CrimsonShogun())
             };
 
             foreach (var entry in defs)
@@ -255,6 +261,7 @@ namespace Eldoria.AI.Editor
             CreateEnemyPrefab<AzureOniAI>("AzureOni_M2", ZoneEnemyArchetype.AzureOni, sprites);
             CreateEnemyPrefab<StormTenguAI>("StormTengu_M2", ZoneEnemyArchetype.StormTengu, sprites);
             CreateEnemyPrefab<BambooColossusAI>("BambooColossus_M2", ZoneEnemyArchetype.BambooColossus, sprites);
+            CreateEnemyPrefab<CrimsonShogunAI>("CrimsonShogun_M2", ZoneEnemyArchetype.CrimsonShogun, sprites);
         }
 
         private static void CreateEnemyPrefab<T>(string prefabName, ZoneEnemyArchetype type, Dictionary<ZoneEnemyArchetype, Sprite> sprites) where T : EnemyBase
@@ -264,10 +271,11 @@ namespace Eldoria.AI.Editor
             bool isIgnis = typeof(T) == typeof(IgnisVahlAI);
             bool isTengu = typeof(T) == typeof(StormTenguAI);
             bool isBamboo = typeof(T) == typeof(BambooColossusAI);
+            bool isShogun = typeof(T) == typeof(CrimsonShogunAI);
             bool isMalakor = typeof(T) == typeof(WardenMalakorAI);
-            go.AddComponent<CircleCollider2D>().radius = isIgnis ? 0.85f : ((isTengu || isBamboo) ? 0.80f : (isMalakor ? 0.7f : 0.38f));
+            go.AddComponent<CircleCollider2D>().radius = isIgnis ? 0.85f : (isShogun ? 0.90f : ((isTengu || isBamboo) ? 0.80f : (isMalakor ? 0.7f : 0.38f)));
             var sr = go.AddComponent<SpriteRenderer>();
-            M2VisualHelper.ApplySpriteSorting(sr, (isIgnis || isTengu || isBamboo) ? 10 : (isMalakor ? 9 : 6));
+            M2VisualHelper.ApplySpriteSorting(sr, (isIgnis || isTengu || isBamboo || isShogun) ? 10 : (isMalakor ? 9 : 6));
             if (sprites.TryGetValue(type, out Sprite sp) && sp != null) sr.sprite = sp;
             go.AddComponent<KinematicMotor2D>();
             go.AddComponent<Seeker>();
@@ -564,6 +572,23 @@ namespace Eldoria.AI.Editor
             var bamAtkPaths = SliceHorizontalStrip(LoadDiskTexture(bamAtkSrc), 5, 62, 62, $"{EnemyArtRoot}/BambooColossus/Frames/Attack", 26f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
             var bamHitPaths = SliceHorizontalStrip(LoadDiskTexture(bamHitSrc), 4, 62, 62, $"{EnemyArtRoot}/BambooColossus/Frames/Hit", 26f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
 
+            // Shogun Akuma (Convergence Boss) from Ninja Adventure GiantBlueSamurai (foot-aligned pivots)
+            string shoIdleSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\Idle.png");
+            string shoWalkSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\Walk.png");
+            string shoHitSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\Hit.png");
+            string shoChargeLSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\ChargeLeft.png");
+            string shoChargeRSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\ChargeRight.png");
+            string shoAtkLSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\AttackLeft.png");
+            string shoAtkRSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\AttackRight.png");
+
+            var shoIdlePaths = SliceHorizontalStrip(LoadDiskTexture(shoIdleSrc), 6, 96, 48, $"{EnemyArtRoot}/CrimsonShogun/Frames/Idle", 28f, new Vector2(0.5f, 0.10f), projectRoot, pendingImports, overwrite: true);
+            var shoWalkPaths = SliceHorizontalStrip(LoadDiskTexture(shoWalkSrc), 6, 96, 48, $"{EnemyArtRoot}/CrimsonShogun/Frames/Walk", 28f, new Vector2(0.5f, 0.10f), projectRoot, pendingImports, overwrite: true);
+            var shoHitPaths = SliceHorizontalStrip(LoadDiskTexture(shoHitSrc), 4, 96, 48, $"{EnemyArtRoot}/CrimsonShogun/Frames/Hit", 28f, new Vector2(0.5f, 0.10f), projectRoot, pendingImports, overwrite: true);
+            var shoChargeLPaths = SliceHorizontalStrip(LoadDiskTexture(shoChargeLSrc), 3, 96, 96, $"{EnemyArtRoot}/CrimsonShogun/Frames/ChargeLeft", 28f, new Vector2(0.5f, 0.21f), projectRoot, pendingImports, overwrite: true);
+            var shoChargeRPaths = SliceHorizontalStrip(LoadDiskTexture(shoChargeRSrc), 3, 96, 96, $"{EnemyArtRoot}/CrimsonShogun/Frames/ChargeRight", 28f, new Vector2(0.5f, 0.21f), projectRoot, pendingImports, overwrite: true);
+            var shoAtkLPaths = SliceHorizontalStrip(LoadDiskTexture(shoAtkLSrc), 4, 96, 96, $"{EnemyArtRoot}/CrimsonShogun/Frames/AttackLeft", 28f, new Vector2(0.5f, 0.21f), projectRoot, pendingImports, overwrite: true);
+            var shoAtkRPaths = SliceHorizontalStrip(LoadDiskTexture(shoAtkRSrc), 4, 96, 96, $"{EnemyArtRoot}/CrimsonShogun/Frames/AttackRight", 28f, new Vector2(0.5f, 0.21f), projectRoot, pendingImports, overwrite: true);
+
             // 3. VFX strips
             var expPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Explosion.png")), 9, 40, 40, $"{VfxArtRoot}/Clips/Explosion", 20f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
             var flamePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Flame.png")), 8, 25, 30, $"{VfxArtRoot}/Clips/Flame", 16f, new Vector2(0.5f, 0.35f), projectRoot, pendingImports);
@@ -576,6 +601,23 @@ namespace Eldoria.AI.Editor
             var icePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Ice.png")), 10, 32, 32, $"{VfxArtRoot}/Clips/Ice", 16f, new Vector2(0.5f, 0.45f), projectRoot, pendingImports);
             var plantPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Plant.png")), 8, 30, 28, $"{VfxArtRoot}/Clips/Plant", 22f, new Vector2(0.5f, 0.35f), projectRoot, pendingImports, overwrite: true);
             var rockSpikePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/RockSpike.png")), 9, 60, 48, $"{VfxArtRoot}/Clips/RockSpike", 26f, new Vector2(0.5f, 0.30f), projectRoot, pendingImports, overwrite: true);
+            var circularSlashPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/CircularSlash.png")), 4, 32, 32, $"{VfxArtRoot}/Clips/CircularSlash", 20f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+            var convergenceRunePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/MagicCircleOrange.png")), 4, 32, 32, $"{VfxArtRoot}/Clips/ConvergenceRune", 18f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+            var stormRainPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/StormRain.png")), 3, 8, 8, $"{VfxArtRoot}/Clips/StormRain", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports, overwrite: true);
+
+            string stormFogAssetPath = $"{VfxArtRoot}/StormFog.png";
+            if (AssetImporter.GetAtPath(stormFogAssetPath) is TextureImporter fogImp)
+            {
+                bool fogDirty = fogImp.textureType != TextureImporterType.Default || fogImp.wrapMode != TextureWrapMode.Repeat || fogImp.filterMode != FilterMode.Point;
+                if (fogDirty)
+                {
+                    fogImp.textureType = TextureImporterType.Default;
+                    fogImp.wrapMode = TextureWrapMode.Repeat;
+                    fogImp.filterMode = FilterMode.Point;
+                    fogImp.textureCompression = TextureImporterCompression.Uncompressed;
+                    fogImp.SaveAndReimport();
+                }
+            }
 
             // Existing Skill Effect sheets (read raw PNG from disk without modifying M1 metas!)
             var fireSkillTex = LoadDiskTexture(IoPath.Combine(projectRoot, "Assets/_Project/Art/VFX/Skills/Shared/Fire Effect and Bullet 16x16.png"));
@@ -691,6 +733,10 @@ namespace Eldoria.AI.Editor
             hub.IceNovaClip = new VfxClip { Frames = LoadSprites(icePaths), FrameRate = 16f, Scale = 1.45f };
             hub.RootBurstClip = new VfxClip { Frames = LoadSprites(plantPaths), FrameRate = 12f, Scale = 1.45f };
             hub.RockSpikeClip = new VfxClip { Frames = LoadSprites(rockSpikePaths), FrameRate = 14f, Scale = 1.35f };
+            hub.CrimsonSlashClip = new VfxClip { Frames = LoadSprites(circularSlashPaths), FrameRate = 14f, Scale = 1.65f, AlignToDirection = true };
+            hub.ConvergenceRuneClip = new VfxClip { Frames = LoadSprites(convergenceRunePaths), FrameRate = 10f, Scale = 2.1f };
+            hub.StormFogTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(stormFogAssetPath);
+            hub.StormRainFrames = LoadSprites(stormRainPaths);
             hub.ArrowSprite = AssetDatabase.LoadAssetAtPath<Sprite>(arrowAssetPath);
             hub.FireballFrames = LoadSprites(fireballPaths);
             hub.EnergyBallFrames = LoadSprites(energyBallPaths);
@@ -712,6 +758,13 @@ namespace Eldoria.AI.Editor
             hub.BambooChargeFrames = LoadSprites(bamChargePaths);
             hub.BambooAttackFrames = LoadSprites(bamAtkPaths);
             hub.BambooHitFrames = LoadSprites(bamHitPaths);
+            hub.ShogunIdleFrames = LoadSprites(shoIdlePaths);
+            hub.ShogunWalkFrames = LoadSprites(shoWalkPaths);
+            hub.ShogunHitFrames = LoadSprites(shoHitPaths);
+            hub.ShogunChargeLeftFrames = LoadSprites(shoChargeLPaths);
+            hub.ShogunChargeRightFrames = LoadSprites(shoChargeRPaths);
+            hub.ShogunAttackLeftFrames = LoadSprites(shoAtkLPaths);
+            hub.ShogunAttackRightFrames = LoadSprites(shoAtkRPaths);
 
             var walkSets = new List<M2VisualAssets.ArchetypeAnimSet>();
             foreach (var kvp in walkPathTable)

@@ -367,5 +367,31 @@ namespace Eldoria.AI
             Scale = 2.45f,
             LootTable = ItemCatalogFactory.CreateBossLootTable()
         };
+
+        public static EnemyData CrimsonShogun() => new EnemyData
+        {
+            Id = "crimson_shogun",
+            DisplayName = "Shogun Akuma, the Crimson Tempest",
+            Tier = EnemyTier.Tier4Boss,
+            Role = EnemyRole.Boss,
+            BaseHP = 8500f,
+            BaseATK = 62f,
+            Armor = 70f,
+            ElementalResistance = 50f,
+            MoveSpeed = 3.5f,
+            Mass = KinematicMotor2D.MassImmune,
+            Tenacity = 1.0f,
+            MaxPoise = 220f,
+            AggroRange = 20f,
+            AttackRange = 3.8f,
+            AttackCooldown = 1.75f,
+            TelegraphTime = 0.75f,
+            KnockbackImpulse = 14f,
+            PrimaryDamageType = DamageType.Arcane,
+            ZoneLevel = 6,
+            XpReward = 1800,
+            Scale = 2.65f,
+            LootTable = ItemCatalogFactory.CreateBossLootTable()
+        };
     }
 }

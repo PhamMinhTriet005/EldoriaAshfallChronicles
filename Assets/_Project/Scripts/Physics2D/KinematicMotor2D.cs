@@ -77,6 +77,9 @@ namespace Eldoria.PhysicsSystems
         /// <summary>When true, incoming knockback is ignored (i-frames, super armor).</summary>
         public bool KnockbackImmune { get; set; }
 
+        /// <summary>External multiplier applied by environmental effects such as Stormveil barometric pressure.</summary>
+        public float ExternalMoveSpeedMultiplier { get; set; } = 1f;
+
         public float MaxSpeed
         {
             get => maxSpeed;
@@ -151,7 +154,8 @@ namespace Eldoria.PhysicsSystems
                 return; // let damping bleed the knockback velocity off
             }
 
-            Vector2 target = IsStunned ? Vector2.zero : moveInput * maxSpeed;
+            float speedMult = Mathf.Clamp(ExternalMoveSpeedMultiplier, 0.25f, 2.0f);
+            Vector2 target = IsStunned ? Vector2.zero : moveInput * (maxSpeed * speedMult);
             Vector2 accel = ComputeMovementAcceleration(body.linearVelocity, target, linearDamping, dt, maxAcceleration);
             body.AddForce(accel * body.mass, ForceMode2D.Force);
         }

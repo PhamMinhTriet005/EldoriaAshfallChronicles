@@ -6,6 +6,13 @@ using UnityEngine.Tilemaps;
 
 namespace Eldoria.AI.Dungeon
 {
+    public enum StormveilAtmosphereState : byte
+    {
+        Calm = 0,
+        RisingPressure = 1,
+        CrimsonTempest = 2
+    }
+
     /// <summary>
     /// Builds and manages the overhauled 140m x 120m (16,800 m^2) Stormveil Sanctum realm
     /// engineered for 25+ concurrent players using layered Unity Tilemaps and the complete
@@ -28,6 +35,8 @@ namespace Eldoria.AI.Dungeon
         public const float Tier2CampRespawnSeconds = 50f;
         public const float EliteRespawnSeconds = 60f;
         public const float BossRespawnSeconds = 120f;
+        public const float SealHoldWindowSeconds = 180f;
+        public const float ConvergenceTimeoutSeconds = 600f;
 
         private sealed class PackTracker
         {
@@ -62,10 +71,25 @@ namespace Eldoria.AI.Dungeon
             new List<(EnemyBase unit, Vector2 home, int level, float timer)>(3);
         private float bossRespawnTimer = -1f;
         private float bambooBossRespawnTimer = -1f;
+        private bool kurokazeSealBroken;
+        private bool takekageSealBroken;
+        private float sealHoldTimer = -1f;
+        private float convergenceTimer = -1f;
+
+        public static event System.Action<StormveilAtmosphereState, byte> AtmosphereChanged;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetConvergenceEvents()
+        {
+            AtmosphereChanged = null;
+        }
 
         public Grid StormveilGrid { get; private set; }
         public StormTenguAI StormBoss { get; private set; }
         public BambooColossusAI BambooBoss { get; private set; }
+        public CrimsonShogunAI ConvergenceBoss { get; private set; }
+        public StormveilAtmosphereState AtmosphereState { get; private set; } = StormveilAtmosphereState.Calm;
+        public byte BrokenSealsCount => (byte)((kurokazeSealBroken ? 1 : 0) + (takekageSealBroken ? 1 : 0));
         public bool IsRealmActive => realmRoot != null && realmRoot.activeSelf;
         public bool RespawnEnabled { get; set; } = true;
         public IReadOnlyList<EnemyBase> SpawnedEnemies => spawnedEnemies;
@@ -106,19 +130,35 @@ namespace Eldoria.AI.Dungeon
 
         public void Rebuild()
         {
+            if (StormBoss != null) StormBoss.BossDefeated -= OnKurokazeDefeated;
+            if (BambooBoss != null) BambooBoss.BossDefeated -= OnTakekageDefeated;
+            if (ConvergenceBoss != null) ConvergenceBoss.BossDefeated -= OnShogunDefeated;
             if (realmRoot != null)
                 Destroy(realmRoot);
             realmRoot = null;
             StormveilGrid = null;
             StormBoss = null;
             BambooBoss = null;
+            ConvergenceBoss = null;
             bossRespawnTimer = -1f;
             bambooBossRespawnTimer = -1f;
+            kurokazeSealBroken = false;
+            takekageSealBroken = false;
+            sealHoldTimer = -1f;
+            convergenceTimer = -1f;
+            SetAtmosphereState(StormveilAtmosphereState.Calm);
             packTrackers.Clear();
             campTrackers.Clear();
             eliteTrackers.Clear();
             spawnedEnemies.Clear();
             BuildRealm();
+        }
+
+        private void OnDestroy()
+        {
+            if (StormBoss != null) StormBoss.BossDefeated -= OnKurokazeDefeated;
+            if (BambooBoss != null) BambooBoss.BossDefeated -= OnTakekageDefeated;
+            if (ConvergenceBoss != null) ConvergenceBoss.BossDefeated -= OnShogunDefeated;
         }
 
         private void Update()
@@ -198,6 +238,8 @@ namespace Eldoria.AI.Dungeon
             FillRect(bossMask, 41, 33, 55, 47, true);
             // East Bamboo Sanctuary Arena (10x10 central temple stone court at (48, -22))
             FillRect(bossMask, 43, -27, 53, -17, true);
+            // Central Convergence Island Plaza (24m x 18m at (0, -1) for Shogun Akuma)
+            FillRect(bossMask, -12, -10, 12, 8, true);
 
             // C) Road Network (4..6m wide connecting all 6 zones)
             // Grand Central North-South Avenue (6m wide from South Portal -52 to North Temple +26)
@@ -215,17 +257,17 @@ namespace Eldoria.AI.Dungeon
             FillRect(roadMask, 2, -3, 45, 3, true); // East horizontal avenue
             FillRect(roadMask, 18, 36, 46, 42, true); // NE Ruins to Grand Temple
 
-            // D) Winding Cerulean River Basin (Y ~ -11..-4 & -4..+6 curving around Central Island)
+            // D) Winding Cerulean River Basin (Y ~ -11..-4 & -4..+6 curving around Central Convergence Island)
             for (int x = -66; x <= 66; x++)
             {
                 float wave = Mathf.Sin(x * 0.085f) * 3.5f;
                 int yMid = Mathf.RoundToInt(-3f + wave);
 
-                if (x >= -10 && x <= 10)
+                if (x >= -14 && x <= 14)
                 {
-                    // Split river north and south around the Central Crystal Island (-8..+8, -7..+5)
-                    for (int dy = -13; dy <= -8; dy++) SetMask(waterMask, x, dy, true);
-                    for (int dy = 6; dy <= 11; dy++) SetMask(waterMask, x, dy, true);
+                    // Split river north and south around the expanded 24x18 Central Convergence Island (-12..+12, -10..+8)
+                    for (int dy = -16; dy <= -11; dy++) SetMask(waterMask, x, dy, true);
+                    for (int dy = 9; dy <= 14; dy++) SetMask(waterMask, x, dy, true);
                 }
                 else
                 {
@@ -253,9 +295,11 @@ namespace Eldoria.AI.Dungeon
             FillRect(waterMask, -49, -6, -39, 6, false);
             FillRect(waterMask, 39, -6, 49, 6, false);
 
-            // E) 4 Wide Wooden Plank Bridges spanning every river crossing (automatically clears water)
-            CarveBridge(bridgeMask, waterMask, -2, -16, 2, -6);  // South-Central Island Bridge
-            CarveBridge(bridgeMask, waterMask, -2, 4, 2, 13);    // North-Central Island Bridge
+            // E) Wide Wooden Plank Bridges spanning every river & Central Convergence Island crossing
+            CarveBridge(bridgeMask, waterMask, -3, -18, 3, -9);   // South-Central Island Bridge
+            CarveBridge(bridgeMask, waterMask, -3, 7, 3, 16);     // North-Central Island Bridge
+            CarveBridge(bridgeMask, waterMask, -17, -4, -11, 2);  // West-Central Island Bridge
+            CarveBridge(bridgeMask, waterMask, 11, -4, 17, 2);    // East-Central Island Bridge
             CarveBridge(bridgeMask, waterMask, -34, -10, -30, 6); // West River Crossing
             CarveBridge(bridgeMask, waterMask, 30, -10, 34, 6);   // East River Crossing
             // Extra East Side Bridge onto East Waterfall Trail (Y +12)
@@ -376,10 +420,14 @@ namespace Eldoria.AI.Dungeon
                     PlaceLoopAnim($"RiverRipple_{i}", rippleSpots[i], assets.StormveilWaterRippleFrames, 6f, 3, 1.2f);
             }
 
-            // Ornamental Samurai Statue & Braziers on Central Crystal Island
-            PlaceLandmark("CentralIsland_Samurai", new Vector2(-4.2f, 0.5f), assets?.StormveilMossySamuraiStatue, 5, new Vector2(1.3f, 1.0f), 1.35f);
-            PlaceLandmark("CentralIsland_Frog", new Vector2(4.2f, 0.5f), assets?.StormveilMossyFrogStatue, 5, new Vector2(1.3f, 1.0f), 1.35f);
-            PlaceBrazier("CentralIsland_Brazier", new Vector2(0f, 1.8f), assets);
+            // Convergence Altar Medallion, perimeter statues & 4 corner braziers on expanded Central Island
+            PlaceLandmark("CentralIsland_Medallion", new Vector2(0f, -1f), assets?.StormveilTempleMedallion, 2, Vector2.zero, 2.2f);
+            PlaceLandmark("CentralIsland_Samurai", new Vector2(-9.5f, 4.5f), assets?.StormveilMossySamuraiStatue, 5, new Vector2(1.3f, 1.0f), 1.35f);
+            PlaceLandmark("CentralIsland_Frog", new Vector2(9.5f, 4.5f), assets?.StormveilMossyFrogStatue, 5, new Vector2(1.3f, 1.0f), 1.35f);
+            PlaceBrazier("CentralIsland_Brazier_NW", new Vector2(-8f, 6f), assets);
+            PlaceBrazier("CentralIsland_Brazier_NE", new Vector2(8f, 6f), assets);
+            PlaceBrazier("CentralIsland_Brazier_SW", new Vector2(-8f, -6f), assets);
+            PlaceBrazier("CentralIsland_Brazier_SE", new Vector2(8f, -6f), assets);
         }
 
         private void BuildWestSakuraWoods(M2VisualAssets assets)
@@ -519,7 +567,7 @@ namespace Eldoria.AI.Dungeon
             SpawnShrine("Stormveil_Shrine_EastWaterfall", new Vector2(44.0f, 0.0f));
 
             // 7 Harvestable Unstable Ember Nodes distributed across all regions
-            CreateEmberNode("Stormveil_Ember_CentralIsland", new Vector2(0f, -2.5f));
+            CreateEmberNode("Stormveil_Ember_CentralIsland", new Vector2(-7.5f, -6.5f));
             CreateEmberNode("Stormveil_Ember_WestSakuraS", new Vector2(-56f, -28f));
             CreateEmberNode("Stormveil_Ember_WestSakuraN", new Vector2(-56f, 24f));
             CreateEmberNode("Stormveil_Ember_EastBambooS", new Vector2(56f, -28f));
@@ -534,8 +582,12 @@ namespace Eldoria.AI.Dungeon
             packTrackers.Clear();
             campTrackers.Clear();
             eliteTrackers.Clear();
+            if (StormBoss != null) StormBoss.BossDefeated -= OnKurokazeDefeated;
+            if (BambooBoss != null) BambooBoss.BossDefeated -= OnTakekageDefeated;
+            if (ConvergenceBoss != null) ConvergenceBoss.BossDefeated -= OnShogunDefeated;
             StormBoss = null;
             BambooBoss = null;
+            ConvergenceBoss = null;
 
             // 8 Roaming Tier-1 Packs (32 monsters) across the 140x120 world
             AddPackTracker(new Vector2(-24f, -30f), 3); // SW Meadow
@@ -639,7 +691,11 @@ namespace Eldoria.AI.Dungeon
             {
                 boss.transform.SetParent(realmRoot.transform, true);
                 if (boss is StormTenguAI tengu)
+                {
+                    if (StormBoss != null) StormBoss.BossDefeated -= OnKurokazeDefeated;
                     StormBoss = tengu;
+                    StormBoss.BossDefeated += OnKurokazeDefeated;
+                }
                 spawnedEnemies.Add(boss);
             }
         }
@@ -651,9 +707,98 @@ namespace Eldoria.AI.Dungeon
             {
                 boss.transform.SetParent(realmRoot.transform, true);
                 if (boss is BambooColossusAI bamboo)
+                {
+                    if (BambooBoss != null) BambooBoss.BossDefeated -= OnTakekageDefeated;
                     BambooBoss = bamboo;
+                    BambooBoss.BossDefeated += OnTakekageDefeated;
+                }
                 spawnedEnemies.Add(boss);
             }
+        }
+
+        private void SpawnConvergenceBossUnit()
+        {
+            EnemyBase boss = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.CrimsonShogun, new Vector2(0f, -1f), 6);
+            if (boss != null)
+            {
+                boss.transform.SetParent(realmRoot.transform, true);
+                if (boss is CrimsonShogunAI shogun)
+                {
+                    if (ConvergenceBoss != null) ConvergenceBoss.BossDefeated -= OnShogunDefeated;
+                    ConvergenceBoss = shogun;
+                    ConvergenceBoss.BossDefeated += OnShogunDefeated;
+                }
+                spawnedEnemies.Add(boss);
+                Vector2 center = new Vector2(0f, -1f);
+                M2VfxHelper.PlayConvergenceRune(center, 2.5f);
+                M2VfxHelper.PlayThunderStrike(center, 2.2f);
+                M2VfxHelper.PlayExplosion(center, 2.0f);
+            }
+        }
+
+        private void OnKurokazeDefeated(StormTenguAI _) => NotifyRegionalBossSlain(isKurokaze: true);
+        private void OnTakekageDefeated(BambooColossusAI _) => NotifyRegionalBossSlain(isKurokaze: false);
+        private void OnShogunDefeated(CrimsonShogunAI _) => ResolveConvergenceEnded(timedOut: false);
+
+        public void NotifyRegionalBossSlain(bool isKurokaze)
+        {
+            if (AtmosphereState == StormveilAtmosphereState.CrimsonTempest)
+                return;
+
+            bool newlyBroken = isKurokaze ? !kurokazeSealBroken : !takekageSealBroken;
+            if (!newlyBroken)
+                return;
+
+            if (isKurokaze) kurokazeSealBroken = true;
+            else takekageSealBroken = true;
+
+            if (kurokazeSealBroken && takekageSealBroken)
+            {
+                sealHoldTimer = -1f;
+                bossRespawnTimer = -1f;
+                bambooBossRespawnTimer = -1f;
+                convergenceTimer = ConvergenceTimeoutSeconds;
+                SetAtmosphereState(StormveilAtmosphereState.CrimsonTempest);
+                SpawnConvergenceBossUnit();
+                CombatEvents.RaiseStatusBanner("THE SKY SHATTERS! Barometric Pressure spikes — Shogun Akuma, the Crimson Tempest descends upon the Central Island!");
+            }
+            else
+            {
+                sealHoldTimer = SealHoldWindowSeconds;
+                SetAtmosphereState(StormveilAtmosphereState.RisingPressure);
+                string slain = isKurokaze ? "Kurokaze, the Storm Tengu" : "Takekage, the Bamboo Colossus";
+                string remaining = isKurokaze ? "Takekage" : "Kurokaze";
+                CombatEvents.RaiseStatusBanner($"Seal Broken (1/2): {slain} has fallen — Stormveil's air grows heavy! Slay {remaining} to awaken the Convergence.");
+            }
+        }
+
+        private void ResolveConvergenceEnded(bool timedOut)
+        {
+            if (ConvergenceBoss != null)
+            {
+                ConvergenceBoss.BossDefeated -= OnShogunDefeated;
+                if (timedOut && !ConvergenceBoss.IsDead)
+                    Destroy(ConvergenceBoss.gameObject);
+                ConvergenceBoss = null;
+            }
+
+            kurokazeSealBroken = false;
+            takekageSealBroken = false;
+            sealHoldTimer = -1f;
+            convergenceTimer = -1f;
+            bossRespawnTimer = BossRespawnSeconds;
+            bambooBossRespawnTimer = BossRespawnSeconds;
+            SetAtmosphereState(StormveilAtmosphereState.Calm);
+
+            CombatEvents.RaiseStatusBanner(timedOut
+                ? "The barometric tempest subsides as Shogun Akuma vanishes into the mist."
+                : "THE TEMPEST BREAKS! Shogun Akuma is vanquished — Stormveil's skies clear!");
+        }
+
+        private void SetAtmosphereState(StormveilAtmosphereState nextState)
+        {
+            AtmosphereState = nextState;
+            AtmosphereChanged?.Invoke(AtmosphereState, BrokenSealsCount);
         }
 
         private void TickRespawns(float dt)
@@ -720,31 +865,73 @@ namespace Eldoria.AI.Dungeon
                 }
             }
 
-            if (StormBoss == null || StormBoss.IsDead)
+            if (AtmosphereState == StormveilAtmosphereState.CrimsonTempest)
             {
-                if (bossRespawnTimer < 0f) bossRespawnTimer = BossRespawnSeconds;
+                if (ConvergenceBoss == null || ConvergenceBoss.IsDead)
+                {
+                    ResolveConvergenceEnded(timedOut: false);
+                }
                 else
                 {
-                    bossRespawnTimer -= dt;
-                    if (bossRespawnTimer <= 0f)
+                    convergenceTimer -= dt;
+                    if (convergenceTimer <= 0f)
+                        ResolveConvergenceEnded(timedOut: true);
+                }
+                return;
+            }
+
+            if (AtmosphereState == StormveilAtmosphereState.RisingPressure && sealHoldTimer > 0f)
+            {
+                sealHoldTimer -= dt;
+                if (sealHoldTimer <= 0f)
+                {
+                    sealHoldTimer = -1f;
+                    kurokazeSealBroken = false;
+                    takekageSealBroken = false;
+                    SetAtmosphereState(StormveilAtmosphereState.Calm);
+                    CombatEvents.RaiseStatusBanner("The broken Stormveil seal fades — the air clears.");
+                }
+            }
+
+            bool kDead = StormBoss == null || StormBoss.IsDead;
+            if (kDead)
+            {
+                if (!kurokazeSealBroken && StormBoss != null && StormBoss.IsDead)
+                    NotifyRegionalBossSlain(isKurokaze: true);
+
+                if (AtmosphereState != StormveilAtmosphereState.CrimsonTempest && !(AtmosphereState == StormveilAtmosphereState.RisingPressure && kurokazeSealBroken))
+                {
+                    if (bossRespawnTimer < 0f) bossRespawnTimer = BossRespawnSeconds;
+                    else
                     {
-                        bossRespawnTimer = -1f;
-                        SpawnStormBossUnit();
+                        bossRespawnTimer -= dt;
+                        if (bossRespawnTimer <= 0f)
+                        {
+                            bossRespawnTimer = -1f;
+                            SpawnStormBossUnit();
+                        }
                     }
                 }
             }
             else bossRespawnTimer = -1f;
 
-            if (BambooBoss == null || BambooBoss.IsDead)
+            bool bDead = BambooBoss == null || BambooBoss.IsDead;
+            if (bDead)
             {
-                if (bambooBossRespawnTimer < 0f) bambooBossRespawnTimer = BossRespawnSeconds;
-                else
+                if (!takekageSealBroken && BambooBoss != null && BambooBoss.IsDead)
+                    NotifyRegionalBossSlain(isKurokaze: false);
+
+                if (AtmosphereState != StormveilAtmosphereState.CrimsonTempest && !(AtmosphereState == StormveilAtmosphereState.RisingPressure && takekageSealBroken))
                 {
-                    bambooBossRespawnTimer -= dt;
-                    if (bambooBossRespawnTimer <= 0f)
+                    if (bambooBossRespawnTimer < 0f) bambooBossRespawnTimer = BossRespawnSeconds;
+                    else
                     {
-                        bambooBossRespawnTimer = -1f;
-                        SpawnBambooBossUnit();
+                        bambooBossRespawnTimer -= dt;
+                        if (bambooBossRespawnTimer <= 0f)
+                        {
+                            bambooBossRespawnTimer = -1f;
+                            SpawnBambooBossUnit();
+                        }
                     }
                 }
             }

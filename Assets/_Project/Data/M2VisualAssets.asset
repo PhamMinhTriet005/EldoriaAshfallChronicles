@@ -302,6 +302,29 @@ MonoBehaviour:
     FrameRate: 14
     Scale: 1.35
     AlignToDirection: 0
+  CrimsonSlashClip:
+    Frames:
+    - {fileID: 21300000, guid: 89d471e5bdd5355468248546e5175e61, type: 3}
+    - {fileID: 21300000, guid: 71aa65179dc19e54b9ddd6890286c664, type: 3}
+    - {fileID: 21300000, guid: d75e0a0e3ae61264ca204d33843dc4e7, type: 3}
+    - {fileID: 21300000, guid: a3659224bd22cb14589fd9d737da456f, type: 3}
+    FrameRate: 14
+    Scale: 1.65
+    AlignToDirection: 1
+  ConvergenceRuneClip:
+    Frames:
+    - {fileID: 21300000, guid: 53d488b4991fd81499c8fcbd7a8c46cd, type: 3}
+    - {fileID: 21300000, guid: 17227564bab68004b8a6276854526b50, type: 3}
+    - {fileID: 21300000, guid: 15ad7a4ca56da954db7ddb7106be0aed, type: 3}
+    - {fileID: 21300000, guid: 996fe908410bff24f81d1f2883e1e701, type: 3}
+    FrameRate: 10
+    Scale: 2.1
+    AlignToDirection: 0
+  StormFogTexture: {fileID: 2800000, guid: 447ee17e2ca976642bc45eb0a79da4b0, type: 3}
+  StormRainFrames:
+  - {fileID: 21300000, guid: 36bc6bfec7d6a4149b19b3be3552adac, type: 3}
+  - {fileID: 21300000, guid: 2a55282edf7e24a42ac67d0d505b6f99, type: 3}
+  - {fileID: 21300000, guid: f369a21bea1ef0442bcb01d8618c91c3, type: 3}
   ArrowSprite: {fileID: 21300000, guid: b381f0d00fba1bb4f866210c74f972e6, type: 3}
   FireballFrames:
   - {fileID: 21300000, guid: 7b51492c0a5f06741828fed22ed5edc3, type: 3}
@@ -441,6 +464,43 @@ MonoBehaviour:
   - {fileID: 21300000, guid: af6106dd7a6c0484a88c324268e70fbd, type: 3}
   - {fileID: 21300000, guid: 689cf4e406badf84797758adc2efc8b6, type: 3}
   - {fileID: 21300000, guid: 3d786d2203b7f90418f789aba7d8c769, type: 3}
+  ShogunIdleFrames:
+  - {fileID: 21300000, guid: 7c0fd969625dd154993356e171a4c811, type: 3}
+  - {fileID: 21300000, guid: 53e0d22d5969f144caa33dd925e43850, type: 3}
+  - {fileID: 21300000, guid: 26a83057df20dfd4692c0ead851b568c, type: 3}
+  - {fileID: 21300000, guid: 5244f8c3605835644b2d0e1a5d828bff, type: 3}
+  - {fileID: 21300000, guid: 2e2057e9db42b9341ba5e7ae0634a501, type: 3}
+  - {fileID: 21300000, guid: c3b5807a28dc25a418d9da6795035554, type: 3}
+  ShogunWalkFrames:
+  - {fileID: 21300000, guid: d03edd8fc33d0d942a1efc374d99546e, type: 3}
+  - {fileID: 21300000, guid: e51df634db213fe43b743117516cc2fb, type: 3}
+  - {fileID: 21300000, guid: 1ada104a93176c8439d9c5ef7e5dc42a, type: 3}
+  - {fileID: 21300000, guid: 10d209d6852f6b742af99a2d23db6f45, type: 3}
+  - {fileID: 21300000, guid: 66256fb4e8ae1eb479ebec13cba16300, type: 3}
+  - {fileID: 21300000, guid: 5812c7ea9667f3c429a1d0c71ec3598a, type: 3}
+  ShogunHitFrames:
+  - {fileID: 21300000, guid: e8e47838a24ccc84083b7a19899709da, type: 3}
+  - {fileID: 21300000, guid: 58af9bddf8e37b3479c5331501105cfc, type: 3}
+  - {fileID: 21300000, guid: 7b79bee0d4bef5a4d878beee2fc1df04, type: 3}
+  - {fileID: 21300000, guid: 2032c1f7c0253d74fb8d3362afa768f2, type: 3}
+  ShogunChargeLeftFrames:
+  - {fileID: 21300000, guid: fef2a1cda56778d4ca600b9c11ea2ae9, type: 3}
+  - {fileID: 21300000, guid: b6c59f429e28bf44993d9fdf7724e7d5, type: 3}
+  - {fileID: 21300000, guid: 920ec90742afb4f4db85bdbb00df6f73, type: 3}
+  ShogunChargeRightFrames:
+  - {fileID: 21300000, guid: cf48bcaeb4cdeaa4087d831313cc5df1, type: 3}
+  - {fileID: 21300000, guid: 6e15544b572a4fc459488c03e946285f, type: 3}
+  - {fileID: 21300000, guid: a2765b80e7504af48b8377f93ba08ab8, type: 3}
+  ShogunAttackLeftFrames:
+  - {fileID: 21300000, guid: 6500cca9e03d4e3488db9ffb6636a395, type: 3}
+  - {fileID: 21300000, guid: be9bb3eca0ec8bc46ad5c996b39808e4, type: 3}
+  - {fileID: 21300000, guid: 3614be160b89afa43b83b353543324f1, type: 3}
+  - {fileID: 21300000, guid: beb3ccb8476586c44ae6c92857f48ff1, type: 3}
+  ShogunAttackRightFrames:
+  - {fileID: 21300000, guid: 00e5d85bd1969fa4a9e66df793ae1976, type: 3}
+  - {fileID: 21300000, guid: 3bce533cfb0e2a247bcc6433d5718da0, type: 3}
+  - {fileID: 21300000, guid: 09f571d975141724e903e990c9311e7b, type: 3}
+  - {fileID: 21300000, guid: 609a725bfbf0646478b04d0845ca4d27, type: 3}
   EnemyWalkAnims:
   - ArchetypeIndex: 1
     Walk:

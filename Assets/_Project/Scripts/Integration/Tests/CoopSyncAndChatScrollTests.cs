@@ -1081,5 +1081,67 @@ namespace Eldoria.Integration.Tests
             Assert.AreEqual(2, party.Members.Count);
             Assert.IsTrue(party.IsInParty);
         }
+
+        [Test]
+        public void StormveilAtmosphereAndShogunProxy_SyncsStateAndAppliesTempestModifiers()
+        {
+            var router = rootGo.AddComponent<ZoneRouter>();
+            router.TravelToZone(ZoneId.StormveilSanctum);
+
+            var sync = rootGo.AddComponent<NetworkEnemySyncController>();
+            sync.Configure(router);
+
+            sync.ApplyWorldFxBatch(new NetworkWorldFxBatch
+            {
+                ZoneByte = (byte)ZoneId.StormveilSanctum,
+                AtmosphereStateByte = (byte)StormveilAtmosphereState.CrimsonTempest,
+                BrokenSealsByte = 2
+            });
+
+            Assert.AreEqual((byte)StormveilAtmosphereState.CrimsonTempest, sync.SyncedAtmosphereStateByte);
+            Assert.AreEqual(2, sync.SyncedBrokenSealsByte);
+
+            // Verify Shogun Akuma proxy metadata
+            var shogunGo = new GameObject("ShogunProxy");
+            shogunGo.transform.SetParent(rootGo.transform, false);
+            var shogunProxy = shogunGo.AddComponent<NetworkEnemyProxy>();
+            shogunProxy.Initialize(new NetworkEnemyState
+            {
+                EnemyId = 1001,
+                ArchetypeByte = (byte)ZoneEnemyArchetype.CrimsonShogun,
+                ZoneByte = (byte)ZoneId.StormveilSanctum,
+                Position = new Vector2(0f, -1f),
+                CurrentHp = 8500,
+                MaxHp = 8500,
+                Phase = 1
+            });
+            Assert.IsTrue(shogunProxy.IsBoss);
+            Assert.That(shogunProxy.BossName, Is.EqualTo("Shogun Akuma, the Crimson Tempest"));
+            Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.CrimsonShogun, false), Is.EqualTo(2.65f).Within(0.01f));
+
+            // Verify StormveilAtmosphereController applies -8% MoveSpeed / +10% Crit ONLY in CrimsonTempest in StormveilSanctum
+            var playerGo = new GameObject("PlayerAtmTest",
+                typeof(Eldoria.PhysicsSystems.KinematicMotor2D),
+                typeof(Eldoria.Gameplay.PlayerCombatant));
+            playerGo.transform.SetParent(rootGo.transform, false);
+            var motor = playerGo.GetComponent<Eldoria.PhysicsSystems.KinematicMotor2D>();
+            var combatant = playerGo.GetComponent<Eldoria.Gameplay.PlayerCombatant>();
+
+            var atm = rootGo.AddComponent<StormveilAtmosphereController>();
+            atm.Configure(null, router, null, sync);
+            atm.BindPlayer(combatant);
+
+            atm.EvaluateAtmosphereStateForTest(ZoneId.StormveilSanctum, StormveilAtmosphereState.CrimsonTempest, 2);
+            Assert.That(motor.ExternalMoveSpeedMultiplier, Is.EqualTo(0.92f).Within(0.001f));
+            Assert.That(combatant.ExternalCritChanceBonus, Is.EqualTo(0.10f).Within(0.001f));
+
+            atm.EvaluateAtmosphereStateForTest(ZoneId.StormveilSanctum, StormveilAtmosphereState.Calm, 0);
+            Assert.That(motor.ExternalMoveSpeedMultiplier, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(combatant.ExternalCritChanceBonus, Is.EqualTo(0f).Within(0.001f));
+
+            atm.EvaluateAtmosphereStateForTest(ZoneId.SanctuaryOfCinders, StormveilAtmosphereState.CrimsonTempest, 2);
+            Assert.That(motor.ExternalMoveSpeedMultiplier, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(combatant.ExternalCritChanceBonus, Is.EqualTo(0f).Within(0.001f));
+        }
     }
 }

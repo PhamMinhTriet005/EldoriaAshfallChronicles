@@ -685,6 +685,8 @@ namespace Eldoria.Network
     {
         public byte ZoneByte;
         public byte HarvestedNodeMask;
+        public byte AtmosphereStateByte;
+        public byte BrokenSealsByte;
         public bool RiftActive;
         public float RiftRemainingSeconds;
         public NetworkEnemyProjectileState[] Projectiles;
@@ -698,6 +700,8 @@ namespace Eldoria.Network
         {
             serializer.SerializeValue(ref ZoneByte);
             serializer.SerializeValue(ref HarvestedNodeMask);
+            serializer.SerializeValue(ref AtmosphereStateByte);
+            serializer.SerializeValue(ref BrokenSealsByte);
             serializer.SerializeValue(ref RiftActive);
             serializer.SerializeValue(ref RiftRemainingSeconds);
 

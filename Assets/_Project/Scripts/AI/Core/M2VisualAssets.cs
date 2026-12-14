@@ -116,6 +116,10 @@ namespace Eldoria.AI
         public VfxClip IceNovaClip;
         public VfxClip RootBurstClip;
         public VfxClip RockSpikeClip;
+        public VfxClip CrimsonSlashClip;
+        public VfxClip ConvergenceRuneClip;
+        public Texture2D StormFogTexture;
+        public Sprite[] StormRainFrames;
         public Sprite ArrowSprite;
         public Sprite[] FireballFrames;
         public Sprite[] EnergyBallFrames;
@@ -138,6 +142,13 @@ namespace Eldoria.AI
         public Sprite[] BambooChargeFrames;
         public Sprite[] BambooAttackFrames;
         public Sprite[] BambooHitFrames;
+        public Sprite[] ShogunIdleFrames;
+        public Sprite[] ShogunWalkFrames;
+        public Sprite[] ShogunHitFrames;
+        public Sprite[] ShogunChargeLeftFrames;
+        public Sprite[] ShogunChargeRightFrames;
+        public Sprite[] ShogunAttackLeftFrames;
+        public Sprite[] ShogunAttackRightFrames;
 
         [Header("Tier 1 & Tier 2 Enemy Directional Walk Sheets")]
         public ArchetypeAnimSet[] EnemyWalkAnims;

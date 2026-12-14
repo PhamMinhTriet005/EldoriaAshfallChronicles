@@ -16,7 +16,9 @@ namespace Eldoria.AI
         ThunderStrike = 7,
         IceNova = 8,
         RootBurst = 9,
-        RockSpike = 10
+        RockSpike = 10,
+        CrimsonSlash = 11,
+        ConvergenceRune = 12
     }
 
     /// <summary>
@@ -44,6 +46,8 @@ namespace Eldoria.AI
         public static void PlayIceNova(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.IceNova, pos, Vector2.right, scaleMult, broadcast: true);
         public static void PlayRootBurst(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.RootBurst, pos, Vector2.right, scaleMult, broadcast: true);
         public static void PlayRockSpike(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.RockSpike, pos, Vector2.right, scaleMult, broadcast: true);
+        public static void PlayCrimsonSlash(Vector2 pos, Vector2 dir, float scaleMult = 1f) => PlayByKind(M2VfxKind.CrimsonSlash, pos, dir, scaleMult, broadcast: true);
+        public static void PlayConvergenceRune(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.ConvergenceRune, pos, Vector2.right, scaleMult, broadcast: true);
 
         public static void PlayByKind(M2VfxKind kind, Vector2 pos, Vector2 dir, float scaleMult = 1f, bool broadcast = false)
         {
@@ -67,6 +71,8 @@ namespace Eldoria.AI
                 case M2VfxKind.IceNova: clip = M2VisualAssets.Active.IceNovaClip; break;
                 case M2VfxKind.RootBurst: clip = M2VisualAssets.Active.RootBurstClip; break;
                 case M2VfxKind.RockSpike: clip = M2VisualAssets.Active.RockSpikeClip; break;
+                case M2VfxKind.CrimsonSlash: clip = M2VisualAssets.Active.CrimsonSlashClip; break;
+                case M2VfxKind.ConvergenceRune: clip = M2VisualAssets.Active.ConvergenceRuneClip; break;
                 default: clip = default; break;
             }
 

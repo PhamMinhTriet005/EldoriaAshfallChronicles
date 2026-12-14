@@ -115,11 +115,17 @@ namespace Eldoria.Integration
         private M2DungeonBootstrap cachedBootstrap;
         private Gameplay.PlayerCombatant cachedLocalPlayer;
         private RemoteAllyVisualController cachedRemoteAllies;
+        private M2StormveilSanctumBuilder cachedStormveilBuilder;
+        private byte syncedAtmosphereStateByte;
+        private byte syncedBrokenSealsByte;
 
         private const float PartyWipeResetDelaySeconds = 2.0f;
 
         public IReadOnlyCollection<NetworkEnemyProxy> ClientProxies => clientProxies.Values;
         public IReadOnlyCollection<NetworkPillarProxy> ClientPillars => clientPillars.Values;
+        public byte SyncedAtmosphereStateByte => syncedAtmosphereStateByte;
+        public byte SyncedBrokenSealsByte => syncedBrokenSealsByte;
+        public static event System.Action<byte, byte> StormveilAtmosphereSynced;
 
         public void Configure(ZoneRouter router, Sprite[] enemySprites = null)
         {
@@ -280,6 +286,10 @@ namespace Eldoria.Integration
                 else if (enemy is BambooColossusAI bamboo)
                 {
                     animState = bamboo.CurrentAnimStateByte;
+                }
+                else if (enemy is CrimsonShogunAI shogun)
+                {
+                    animState = shogun.CurrentAnimStateByte;
                 }
 
                 hostBuffer.Add(new NetworkEnemyState
@@ -459,10 +469,25 @@ namespace Eldoria.Integration
                 : System.Array.Empty<NetworkVfxEvent>();
             pendingHostVfx.Clear();
 
+            byte atmosphereByte = 0;
+            byte brokenSealsByte = 0;
+            if (activeZoneByte == (byte)ZoneId.StormveilSanctum)
+            {
+                if (cachedStormveilBuilder == null)
+                    cachedStormveilBuilder = FindFirstObjectByType<M2StormveilSanctumBuilder>(FindObjectsInactive.Exclude);
+                if (cachedStormveilBuilder != null && cachedStormveilBuilder.IsRealmActive)
+                {
+                    atmosphereByte = (byte)cachedStormveilBuilder.AtmosphereState;
+                    brokenSealsByte = cachedStormveilBuilder.BrokenSealsCount;
+                }
+            }
+
             ServerWorldRelay.DispatchOrFallbackWorldFx(new NetworkWorldFxBatch
             {
                 ZoneByte = activeZoneByte,
                 HarvestedNodeMask = nodeMask,
+                AtmosphereStateByte = atmosphereByte,
+                BrokenSealsByte = brokenSealsByte,
                 RiftActive = zoneRouter != null && zoneRouter.IsRiftActive,
                 RiftRemainingSeconds = zoneRouter != null ? zoneRouter.RiftRemainingSeconds : ZoneRouter.RiftDurationSeconds,
                 Projectiles = hostProjBuffer.ToArray(),
@@ -850,8 +875,24 @@ namespace Eldoria.Integration
 
             if (batch.ZoneByte != localZoneByte)
             {
+                syncedAtmosphereStateByte = 0;
+                syncedBrokenSealsByte = 0;
+                StormveilAtmosphereSynced?.Invoke(0, 0);
                 ClearClientFxOnly();
                 return;
+            }
+
+            if (localZoneByte == (byte)ZoneId.StormveilSanctum)
+            {
+                syncedAtmosphereStateByte = batch.AtmosphereStateByte;
+                syncedBrokenSealsByte = batch.BrokenSealsByte;
+                StormveilAtmosphereSynced?.Invoke(syncedAtmosphereStateByte, syncedBrokenSealsByte);
+            }
+            else if (syncedAtmosphereStateByte != 0 || syncedBrokenSealsByte != 0)
+            {
+                syncedAtmosphereStateByte = 0;
+                syncedBrokenSealsByte = 0;
+                StormveilAtmosphereSynced?.Invoke(0, 0);
             }
 
             // 1. Enemy projectiles
@@ -1540,6 +1581,7 @@ namespace Eldoria.Integration
             if (enemy is AzureOniAI) return ZoneEnemyArchetype.AzureOni;
             if (enemy is StormTenguAI) return ZoneEnemyArchetype.StormTengu;
             if (enemy is BambooColossusAI) return ZoneEnemyArchetype.BambooColossus;
+            if (enemy is CrimsonShogunAI) return ZoneEnemyArchetype.CrimsonShogun;
             return ZoneEnemyArchetype.AshHusk;
         }
     }

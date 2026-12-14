@@ -52,7 +52,8 @@ namespace Eldoria.Integration
             archetype == ZoneEnemyArchetype.WardenMalakor
             || archetype == ZoneEnemyArchetype.IgnisVahl
             || archetype == ZoneEnemyArchetype.StormTengu
-            || archetype == ZoneEnemyArchetype.BambooColossus;
+            || archetype == ZoneEnemyArchetype.BambooColossus
+            || archetype == ZoneEnemyArchetype.CrimsonShogun;
         public byte AnimStateByte => animStateByte;
         public bool IsShieldActive => isShieldActive;
         public string BossName => archetype switch
@@ -60,6 +61,7 @@ namespace Eldoria.Integration
             ZoneEnemyArchetype.IgnisVahl => "Ignis-Vahl, Primordial Behemoth",
             ZoneEnemyArchetype.StormTengu => "Kurokaze, the Storm Tengu",
             ZoneEnemyArchetype.BambooColossus => "Takekage, the Bamboo Colossus",
+            ZoneEnemyArchetype.CrimsonShogun => "Shogun Akuma, the Crimson Tempest",
             _ => "Warden Malakor"
         };
         public int Phase { get; private set; } = 1;
@@ -87,6 +89,7 @@ namespace Eldoria.Integration
                 case ZoneEnemyArchetype.IgnisVahl: baseScale = 2.25f; break;
                 case ZoneEnemyArchetype.StormTengu: baseScale = 2.30f; break;
                 case ZoneEnemyArchetype.BambooColossus: baseScale = 2.45f; break;
+                case ZoneEnemyArchetype.CrimsonShogun: baseScale = 2.65f; break;
                 case ZoneEnemyArchetype.AzureOni: baseScale = 1.25f; break;
                 case ZoneEnemyArchetype.IronBoundSentinel: baseScale = 1.15f; break;
                 default: baseScale = 1.0f; break;
@@ -94,14 +97,15 @@ namespace Eldoria.Integration
             bool isBoss = archetype == ZoneEnemyArchetype.WardenMalakor
                 || archetype == ZoneEnemyArchetype.IgnisVahl
                 || archetype == ZoneEnemyArchetype.StormTengu
-                || archetype == ZoneEnemyArchetype.BambooColossus;
+                || archetype == ZoneEnemyArchetype.BambooColossus
+                || archetype == ZoneEnemyArchetype.CrimsonShogun;
             return (!isBoss && isElite) ? baseScale * 1.3f : baseScale;
         }
 
         public void Initialize(NetworkEnemyState state, Sprite archetypeSprite = null)
         {
             EnemyId = state.EnemyId;
-            archetype = (ZoneEnemyArchetype)Mathf.Clamp(state.ArchetypeByte, 0, (int)ZoneEnemyArchetype.BambooColossus);
+            archetype = (ZoneEnemyArchetype)Mathf.Clamp(state.ArchetypeByte, 0, (int)ZoneEnemyArchetype.CrimsonShogun);
             ZoneByte = state.ZoneByte;
             IsElite = state.IsElite;
 
@@ -120,14 +124,16 @@ namespace Eldoria.Integration
             if (hurtbox == null)
                 hurtbox = gameObject.AddComponent<CircleCollider2D>();
             hurtbox.isTrigger = false;
-            hurtbox.radius = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu || archetype == ZoneEnemyArchetype.BambooColossus)
-                ? 0.82f
-                : (archetype == ZoneEnemyArchetype.WardenMalakor ? 0.7f : 0.38f);
+            hurtbox.radius = (archetype == ZoneEnemyArchetype.CrimsonShogun)
+                ? 0.90f
+                : ((archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu || archetype == ZoneEnemyArchetype.BambooColossus)
+                    ? 0.82f
+                    : (archetype == ZoneEnemyArchetype.WardenMalakor ? 0.7f : 0.38f));
 
             spriteRenderer = GetComponent<SpriteRenderer>();
             if (spriteRenderer == null)
                 spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
-            int order = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu || archetype == ZoneEnemyArchetype.BambooColossus)
+            int order = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu || archetype == ZoneEnemyArchetype.BambooColossus || archetype == ZoneEnemyArchetype.CrimsonShogun)
                 ? 10
                 : (archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6);
             M2VisualHelper.ApplySpriteSorting(spriteRenderer, order);
@@ -345,6 +351,47 @@ namespace Eldoria.Integration
                 return;
             }
 
+            if (archetype == ZoneEnemyArchetype.CrimsonShogun)
+            {
+                Sprite[] seq;
+                float fps = 8f;
+                bool facingLeft = spriteRenderer != null && spriteRenderer.flipX;
+                switch (animStateByte)
+                {
+                    case 4:
+                        seq = HasFrames(assets.ShogunHitFrames) ? assets.ShogunHitFrames : assets.ShogunIdleFrames;
+                        fps = 12f;
+                        break;
+                    case 3:
+                        seq = facingLeft && HasFrames(assets.ShogunAttackLeftFrames)
+                            ? assets.ShogunAttackLeftFrames
+                            : assets.ShogunAttackRightFrames;
+                        if (spriteRenderer != null) spriteRenderer.flipX = false;
+                        fps = 14f;
+                        break;
+                    case 2:
+                        seq = facingLeft && HasFrames(assets.ShogunChargeLeftFrames)
+                            ? assets.ShogunChargeLeftFrames
+                            : assets.ShogunChargeRightFrames;
+                        if (spriteRenderer != null) spriteRenderer.flipX = false;
+                        fps = 9f;
+                        break;
+                    default:
+                        seq = (animStateByte == 1 || moving) && HasFrames(assets.ShogunWalkFrames) ? assets.ShogunWalkFrames : assets.ShogunIdleFrames;
+                        fps = (animStateByte == 1 || moving) ? 11f : 8f;
+                        break;
+                }
+
+                if (HasFrames(seq))
+                {
+                    walkAnimTimer += Time.deltaTime * fps;
+                    Sprite frame = seq[(int)walkAnimTimer % seq.Length];
+                    if (frame != null)
+                        spriteRenderer.sprite = frame;
+                }
+                return;
+            }
+
             if (archetype == ZoneEnemyArchetype.IgnisVahl)
             {
                 Sprite[] seq = animStateByte == 4 && HasFrames(assets.IgnisHitFrames)
@@ -394,6 +441,47 @@ namespace Eldoria.Integration
                 return;
             }
 
+            if (archetype == ZoneEnemyArchetype.CrimsonShogun)
+            {
+                Sprite[] seq;
+                float fps = 8f;
+                bool facingLeft = spriteRenderer != null && spriteRenderer.flipX;
+                switch (animStateByte)
+                {
+                    case 4:
+                        seq = HasFrames(assets.ShogunHitFrames) ? assets.ShogunHitFrames : assets.ShogunIdleFrames;
+                        fps = 12f;
+                        break;
+                    case 3:
+                        seq = facingLeft && HasFrames(assets.ShogunAttackLeftFrames)
+                            ? assets.ShogunAttackLeftFrames
+                            : assets.ShogunAttackRightFrames;
+                        if (spriteRenderer != null) spriteRenderer.flipX = false;
+                        fps = 14f;
+                        break;
+                    case 2:
+                        seq = facingLeft && HasFrames(assets.ShogunChargeLeftFrames)
+                            ? assets.ShogunChargeLeftFrames
+                            : assets.ShogunChargeRightFrames;
+                        if (spriteRenderer != null) spriteRenderer.flipX = false;
+                        fps = 9f;
+                        break;
+                    default:
+                        seq = (animStateByte == 1 || moving) && HasFrames(assets.ShogunWalkFrames) ? assets.ShogunWalkFrames : assets.ShogunIdleFrames;
+                        fps = (animStateByte == 1 || moving) ? 11f : 8f;
+                        break;
+                }
+
+                if (HasFrames(seq))
+                {
+                    walkAnimTimer += Time.deltaTime * fps;
+                    Sprite frame = seq[(int)walkAnimTimer % seq.Length];
+                    if (frame != null)
+                        spriteRenderer.sprite = frame;
+                }
+                return;
+            }
+
             if (archetype == ZoneEnemyArchetype.BambooColossus)
             {
                 Sprite[] seq;
@@ -414,6 +502,47 @@ namespace Eldoria.Integration
                         break;
                     default:
                         seq = (animStateByte == 1 || moving) && HasFrames(assets.BambooWalkFrames) ? assets.BambooWalkFrames : assets.BambooIdleFrames;
+                        fps = (animStateByte == 1 || moving) ? 11f : 8f;
+                        break;
+                }
+
+                if (HasFrames(seq))
+                {
+                    walkAnimTimer += Time.deltaTime * fps;
+                    Sprite frame = seq[(int)walkAnimTimer % seq.Length];
+                    if (frame != null)
+                        spriteRenderer.sprite = frame;
+                }
+                return;
+            }
+
+            if (archetype == ZoneEnemyArchetype.CrimsonShogun)
+            {
+                Sprite[] seq;
+                float fps = 8f;
+                bool facingLeft = spriteRenderer != null && spriteRenderer.flipX;
+                switch (animStateByte)
+                {
+                    case 4:
+                        seq = HasFrames(assets.ShogunHitFrames) ? assets.ShogunHitFrames : assets.ShogunIdleFrames;
+                        fps = 12f;
+                        break;
+                    case 3:
+                        seq = facingLeft && HasFrames(assets.ShogunAttackLeftFrames)
+                            ? assets.ShogunAttackLeftFrames
+                            : assets.ShogunAttackRightFrames;
+                        if (spriteRenderer != null) spriteRenderer.flipX = false;
+                        fps = 14f;
+                        break;
+                    case 2:
+                        seq = facingLeft && HasFrames(assets.ShogunChargeLeftFrames)
+                            ? assets.ShogunChargeLeftFrames
+                            : assets.ShogunChargeRightFrames;
+                        if (spriteRenderer != null) spriteRenderer.flipX = false;
+                        fps = 9f;
+                        break;
+                    default:
+                        seq = (animStateByte == 1 || moving) && HasFrames(assets.ShogunWalkFrames) ? assets.ShogunWalkFrames : assets.ShogunIdleFrames;
                         fps = (animStateByte == 1 || moving) ? 11f : 8f;
                         break;
                 }
@@ -515,6 +644,14 @@ namespace Eldoria.Integration
                 if (archetype == ZoneEnemyArchetype.BambooColossus && assets.BambooIdleFrames != null && assets.BambooIdleFrames.Length > 0)
                 {
                     spriteRenderer.sprite = assets.BambooIdleFrames[0];
+                    baseColor = Color.white;
+                    spriteRenderer.color = baseColor;
+                    return;
+                }
+
+                if (archetype == ZoneEnemyArchetype.CrimsonShogun && assets.ShogunIdleFrames != null && assets.ShogunIdleFrames.Length > 0)
+                {
+                    spriteRenderer.sprite = assets.ShogunIdleFrames[0];
                     baseColor = Color.white;
                     spriteRenderer.color = baseColor;
                     return;

@@ -65,6 +65,9 @@ namespace Eldoria.Gameplay
         public int PotionCharges => potionCharges;
         public bool IsInvulnerable => invulnerableTimer > 0f;
 
+        /// <summary>External critical strike chance bonus (e.g. from Stormveil Barometric Tempest).</summary>
+        public float ExternalCritChanceBonus { get; set; } = 0f;
+
         // IDamageable
         public int CurrentHP => Mathf.CeilToInt(hp);
         public int MaxHP => classDefinition != null ? Mathf.RoundToInt(classDefinition.MaxHPAt(level)) : 1;
@@ -146,7 +149,7 @@ namespace Eldoria.Gameplay
                 WeaponDamage = Attack,
                 PrimaryAttribute = 0f,
                 SkillMultiplier = (skill != null ? skill.SkillMultiplier : 1f) * multiplierScale,
-                CritChance = classDefinition != null ? classDefinition.CritChance : 0f,
+                CritChance = Mathf.Clamp01((classDefinition != null ? classDefinition.CritChance : 0f) + ExternalCritChanceBonus),
                 CritDamageBonus = classDefinition != null ? classDefinition.CritDamageBonus : 0f,
                 PoiseDamage = skill != null ? skill.PoiseDamage : 0f,
                 Type = skill != null ? skill.DamageType : DamageType.Physical,
