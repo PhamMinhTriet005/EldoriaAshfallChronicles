@@ -58,6 +58,57 @@ namespace Eldoria.AI
         public Sprite[] HubRedFlagFrames;
         public Sprite[] HubBlueFlagFrames;
 
+        [Header("Stormveil Sanctum Visuals (Ninja Adventure)")]
+        public Sprite StormveilFloorSprite;
+        public Sprite StormveilTempleFloorSprite;
+        public Sprite StormveilWaterSprite;
+        public Sprite StormveilWallSprite;
+        public Sprite StormveilBambooSprite;
+        public Sprite StormveilGreenPedestalSprite;
+        public Sprite[] StormveilGreenFlagFrames;
+        public Sprite[] StormveilGrassTiles;
+        public Sprite[] StormveilDirtRoad9Slice;
+        public Sprite StormveilTempleBrickTile;
+        public Sprite StormveilTempleMedallion;
+        public Sprite StormveilTempleStairs;
+        public Sprite[] StormveilWater9Slice;
+        public Sprite[] StormveilBridgeTiles;
+        public Sprite[] StormveilDetailTiles;
+        public Sprite StormveilPineTree;
+        public Sprite StormveilEmeraldTree;
+        public Sprite StormveilSakuraTree;
+        public Sprite StormveilPineCluster;
+        public Sprite StormveilEmeraldCluster;
+        public Sprite StormveilSakuraCluster;
+        public Sprite StormveilSakuraFullTree;
+        public Sprite StormveilEmeraldFullTree;
+        public Sprite StormveilAutumnFullTree;
+        public Sprite StormveilBambooStalk;
+        public Sprite StormveilMossyCliff;
+        public Sprite StormveilMossyBoulder;
+        public Sprite StormveilToriiGate;
+        public Sprite StormveilCrimsonDojo;
+        public Sprite StormveilTealShrine;
+        public Sprite StormveilSlateHouse;
+        public Sprite StormveilWatchtower;
+        public Sprite StormveilTempleFacade;
+        public Sprite StormveilTemplePillar;
+        public Sprite StormveilGargoyleStatue;
+        public Sprite StormveilWaterFountain;
+        public Sprite StormveilMossySamuraiStatue;
+        public Sprite StormveilMossyFrogStatue;
+        public Sprite StormveilStoneArch;
+        public Sprite[] StormveilWaterfallTopFrames;
+        public Sprite[] StormveilWaterfallMidFrames;
+        public Sprite[] StormveilWaterfallBotFrames;
+        public Sprite[] StormveilWaterRippleFrames;
+
+        [Header("Sanctuary Hub NPCs (Ninja Adventure)")]
+        public Sprite HubBlacksmithSprite;
+        public Sprite HubBrokerSprite;
+        public Sprite HubSkillMentorSprite;
+        public Sprite HubFusionOracleSprite;
+
         [Header("Skill & Impact VFX Clips")]
         public VfxClip ExplosionClip;
         public VfxClip FlameBurstClip;
@@ -67,8 +118,17 @@ namespace Eldoria.AI
         public VfxClip FireSlashClip;
         public VfxClip PurpleSlamClip;
         public VfxClip GreenHealClip;
+        public VfxClip ThunderStrikeClip;
+        public VfxClip IceNovaClip;
+        public VfxClip RootBurstClip;
+        public VfxClip RockSpikeClip;
+        public VfxClip CrimsonSlashClip;
+        public VfxClip ConvergenceRuneClip;
+        public Texture2D StormFogTexture;
+        public Sprite[] StormRainFrames;
         public Sprite ArrowSprite;
         public Sprite[] FireballFrames;
+        public Sprite[] EnergyBallFrames;
 
         [Header("Boss Animation Sheets")]
         public Sprite[] MalakorIdleFrames;
@@ -78,6 +138,26 @@ namespace Eldoria.AI
         public Sprite[] MalakorHitFrames;
         public Sprite[] IgnisIdleFrames;
         public Sprite[] IgnisHitFrames;
+        public Sprite[] TenguIdleFrames;
+        public Sprite[] TenguWalkFrames;
+        public Sprite[] TenguAttackFrames;
+        public Sprite[] TenguHitFrames;
+        public Sprite[] TenguTransFrames;
+        public Sprite[] BambooIdleFrames;
+        public Sprite[] BambooWalkFrames;
+        public Sprite[] BambooChargeFrames;
+        public Sprite[] BambooAttackFrames;
+        public Sprite[] BambooHitFrames;
+        public Sprite DragonHeadSprite;
+        public Sprite DragonWingSprite;
+        public Sprite DragonBody1Sprite;
+        public Sprite DragonBody2Sprite;
+        public Sprite DragonTailSprite;
+        public Sprite GreenDragonHeadSprite;
+        public Sprite GreenDragonWingSprite;
+        public Sprite GreenDragonBody1Sprite;
+        public Sprite GreenDragonBody2Sprite;
+        public Sprite GreenDragonTailSprite;
 
         [Header("Tier 1 & Tier 2 Enemy Directional Walk Sheets")]
         public ArchetypeAnimSet[] EnemyWalkAnims;

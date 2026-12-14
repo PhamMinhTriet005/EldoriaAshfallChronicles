@@ -182,6 +182,12 @@ namespace Eldoria.AI.Dungeon
                 if (playerInstance.GetComponent<PlayerProgression>() == null) playerInstance.AddComponent<PlayerProgression>();
                 if (playerInstance.GetComponent<EquipmentStatBridge>() == null) playerInstance.AddComponent<EquipmentStatBridge>();
 
+                M2VisualHelper.AttachYSort(
+                    playerInstance,
+                    playerInstance.GetComponentInChildren<SpriteRenderer>(),
+                    isStatic: false,
+                    footOffsetY: -0.35f);
+
                 DungeonRunManager.Active?.BindPlayer(playerCombatant);
             }
         }
@@ -510,6 +516,13 @@ namespace Eldoria.AI.Dungeon
             ClearTransientWorldObjects();
             M2MapModeController mapCtrl = FindAnyObjectByType<M2MapModeController>();
             SandboxMapMode mode = mapCtrl != null ? mapCtrl.CurrentMode : SandboxMapMode.ForgottenCryptDungeon;
+
+            if (mode == SandboxMapMode.TutorialArena)
+            {
+                playerCombatant?.Revive(1f);
+                playerCombatant?.RefillPotion(PlayerCombatant.MaxPotionCharges);
+                return;
+            }
 
             if (mode == SandboxMapMode.EntranceHub)
             {

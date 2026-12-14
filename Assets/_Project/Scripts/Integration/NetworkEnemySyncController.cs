@@ -39,6 +39,8 @@ namespace Eldoria.Integration
             public GameObject Root;
             public SpriteRenderer Renderer;
             public Vector2 TargetPos;
+            public byte VisualKindByte;
+            public float AnimTimer;
         }
 
         private sealed class ClientTelegraphVisual
@@ -84,6 +86,7 @@ namespace Eldoria.Integration
         private readonly List<NetworkTelegraphState> hostTeleBuffer = new List<NetworkTelegraphState>(24);
         private readonly List<NetworkPillarState> hostPillarBuffer = new List<NetworkPillarState>(8);
         private readonly List<NetworkHazardState> hostHazardBuffer = new List<NetworkHazardState>(16);
+        private readonly List<NetworkVfxEvent> pendingHostVfx = new List<NetworkVfxEvent>(24);
         private readonly float[] hostRemoteNodeHarvestedUntil = new float[8];
         private readonly bool[] clientLocalNodeHarvestSent = new bool[8];
 
@@ -107,9 +110,22 @@ namespace Eldoria.Integration
         private byte appliedClientGateMask;
         private byte lastHarvestedNodeMask = 255;
         private bool wasClientSuppressing;
+        private bool hadLivingPlayerInDungeon;
+        private float partyWipeResetTimer = -1f;
+        private M2DungeonBootstrap cachedBootstrap;
+        private Gameplay.PlayerCombatant cachedLocalPlayer;
+        private RemoteAllyVisualController cachedRemoteAllies;
+        private M2StormveilSanctumBuilder cachedStormveilBuilder;
+        private byte syncedAtmosphereStateByte;
+        private byte syncedBrokenSealsByte;
+
+        private const float PartyWipeResetDelaySeconds = 2.0f;
 
         public IReadOnlyCollection<NetworkEnemyProxy> ClientProxies => clientProxies.Values;
         public IReadOnlyCollection<NetworkPillarProxy> ClientPillars => clientPillars.Values;
+        public byte SyncedAtmosphereStateByte => syncedAtmosphereStateByte;
+        public byte SyncedBrokenSealsByte => syncedBrokenSealsByte;
+        public static event System.Action<byte, byte> StormveilAtmosphereSynced;
 
         public void Configure(ZoneRouter router, Sprite[] enemySprites = null)
         {
@@ -128,9 +144,11 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkPillarHitRequested += HandleHostPillarHitRequested;
             NetworkPlayerAvatar.NetworkStatusBannerReceived += HandleClientStatusBannerReceived;
             NetworkPlayerAvatar.NetworkDungeonResetReceived += HandleClientDungeonResetReceived;
+            NetworkPlayerAvatar.NetworkDungeonCompletedReviveReceived += HandleDungeonCompletedReviveReceived;
             NetworkPlayerAvatar.NetworkNodeHarvestRequested += HandleHostNodeHarvestRequested;
             CombatEvents.EnemyKilled += HandleHostEnemyKilled;
             CombatEvents.StatusBanner += HandleHostStatusBanner;
+            M2VfxHelper.VfxPlayed += HandleHostVfxPlayed;
         }
 
         private void OnDisable()
@@ -143,9 +161,12 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkPillarHitRequested -= HandleHostPillarHitRequested;
             NetworkPlayerAvatar.NetworkStatusBannerReceived -= HandleClientStatusBannerReceived;
             NetworkPlayerAvatar.NetworkDungeonResetReceived -= HandleClientDungeonResetReceived;
+            NetworkPlayerAvatar.NetworkDungeonCompletedReviveReceived -= HandleDungeonCompletedReviveReceived;
             NetworkPlayerAvatar.NetworkNodeHarvestRequested -= HandleHostNodeHarvestRequested;
             CombatEvents.EnemyKilled -= HandleHostEnemyKilled;
             CombatEvents.StatusBanner -= HandleHostStatusBanner;
+            M2VfxHelper.VfxPlayed -= HandleHostVfxPlayed;
+            pendingHostVfx.Clear();
             ClearAllClientMirrors();
         }
 
@@ -166,6 +187,7 @@ namespace Eldoria.Integration
                     wasClientSuppressing = false;
                 }
                 ClearAllClientMirrors();
+                TickDungeonPartyWipeReset(isNetworkServer: false);
                 return;
             }
 
@@ -179,6 +201,7 @@ namespace Eldoria.Integration
                 ClearAllClientMirrors();
                 TickHostBroadcast();
                 TickHostWorldFxBroadcast();
+                TickDungeonPartyWipeReset(isNetworkServer: true);
             }
             else
             {
@@ -188,7 +211,7 @@ namespace Eldoria.Integration
             }
         }
 
-        public IBossHudSource FindBestBossProxy(Vector2 playerPos)
+        public IBossHudSource FindBestBossProxy(Vector2 playerPos, IBossHudSource currentlyTracked = null)
         {
             NetworkEnemyProxy best = null;
             float bestDist = float.MaxValue;
@@ -199,8 +222,8 @@ namespace Eldoria.Integration
                     continue;
 
                 float dist = Vector2.Distance(playerPos, proxy.transform.position);
-                bool engaged = proxy.CurrentHP < proxy.MaxHP;
-                if (proxy.BossName.StartsWith("Ignis") && !engaged && dist > 26f)
+                bool isTracked = ReferenceEquals(proxy, currentlyTracked);
+                if (!WorldHudBridge.IsWithinBossHudRange(dist, isTracked))
                     continue;
 
                 if (dist < bestDist)
@@ -215,8 +238,7 @@ namespace Eldoria.Integration
 
         private void TickHostBroadcast()
         {
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local == null || !local.IsNetworkSpawned)
+            if (!ServerWorldRelay.CanBroadcastFromServer)
                 return;
 
             EnemyBase[] enemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Exclude);
@@ -229,6 +251,9 @@ namespace Eldoria.Integration
                 EnemyBase enemy = enemies[i];
                 if (enemy == null || enemy.IsDead)
                     continue;
+
+                if (enemy.Squad != null && IsSquadTargetInvalid(enemy.Squad.PrimaryTarget))
+                    enemy.Squad.ClearAggro();
 
                 int id = ResolveHostId(hostEnemyIds, enemy, ref nextHostEnemyId);
                 hostEnemyLookup[id] = enemy;
@@ -245,6 +270,28 @@ namespace Eldoria.Integration
                 if (enemy.IsElite && enemy.TryGetComponent(out CorruptedEliteDecorator elite))
                     affixMask = EncodeAffixMask(elite.Affixes);
 
+                byte animState = 0;
+                bool isShieldActive = false;
+                if (enemy is WardenMalakorAI malakor)
+                    animState = malakor.CurrentAnimStateByte;
+                else if (enemy is IgnisVahlAI ignis)
+                {
+                    animState = ignis.CurrentAnimStateByte;
+                    isShieldActive = ignis.IsShieldActive;
+                }
+                else if (enemy is StormTenguAI tengu)
+                {
+                    animState = tengu.CurrentAnimStateByte;
+                }
+                else if (enemy is BambooColossusAI bamboo)
+                {
+                    animState = bamboo.CurrentAnimStateByte;
+                }
+                else if (enemy is CrimsonShogunAI shogun)
+                {
+                    animState = shogun.CurrentAnimStateByte;
+                }
+
                 hostBuffer.Add(new NetworkEnemyState
                 {
                     EnemyId = id,
@@ -260,6 +307,8 @@ namespace Eldoria.Integration
                     MaxPoise = enemy.MaxPoise,
                     Phase = phase,
                     EliteAffixMask = affixMask,
+                    AnimStateByte = animState,
+                    IsShieldActive = isShieldActive,
                     ActiveWarning = warning
                 });
             }
@@ -279,7 +328,7 @@ namespace Eldoria.Integration
             lastBroadcastCount = hostBuffer.Count;
             lastClearedMask = clearedMask;
 
-            local.BroadcastEnemiesSnapshot(new NetworkEnemySnapshotBatch
+            ServerWorldRelay.DispatchOrFallbackEnemiesSnapshot(new NetworkEnemySnapshotBatch
             {
                 ClearedZoneMask = clearedMask,
                 Enemies = hostBuffer.ToArray()
@@ -288,8 +337,7 @@ namespace Eldoria.Integration
 
         private void TickHostWorldFxBroadcast()
         {
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local == null || !local.IsNetworkSpawned)
+            if (!ServerWorldRelay.CanBroadcastFromServer)
                 return;
 
             EnemyProjectile2D[] projs = FindObjectsByType<EnemyProjectile2D>(FindObjectsInactive.Exclude);
@@ -299,16 +347,15 @@ namespace Eldoria.Integration
             ExpandingFireRing2D[] rings = FindObjectsByType<ExpandingFireRing2D>(FindObjectsInactive.Exclude);
 
             bool hasActiveFx = projs.Length > 0 || teles.Length > 0 || pillars.Length > 0 || puddles.Length > 0 || rings.Length > 0;
+            bool hasPendingVfx = pendingHostVfx.Count > 0;
             byte nodeMask = CollectHarvestedNodeMask();
             bool maskChanged = nodeMask != lastHarvestedNodeMask;
 
             fxSyncTimer -= Time.deltaTime;
-            if (!hasActiveFx && !maskChanged && fxSyncTimer > 0f)
-                return;
-            if (hasActiveFx && !maskChanged && fxSyncTimer > 0f)
+            if (!hasPendingVfx && !maskChanged && fxSyncTimer > 0f)
                 return;
 
-            fxSyncTimer = hasActiveFx ? FxActiveSyncInterval : FxIdleSyncInterval;
+            fxSyncTimer = (hasActiveFx || hasPendingVfx) ? FxActiveSyncInterval : FxIdleSyncInterval;
             lastHarvestedNodeMask = nodeMask;
 
             hostProjBuffer.Clear();
@@ -321,6 +368,7 @@ namespace Eldoria.Integration
                 hostProjBuffer.Add(new NetworkEnemyProjectileState
                 {
                     ProjectileId = id,
+                    VisualKindByte = p.VisualKindByte,
                     Position = p.transform.position,
                     RotationDeg = p.transform.eulerAngles.z,
                     Scale = Mathf.Max(0.15f, p.transform.localScale.x),
@@ -416,16 +464,54 @@ namespace Eldoria.Integration
             PruneStaleKeys(hostHazardIds, staleHostHazards);
 
             byte activeZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
-            local.BroadcastWorldFx(new NetworkWorldFxBatch
+            NetworkVfxEvent[] vfxEvents = pendingHostVfx.Count > 0
+                ? pendingHostVfx.ToArray()
+                : System.Array.Empty<NetworkVfxEvent>();
+            pendingHostVfx.Clear();
+
+            byte atmosphereByte = 0;
+            byte brokenSealsByte = 0;
+            if (activeZoneByte == (byte)ZoneId.StormveilSanctum)
+            {
+                if (cachedStormveilBuilder == null)
+                    cachedStormveilBuilder = FindFirstObjectByType<M2StormveilSanctumBuilder>(FindObjectsInactive.Exclude);
+                if (cachedStormveilBuilder != null && cachedStormveilBuilder.IsRealmActive)
+                {
+                    atmosphereByte = (byte)cachedStormveilBuilder.AtmosphereState;
+                    brokenSealsByte = cachedStormveilBuilder.BrokenSealsCount;
+                }
+            }
+
+            ServerWorldRelay.DispatchOrFallbackWorldFx(new NetworkWorldFxBatch
             {
                 ZoneByte = activeZoneByte,
                 HarvestedNodeMask = nodeMask,
+                AtmosphereStateByte = atmosphereByte,
+                BrokenSealsByte = brokenSealsByte,
                 RiftActive = zoneRouter != null && zoneRouter.IsRiftActive,
                 RiftRemainingSeconds = zoneRouter != null ? zoneRouter.RiftRemainingSeconds : ZoneRouter.RiftDurationSeconds,
                 Projectiles = hostProjBuffer.ToArray(),
                 Telegraphs = hostTeleBuffer.ToArray(),
                 Pillars = hostPillarBuffer.ToArray(),
-                Hazards = hostHazardBuffer.ToArray()
+                Hazards = hostHazardBuffer.ToArray(),
+                VfxEvents = vfxEvents
+            });
+        }
+
+        private void HandleHostVfxPlayed(M2VfxKind kind, Vector2 pos, Vector2 dir, float scaleMult)
+        {
+            if (!ServerWorldRelay.CanBroadcastFromServer)
+                return;
+
+            if (pendingHostVfx.Count >= 24)
+                pendingHostVfx.RemoveAt(0);
+
+            pendingHostVfx.Add(new NetworkVfxEvent
+            {
+                VfxKindByte = (byte)kind,
+                Position = pos,
+                Direction = dir,
+                Scale = scaleMult
             });
         }
 
@@ -439,11 +525,38 @@ namespace Eldoria.Integration
                 return;
 
             var payload = BuildDamagePayload(req);
-            enemy.ReceiveDamageServer(payload, out _, out _);
+            enemy.ReceiveDamageServer(payload, out int dealt, out _);
+            if (dealt > 0 && !enemy.IsDead && req.AttackerClientId != 0UL)
+            {
+                Transform attackerTr = ResolveClientAttackerTransform(req.AttackerClientId);
+                if (attackerTr != null)
+                    enemy.RegisterThreat(attackerTr, dealt);
+            }
             if (req.PoiseDamage > 0f && !enemy.IsDead)
                 enemy.AddPoiseDamageServer(req.PoiseDamage);
             if (req.KnockbackImpulse > 0.01f && !enemy.IsDead)
                 enemy.GetComponentInParent<IKnockbackable>()?.ApplyKnockbackServer(req.HitOrigin, req.KnockbackImpulse);
+        }
+
+        private Transform ResolveClientAttackerTransform(ulong clientId)
+        {
+            if (cachedRemoteAllies == null)
+                cachedRemoteAllies = GetComponent<RemoteAllyVisualController>() ?? FindFirstObjectByType<RemoteAllyVisualController>(FindObjectsInactive.Include);
+
+            if (cachedRemoteAllies != null)
+            {
+                Transform found = cachedRemoteAllies.FindAllyHitboxTransform(clientId);
+                if (found != null)
+                    return found;
+            }
+
+            RemoteAllyHitboxProxy[] proxies = FindObjectsByType<RemoteAllyHitboxProxy>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < proxies.Length; i++)
+            {
+                if (proxies[i] != null && proxies[i].OwnerClientId == clientId && proxies[i].IsActiveInWorld)
+                    return proxies[i].Transform;
+            }
+            return null;
         }
 
         private void HandleHostEnemyControlRequested(NetworkEnemyControlRequest req)
@@ -485,12 +598,17 @@ namespace Eldoria.Integration
 #else
             return;
 #endif
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local == null || !local.IsNetworkSpawned)
+            if (!ServerWorldRelay.CanBroadcastFromServer)
                 return;
 
             byte activeZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
-            local.BroadcastEnemyKilled(new NetworkEnemyKillEvent
+            if (info.IsBoss && activeZoneByte == (byte)ZoneId.ForgottenCrypt)
+            {
+                partyWipeResetTimer = -1f;
+                ServerWorldRelay.DispatchOrFallbackDungeonCompletedRevive();
+            }
+
+            ServerWorldRelay.DispatchOrFallbackEnemyKilled(new NetworkEnemyKillEvent
             {
                 ZoneByte = activeZoneByte,
                 XpReward = info.XpReward,
@@ -511,9 +629,8 @@ namespace Eldoria.Integration
 #else
             return;
 #endif
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local != null && local.IsNetworkSpawned)
-                local.BroadcastStatusBanner(message);
+            if (ServerWorldRelay.CanBroadcastFromServer)
+                ServerWorldRelay.DispatchOrFallbackStatusBanner(message);
         }
 
         private void HandleClientEnemyKilledSynced(NetworkEnemyKillEvent evt)
@@ -559,6 +676,142 @@ namespace Eldoria.Integration
                 DungeonRunManager.Active.ResetRun();
             if (zoneRouter != null && zoneRouter.CurrentZone == ZoneId.ForgottenCrypt)
                 zoneRouter.SetSyncedRiftState(true, ZoneRouter.RiftDurationSeconds);
+
+            ReviveAndReturnLocalPlayerToDungeonEntrance();
+            CombatEvents.RaiseStatusBanner("Forgotten Crypt Reset! Enter Zone 1 to begin.");
+        }
+
+        private void HandleDungeonCompletedReviveReceived()
+        {
+            if (zoneRouter == null || zoneRouter.CurrentZone != ZoneId.ForgottenCrypt)
+                return;
+
+            partyWipeResetTimer = -1f;
+            Gameplay.PlayerCombatant localPc = ResolveLocalCombatant();
+            if (localPc != null && localPc.IsDead)
+            {
+                localPc.Revive(1f);
+                CombatEvents.RaiseStatusBanner("Warden Malakor defeated! Revived on the spot.");
+            }
+        }
+
+        public static bool ShouldTriggerPartyWipeReset(int totalInDungeon, int aliveInDungeon, bool hadLivingPlayer, bool bossDefeated)
+        {
+            if (bossDefeated || !hadLivingPlayer || totalInDungeon <= 0)
+                return false;
+            return aliveInDungeon <= 0;
+        }
+
+        private void TickDungeonPartyWipeReset(bool isNetworkServer)
+        {
+            if (zoneRouter == null || zoneRouter.CurrentZone != ZoneId.ForgottenCrypt)
+            {
+                hadLivingPlayerInDungeon = false;
+                partyWipeResetTimer = -1f;
+                return;
+            }
+
+            bool bossDefeated = DungeonRunManager.Active != null && DungeonRunManager.Active.RunState == DungeonRunState.Victory;
+            if (bossDefeated)
+            {
+                partyWipeResetTimer = -1f;
+                return;
+            }
+
+            EvaluateDungeonPlayers(out int totalInDungeon, out int aliveInDungeon);
+            if (aliveInDungeon > 0)
+            {
+                hadLivingPlayerInDungeon = true;
+                partyWipeResetTimer = -1f;
+                return;
+            }
+
+            if (!ShouldTriggerPartyWipeReset(totalInDungeon, aliveInDungeon, hadLivingPlayerInDungeon, bossDefeated))
+                return;
+
+            if (partyWipeResetTimer < 0f)
+            {
+                partyWipeResetTimer = PartyWipeResetDelaySeconds;
+                string msg = totalInDungeon > 1
+                    ? "All allies fell! Resetting Forgotten Crypt in 2s..."
+                    : "You fell in battle! Resetting Forgotten Crypt in 2s...";
+                CombatEvents.RaiseStatusBanner(msg);
+                if (isNetworkServer && (totalInDungeon > 1 || IsDedicatedHeadlessServer()))
+                    ServerWorldRelay.DispatchOrFallbackStatusBanner("All allies fell! Resetting Forgotten Crypt in 2s...");
+                return;
+            }
+
+            partyWipeResetTimer -= Time.deltaTime;
+            if (partyWipeResetTimer <= 0f)
+            {
+                partyWipeResetTimer = -1f;
+                hadLivingPlayerInDungeon = false;
+                if (cachedBootstrap == null)
+                    cachedBootstrap = FindFirstObjectByType<M2DungeonBootstrap>(FindObjectsInactive.Include);
+                cachedBootstrap?.ResetFullDungeon();
+                if (isNetworkServer)
+                    ServerWorldRelay.DispatchOrFallbackDungeonReset();
+            }
+        }
+
+        private static bool IsDedicatedHeadlessServer()
+        {
+#if ELDORIA_NGO
+            NetworkManager nm = NetworkManager.Singleton;
+            return nm != null && nm.IsListening && nm.IsServer && !nm.IsClient;
+#else
+            return false;
+#endif
+        }
+
+        private void EvaluateDungeonPlayers(out int totalInDungeon, out int aliveInDungeon)
+        {
+            totalInDungeon = 0;
+            aliveInDungeon = 0;
+
+            if (!IsDedicatedHeadlessServer())
+            {
+                Gameplay.PlayerCombatant localPc = ResolveLocalCombatant();
+                if (localPc != null)
+                {
+                    totalInDungeon++;
+                    if (!localPc.IsDead)
+                        aliveInDungeon++;
+                }
+            }
+
+            NetworkPlayerAvatar[] avatars = FindObjectsByType<NetworkPlayerAvatar>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < avatars.Length; i++)
+            {
+                NetworkPlayerAvatar av = avatars[i];
+                if (av == null || !av.IsNetworkSpawned || !av.IsRemoteProxy || av.CurrentZone != ZoneId.ForgottenCrypt)
+                    continue;
+
+                totalInDungeon++;
+                if (!av.IsDead && av.CurrentHP > 0)
+                    aliveInDungeon++;
+            }
+        }
+
+        private Gameplay.PlayerCombatant ResolveLocalCombatant()
+        {
+            if (cachedLocalPlayer == null)
+                cachedLocalPlayer = FindFirstObjectByType<Gameplay.PlayerCombatant>(FindObjectsInactive.Exclude);
+            return cachedLocalPlayer;
+        }
+
+        private void ReviveAndReturnLocalPlayerToDungeonEntrance()
+        {
+            if (zoneRouter != null && zoneRouter.CurrentZone != ZoneId.ForgottenCrypt)
+                return;
+
+            Gameplay.PlayerCombatant localPc = ResolveLocalCombatant();
+            if (localPc == null)
+                return;
+
+            localPc.transform.position = Vector3.zero;
+            localPc.Revive(1f);
+            localPc.RefillPotion(Gameplay.PlayerCombatant.MaxPotionCharges);
         }
 
         private void HandleClientSnapshotReceived(NetworkEnemySnapshotBatch batch)
@@ -622,8 +875,24 @@ namespace Eldoria.Integration
 
             if (batch.ZoneByte != localZoneByte)
             {
+                syncedAtmosphereStateByte = 0;
+                syncedBrokenSealsByte = 0;
+                StormveilAtmosphereSynced?.Invoke(0, 0);
                 ClearClientFxOnly();
                 return;
+            }
+
+            if (localZoneByte == (byte)ZoneId.StormveilSanctum)
+            {
+                syncedAtmosphereStateByte = batch.AtmosphereStateByte;
+                syncedBrokenSealsByte = batch.BrokenSealsByte;
+                StormveilAtmosphereSynced?.Invoke(syncedAtmosphereStateByte, syncedBrokenSealsByte);
+            }
+            else if (syncedAtmosphereStateByte != 0 || syncedBrokenSealsByte != 0)
+            {
+                syncedAtmosphereStateByte = 0;
+                syncedBrokenSealsByte = 0;
+                StormveilAtmosphereSynced?.Invoke(0, 0);
             }
 
             // 1. Enemy projectiles
@@ -640,10 +909,16 @@ namespace Eldoria.Integration
                         clientProjectiles[p.ProjectileId] = vis;
                     }
                     vis.TargetPos = p.Position;
+                    if (vis.VisualKindByte != p.VisualKindByte)
+                    {
+                        vis.VisualKindByte = p.VisualKindByte;
+                        vis.AnimTimer = 0f;
+                        ApplyProjectileSprite(vis);
+                    }
                     vis.Root.transform.rotation = Quaternion.Euler(0f, 0f, p.RotationDeg);
                     vis.Root.transform.localScale = Vector3.one * p.Scale;
                     if (vis.Renderer != null)
-                        vis.Renderer.color = p.Color;
+                        vis.Renderer.color = p.VisualKindByte == 0 ? p.Color : (Color32)Color.white;
                 }
             }
             PruneClientDictionary(clientProjectiles, activeBatchIds, v => v?.Root);
@@ -718,6 +993,16 @@ namespace Eldoria.Integration
 
             // 5. Synced 2-way UnstableEmberNode state (Zone 5 BossEmberChest stays per-player)
             ApplyClientNodeMask(batch.HarvestedNodeMask, localZoneByte);
+
+            // 6. One-shot skill & boss VFX events streamed from Host/Server
+            if (batch.VfxEvents != null)
+            {
+                for (int i = 0; i < batch.VfxEvents.Length; i++)
+                {
+                    NetworkVfxEvent ev = batch.VfxEvents[i];
+                    M2VfxHelper.PlayByKind((M2VfxKind)ev.VfxKindByte, ev.Position, ev.Direction, ev.Scale, broadcast: false);
+                }
+            }
         }
 
         private void SmoothClientProjectiles()
@@ -730,6 +1015,29 @@ namespace Eldoria.Integration
                 vis.Root.transform.position = Vector2.Distance(cur, vis.TargetPos) > 4f
                     ? vis.TargetPos
                     : Vector2.Lerp(cur, vis.TargetPos, Mathf.Clamp01(Time.deltaTime * 22f));
+
+                if (vis.VisualKindByte == 2 && vis.Renderer != null && M2VisualAssets.Active != null)
+                {
+                    Sprite[] frames = M2VisualAssets.Active.FireballFrames;
+                    if (frames != null && frames.Length > 0)
+                    {
+                        vis.AnimTimer += Time.deltaTime * 12f;
+                        Sprite frame = frames[(int)vis.AnimTimer % frames.Length];
+                        if (frame != null)
+                            vis.Renderer.sprite = frame;
+                    }
+                }
+                else if (vis.VisualKindByte == 3 && vis.Renderer != null && M2VisualAssets.Active != null)
+                {
+                    Sprite[] frames = M2VisualAssets.Active.EnergyBallFrames;
+                    if (frames != null && frames.Length > 0)
+                    {
+                        vis.AnimTimer += Time.deltaTime * 12f;
+                        Sprite frame = frames[(int)vis.AnimTimer % frames.Length];
+                        if (frame != null)
+                            vis.Renderer.sprite = frame;
+                    }
+                }
             }
         }
 
@@ -752,20 +1060,36 @@ namespace Eldoria.Integration
             };
         }
 
-        private static bool ShouldBroadcastBannerToClients(string msg)
+        public static bool ShouldBroadcastBannerToClients(string msg)
         {
             if (string.IsNullOrEmpty(msg))
                 return false;
 
+            if (msg.Contains("You fell") || msg.Contains("Respawn"))
+                return false;
+
             return msg.Contains("Cleared")
+                || msg.Contains("All allies fell")
                 || msg.Contains("Warden Malakor")
                 || msg.Contains("IGNIS-VAHL")
                 || msg.Contains("Ignis-Vahl")
                 || msg.Contains("Ember Pillar")
                 || msg.Contains("EMBER PILLAR")
-                || msg.Contains("Ember Shrine")
+                || msg.Contains("Ember Shrine Activated")
                 || msg.Contains("Rift Collapsed")
                 || msg.Contains("Forgotten Crypt Reset");
+        }
+
+        private static bool IsSquadTargetInvalid(Transform target)
+        {
+            if (target == null)
+                return false;
+
+            if (target.TryGetComponent(out RemoteAllyHitboxProxy ally) && !ally.IsActiveInWorld)
+                return true;
+
+            IDamageable dmg = target.GetComponentInParent<IDamageable>();
+            return dmg == null || dmg.IsDead;
         }
 
         private static byte EncodeAffixMask(IReadOnlyList<EliteAffix> affixes)
@@ -804,6 +1128,13 @@ namespace Eldoria.Integration
             {
                 if (encounters[i] != null && encounters[i].enabled != enabled)
                     encounters[i].enabled = enabled;
+            }
+
+            OpenWorldZonePopulator[] populators = FindObjectsByType<OpenWorldZonePopulator>(FindObjectsInactive.Include);
+            for (int i = 0; i < populators.Length; i++)
+            {
+                if (populators[i] != null)
+                    populators[i].RespawnEnabled = enabled;
             }
         }
 
@@ -885,10 +1216,7 @@ namespace Eldoria.Integration
         private static void ApplyNodeVisualState(UnstableEmberNode node, bool harvested)
         {
             if (node == null) return;
-            if (node.TryGetComponent(out Collider2D col))
-                col.enabled = !harvested;
-            if (node.TryGetComponent(out SpriteRenderer sr))
-                sr.color = harvested ? new Color(0.35f, 0.25f, 0.22f, 0.6f) : (Color)new Color32(0xFF, 0x6B, 0x1A, 0xFF);
+            node.ApplyHarvestedVisual(harvested);
         }
 
         private static UnstableEmberNode[] GetSortedEmberNodes()
@@ -1038,11 +1366,47 @@ namespace Eldoria.Integration
             go.transform.localScale = Vector3.one * p.Scale;
 
             var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = GetBoltSprite();
-            sr.color = p.Color;
+            sr.color = p.VisualKindByte == 0 ? p.Color : (Color32)Color.white;
             M2VisualHelper.ApplySpriteSorting(sr, 11);
 
-            return new ClientProjectileVisual { Root = go, Renderer = sr, TargetPos = p.Position };
+            var vis = new ClientProjectileVisual
+            {
+                Root = go,
+                Renderer = sr,
+                TargetPos = p.Position,
+                VisualKindByte = p.VisualKindByte,
+                AnimTimer = 0f
+            };
+            ApplyProjectileSprite(vis);
+            return vis;
+        }
+
+        private static void ApplyProjectileSprite(ClientProjectileVisual vis)
+        {
+            if (vis == null || vis.Renderer == null)
+                return;
+
+            M2VisualAssets assets = M2VisualAssets.Active;
+            if (assets != null)
+            {
+                if (vis.VisualKindByte == 1 && assets.ArrowSprite != null)
+                {
+                    vis.Renderer.sprite = assets.ArrowSprite;
+                    return;
+                }
+                if (vis.VisualKindByte == 2 && assets.FireballFrames != null && assets.FireballFrames.Length > 0 && assets.FireballFrames[0] != null)
+                {
+                    vis.Renderer.sprite = assets.FireballFrames[0];
+                    return;
+                }
+                if (vis.VisualKindByte == 3 && assets.EnergyBallFrames != null && assets.EnergyBallFrames.Length > 0 && assets.EnergyBallFrames[0] != null)
+                {
+                    vis.Renderer.sprite = assets.EnergyBallFrames[0];
+                    return;
+                }
+            }
+
+            vis.Renderer.sprite = GetBoltSprite();
         }
 
         private static ClientTelegraphVisual CreateClientTelegraphVisual(NetworkTelegraphState t)
@@ -1212,6 +1576,15 @@ namespace Eldoria.Integration
             if (enemy is AshPriestAI) return ZoneEnemyArchetype.AshPriest;
             if (enemy is WardenMalakorAI) return ZoneEnemyArchetype.WardenMalakor;
             if (enemy is IgnisVahlAI) return ZoneEnemyArchetype.IgnisVahl;
+            if (enemy is JadeStalkerAI) return ZoneEnemyArchetype.JadeStalker;
+            if (enemy is CursedLanternAI) return ZoneEnemyArchetype.CursedLantern;
+            if (enemy is AzureOniAI) return ZoneEnemyArchetype.AzureOni;
+            if (enemy is StormTenguAI) return ZoneEnemyArchetype.StormTengu;
+            if (enemy is BambooColossusAI) return ZoneEnemyArchetype.BambooColossus;
+            if (enemy is JadeDragonAI) return ZoneEnemyArchetype.JadeDragon;
+            if (enemy is CrimsonShogunAI) return ZoneEnemyArchetype.CrimsonShogun;
+            if (enemy is TempestDrakeAI) return ZoneEnemyArchetype.TempestDrake;
+            if (enemy is StormWispAI) return ZoneEnemyArchetype.StormWisp;
             return ZoneEnemyArchetype.AshHusk;
         }
     }

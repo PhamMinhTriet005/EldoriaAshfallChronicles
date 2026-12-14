@@ -25,6 +25,7 @@ namespace Eldoria.Integration.Editor
         private const string M2SandboxPath = "Assets/Scenes/Sandboxes/Sandbox_M2_AI.unity";
         private const string M3SandboxPath = "Assets/Scenes/Sandboxes/Sandbox_M3_NetUI.unity";
         private const string IntegratedScenePath = "Assets/Scenes/Production/Eldoria_Integrated.unity";
+        private const string DedicatedServerScenePath = "Assets/Scenes/Production/Eldoria_Server.unity";
 
         private static readonly string[] M3RootNames =
         {
@@ -36,6 +37,30 @@ namespace Eldoria.Integration.Editor
 
         [MenuItem("Eldoria/Integration/Build Playable Integrated Scene (M1 + M2 + M3)")]
         public static void BuildIntegratedScene()
+        {
+            Scene mainScene = AssembleIntegratedSceneCore(forDedicatedServer: false);
+            EditorSceneManager.SaveScene(mainScene, IntegratedScenePath);
+            EnsureSceneInBuildSettings(IntegratedScenePath);
+            Debug.Log("[IntegrationSceneBuilder] Built Eldoria_Integrated.unity (Client + P2P + Official Auto-Join) cleanly!");
+        }
+
+        [MenuItem("Eldoria/Integration/Build Dedicated Server Scene (Eldoria_Server)")]
+        public static void BuildDedicatedServerScene()
+        {
+            Scene serverScene = AssembleIntegratedSceneCore(forDedicatedServer: true);
+            EditorSceneManager.SaveScene(serverScene, DedicatedServerScenePath);
+            Debug.Log("[IntegrationSceneBuilder] Built Eldoria_Server.unity (Headless Linux Dedicated Server Scene) cleanly!");
+        }
+
+        [MenuItem("Eldoria/Integration/Build Both Integrated + Dedicated Server Scenes")]
+        public static void BuildAllProductionScenesFromCli()
+        {
+            BuildIntegratedScene();
+            BuildDedicatedServerScene();
+            AssetDatabase.SaveAssets();
+        }
+
+        private static Scene AssembleIntegratedSceneCore(bool forDedicatedServer)
         {
             Eldoria.UI.Editor.M3SandboxBuilder.BuildSandboxScene();
 
@@ -65,14 +90,29 @@ namespace Eldoria.Integration.Editor
             }
 
             var integrationRoot = new GameObject("Eldoria_IntegrationRoot");
-            var bagOverlay = integrationRoot.AddComponent<InventoryBagOverlayUI>();
-            var overlay = integrationRoot.AddComponent<WorldOverlayUI>();
             var remoteAllies = integrationRoot.AddComponent<RemoteAllyVisualController>();
-            var floatingNumbers = integrationRoot.AddComponent<FloatingDamageNumbersController>();
             var enemySync = integrationRoot.AddComponent<NetworkEnemySyncController>();
             var lootSync = integrationRoot.AddComponent<NetworkLootSyncController>();
-            var minimap = integrationRoot.AddComponent<MinimapController>();
             var bridge = integrationRoot.AddComponent<WorldHudBridge>();
+
+            InventoryBagOverlayUI bagOverlay = null;
+            LootPopupOverlayUI lootPopupOverlay = null;
+            WorldOverlayUI overlay = null;
+            FloatingDamageNumbersController floatingNumbers = null;
+            MinimapController minimap = null;
+            PlayerProgressSyncController progressSync = null;
+            TutorialSimulationController tutorialSim = null;
+
+            if (!forDedicatedServer)
+            {
+                bagOverlay = integrationRoot.AddComponent<InventoryBagOverlayUI>();
+                lootPopupOverlay = integrationRoot.AddComponent<LootPopupOverlayUI>();
+                overlay = integrationRoot.AddComponent<WorldOverlayUI>();
+                floatingNumbers = integrationRoot.AddComponent<FloatingDamageNumbersController>();
+                minimap = integrationRoot.AddComponent<MinimapController>();
+                progressSync = integrationRoot.AddComponent<PlayerProgressSyncController>();
+                tutorialSim = integrationRoot.AddComponent<TutorialSimulationController>();
+            }
 
             var bootstrap = Object.FindFirstObjectByType<M2DungeonBootstrap>(FindObjectsInactive.Include);
             var mapMode = bootstrap != null ? bootstrap.GetComponent<M2MapModeController>() : null;
@@ -86,6 +126,16 @@ namespace Eldoria.Integration.Editor
             var settings = Object.FindFirstObjectByType<SettingsOverlayUI>(FindObjectsInactive.Include);
             var avatar = Object.FindFirstObjectByType<NetworkPlayerAvatar>(FindObjectsInactive.Include);
             var audio = Object.FindFirstObjectByType<AudioMixManager>(FindObjectsInactive.Include);
+            var session = Object.FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+
+            if (session != null)
+            {
+                session.ConfigureDedicatedServerScene(
+                    forceDedicated: forDedicatedServer,
+                    officialAddress: NetworkSessionController.OfficialDedicatedAddress,
+                    officialPort: NetworkSessionController.OfficialDedicatedPort);
+                EditorUtility.SetDirty(session);
+            }
 
             GameObject bubbleBox = FindInactiveByName("FloatingChatBubbleBox");
             RectTransform bubbleRect = bubbleBox != null ? bubbleBox.GetComponent<RectTransform>() : null;
@@ -122,15 +172,69 @@ namespace Eldoria.Integration.Editor
             Sprite[] enemyArchetypeSprites = ExtractArchetypeSprites(bootstrap);
             remoteAllies.Configure(party, router, classIdleSprites, classAnimators, classDefs, classVfxSets);
             enemySync.Configure(router, enemyArchetypeSprites);
-            lootSync.Configure(router);
-            overlay.Configure(flow, settings, quickTestDock, bootstrap, mapMode, bagOverlay);
-            minimap.Configure(flow, router, settings, overlay, bootstrap, mapMode, remoteAllies, enemySync);
+            lootSync.Configure(router, party);
+
+            if (!forDedicatedServer)
+            {
+                overlay.Configure(flow, settings, quickTestDock, bootstrap, mapMode, bagOverlay, lootPopupOverlay, lootSync);
+                minimap.Configure(flow, router, settings, overlay, bootstrap, mapMode, remoteAllies, enemySync);
+                TutorialOverlayUI tutorialOverlay = Object.FindFirstObjectByType<TutorialOverlayUI>(FindObjectsInactive.Include);
+                tutorialSim.Configure(flow, bootstrap, mapMode, progressSync, tutorialOverlay, bagOverlay);
+            }
+
             bridge.Configure(
                 bootstrap, mapMode, flow, router, pvp, settings, avatar, audio,
-                bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers, enemySync, minimap, lootSync);
+                bubbleRect, quickTestDock, overlay, remoteAllies, floatingNumbers, enemySync, minimap, lootSync, progressSync, tutorialSim);
 
-            EditorSceneManager.SaveScene(mainScene, IntegratedScenePath);
-            Debug.Log("[IntegrationSceneBuilder] Built Eldoria_Integrated.unity (M1 + M2 + M3 + Bag + LAN Co-op) cleanly!");
+            if (forDedicatedServer)
+                StripClientOnlyPresentationForDedicatedServer();
+
+            return mainScene;
+        }
+
+        private static void StripClientOnlyPresentationForDedicatedServer()
+        {
+            GameObject canvas = FindInactiveByName("M3_Canvas");
+            if (canvas != null)
+                canvas.SetActive(false);
+
+            EventSystem es = Object.FindFirstObjectByType<EventSystem>(FindObjectsInactive.Include);
+            if (es != null)
+                es.gameObject.SetActive(false);
+
+            AudioListener[] listeners = Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < listeners.Length; i++)
+            {
+                if (listeners[i] != null)
+                    listeners[i].enabled = false;
+            }
+
+            AudioSource[] audioSources = Object.FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < audioSources.Length; i++)
+            {
+                if (audioSources[i] != null)
+                {
+                    audioSources[i].enabled = false;
+                    audioSources[i].playOnAwake = false;
+                }
+            }
+
+            var m2Ui = Object.FindFirstObjectByType<Eldoria.AI.Sandbox.M2SandboxUI>(FindObjectsInactive.Include);
+            if (m2Ui != null)
+                m2Ui.enabled = false;
+        }
+
+        private static void EnsureSceneInBuildSettings(string scenePath)
+        {
+            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>();
+            scenes.Add(new EditorBuildSettingsScene(scenePath, true));
+            EditorBuildSettingsScene[] existing = EditorBuildSettings.scenes;
+            for (int i = 0; i < existing.Length; i++)
+            {
+                if (existing[i] != null && existing[i].path != scenePath)
+                    scenes.Add(existing[i]);
+            }
+            EditorBuildSettings.scenes = scenes.ToArray();
         }
 
         private static bool IsM3TransferRoot(string objectName)

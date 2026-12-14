@@ -44,6 +44,7 @@ namespace Eldoria.AI
         private SpriteRenderer shieldAuraRenderer;
         private M2SpriteAnimator2D bossAnimator;
         private float hitAnimTimer;
+        private float attackAnimTimer;
         private float skillCooldownTimer;
         private float meteorCooldownTimer;
         private float tailCooldownTimer;
@@ -61,6 +62,17 @@ namespace Eldoria.AI
         public string ActiveWarningText { get; private set; }
         public string BossName => Data != null ? Data.DisplayName : "Ignis-Vahl";
         public Transform Transform => transform;
+
+        public byte CurrentAnimStateByte
+        {
+            get
+            {
+                if (hitAnimTimer > 0f || IsStaggered) return 4;
+                if (attackAnimTimer > 0f) return 3;
+                if (isExecutingSkill) return 2;
+                return 0;
+            }
+        }
         public string StatusSubtitle => IsShieldActive
             ? $"EMBER SHIELD (85% DR) — Destroy Pillars: {activePillars.Count}/{PillarsPerShieldPhase}"
             : string.Empty;
@@ -134,12 +146,20 @@ namespace Eldoria.AI
             if (meteorCooldownTimer > 0f) meteorCooldownTimer -= dt;
             if (tailCooldownTimer > 0f) tailCooldownTimer -= dt;
             if (hitAnimTimer > 0f) hitAnimTimer -= dt;
+            if (attackAnimTimer > 0f) attackAnimTimer -= dt;
 
             if (bossAnimator != null && M2VisualAssets.Active != null)
             {
                 bool showHit = (hitAnimTimer > 0f || IsStaggered) && M2VisualAssets.Active.IgnisHitFrames != null && M2VisualAssets.Active.IgnisHitFrames.Length > 0;
                 Sprite[] seq = showHit ? M2VisualAssets.Active.IgnisHitFrames : M2VisualAssets.Active.IgnisIdleFrames;
                 if (seq != null && seq.Length > 0) bossAnimator.PlayLoop(seq, showHit ? 12f : 8f);
+            }
+
+            if (Data != null && !IsDead)
+            {
+                float baseScale = Mathf.Max(0.2f, Data.Scale);
+                float pulse = attackAnimTimer > 0f ? 1f + 0.14f * Mathf.Abs(Mathf.Sin(Time.time * 16f)) : 1f;
+                transform.localScale = Vector3.one * (baseScale * pulse);
             }
 
             if (shieldAuraRenderer != null && shieldAuraRenderer.enabled && M2VisualAssets.Active != null && M2VisualAssets.Active.ShieldAuraClip.IsValid)
@@ -261,6 +281,8 @@ namespace Eldoria.AI
                     isExecutingSkill = false;
                     ActiveWarningText = string.Empty;
                     if (IsDead || IsStaggered) return;
+                    attackAnimTimer = 0.55f;
+                    M2VfxHelper.PlayFlameBurst(origin, 1.4f);
                     M2VfxHelper.PlayArcBurst(origin, dir, 4.0f, 150f, 7, useFireSlash: true, scaleMult: 1.5f);
                     skillCooldownTimer = 1.6f;
                     EnemyHitQuery2D.Cone(origin, dir, 4.4f, 160f,
@@ -281,6 +303,11 @@ namespace Eldoria.AI
                 {
                     isExecutingSkill = false;
                     ActiveWarningText = string.Empty;
+                    if (!IsDead && !IsStaggered)
+                    {
+                        attackAnimTimer = 0.55f;
+                        M2VfxHelper.PlayFlameBurst(origin, 1.35f);
+                    }
                     skillCooldownTimer = 1.8f;
                 });
                 if (leadTele != null) activeTelegraphs.Add(leadTele);

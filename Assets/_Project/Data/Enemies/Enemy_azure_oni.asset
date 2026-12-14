@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f57fdbcec1535ced81de5c83b5b1670a, type: 3}
+  m_Name: Enemy_azure_oni
+  m_EditorClassIdentifier: Eldoria.AI::Eldoria.AI.EnemyDefinition
+  Data:
+    Id: azure_oni
+    DisplayName: Azure Oni
+    Tier: 1
+    Role: 3
+    BaseHP: 290
+    BaseATK: 26
+    Armor: 55
+    ElementalResistance: 25
+    MoveSpeed: 3.1
+    Mass: 1.85
+    Tenacity: 0.35
+    MaxPoise: 65
+    AggroRange: 11.5
+    AttackRange: 2.3
+    AttackCooldown: 1.85
+    TelegraphTime: 0.75
+    PoiseDamage: 5
+    KnockbackImpulse: 7.5
+    PrimaryDamageType: 2
+    ZoneLevel: 4
+    XpReward: 96
+    Scale: 1.25
+    LootTable:
+      Id: loot_tier2_squad
+      GearDropChance: 0.5
+      MinGearDrops: 0
+      MaxGearDrops: 1
+      CommonWeight: 35
+      MagicWeight: 45
+      RareWeight: 18
+      EmberForgedWeight: 2
+      PrismaticWeight: 0
+      MinAshShards: 8
+      MaxAshShards: 16
+      UnstableEmberChance: 0.3
+      MinUnstableEmber: 2
+      MaxUnstableEmber: 5
+      PotionOrbChance: 0.25
+  LootTableAsset: {fileID: 0}
+  Sprite: {fileID: 21300000, guid: d661efd9db47c714c87009e85a2cec4e, type: 3}

@@ -16,7 +16,16 @@ namespace Eldoria.AI.Dungeon
         CinderArcher,
         AshPriest,
         WardenMalakor,
-        IgnisVahl
+        IgnisVahl,
+        JadeStalker,
+        CursedLantern,
+        AzureOni,
+        StormTengu,
+        BambooColossus,
+        CrimsonShogun,
+        TempestDrake,
+        StormWisp,
+        JadeDragon
     }
 
     [Serializable]
@@ -288,10 +297,14 @@ namespace Eldoria.AI.Dungeon
             go.transform.position = position;
 
             var col = go.AddComponent<CircleCollider2D>();
-            col.radius = archetype == ZoneEnemyArchetype.IgnisVahl ? 0.85f : (archetype == ZoneEnemyArchetype.WardenMalakor ? 0.7f : 0.38f);
+            col.radius = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu)
+                ? 0.82f
+                : (archetype == ZoneEnemyArchetype.WardenMalakor ? 0.7f : 0.38f);
 
             var sr = go.AddComponent<SpriteRenderer>();
-            int order = archetype == ZoneEnemyArchetype.IgnisVahl ? 10 : (archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6);
+            int order = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu)
+                ? 10
+                : (archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6);
             M2VisualHelper.ApplySpriteSorting(sr, order);
 
             go.AddComponent<KinematicMotor2D>();
@@ -334,6 +347,51 @@ namespace Eldoria.AI.Dungeon
                     enemy = go.AddComponent<IgnisVahlAI>();
                     enemy.Configure(EnemyCatalogFactory.IgnisVahl(), zoneLevel);
                     ApplyEnemyVisual(sr, archetype, new Color32(0xFF, 0x4D, 0x1A, 0xFF));
+                    break;
+                case ZoneEnemyArchetype.JadeStalker:
+                    enemy = go.AddComponent<JadeStalkerAI>();
+                    enemy.Configure(EnemyCatalogFactory.JadeStalker(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.45f, 0.90f, 0.55f));
+                    break;
+                case ZoneEnemyArchetype.CursedLantern:
+                    enemy = go.AddComponent<CursedLanternAI>();
+                    enemy.Configure(EnemyCatalogFactory.CursedLantern(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.95f, 0.45f, 0.45f));
+                    break;
+                case ZoneEnemyArchetype.AzureOni:
+                    enemy = go.AddComponent<AzureOniAI>();
+                    enemy.Configure(EnemyCatalogFactory.AzureOni(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.38f, 0.75f, 0.98f));
+                    break;
+                case ZoneEnemyArchetype.StormTengu:
+                    enemy = go.AddComponent<StormTenguAI>();
+                    enemy.Configure(EnemyCatalogFactory.StormTengu(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.45f, 0.85f, 1f));
+                    break;
+                case ZoneEnemyArchetype.BambooColossus:
+                    enemy = go.AddComponent<BambooColossusAI>();
+                    enemy.Configure(EnemyCatalogFactory.BambooColossus(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.42f, 0.82f, 0.34f));
+                    break;
+                case ZoneEnemyArchetype.CrimsonShogun:
+                    enemy = go.AddComponent<CrimsonShogunAI>();
+                    enemy.Configure(EnemyCatalogFactory.CrimsonShogun(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.32f, 0.56f, 0.98f));
+                    break;
+                case ZoneEnemyArchetype.JadeDragon:
+                    enemy = go.AddComponent<JadeDragonAI>();
+                    enemy.Configure(EnemyCatalogFactory.JadeDragon(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.24f, 0.86f, 0.48f));
+                    break;
+                case ZoneEnemyArchetype.TempestDrake:
+                    enemy = go.AddComponent<TempestDrakeAI>();
+                    enemy.Configure(EnemyCatalogFactory.TempestDrake(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.40f, 0.85f, 0.55f));
+                    break;
+                case ZoneEnemyArchetype.StormWisp:
+                    enemy = go.AddComponent<StormWispAI>();
+                    enemy.Configure(EnemyCatalogFactory.StormWisp(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.55f, 0.90f, 1.0f));
                     break;
                 case ZoneEnemyArchetype.AshHusk:
                 default:

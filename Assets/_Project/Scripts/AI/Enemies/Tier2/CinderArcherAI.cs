@@ -85,7 +85,16 @@ namespace Eldoria.AI
             if (!HitQuery2D.HasLineOfSight(pos, targetPos, PhysicsLayers.ObstacleMask)) return;
 
             Rigidbody2D targetRb = Target.GetComponentInParent<Rigidbody2D>();
-            Vector2 targetVel = targetRb != null ? targetRb.linearVelocity : Vector2.zero;
+            Vector2 targetVel = Vector2.zero;
+            if (targetRb != null)
+            {
+                targetVel = targetRb.linearVelocity;
+            }
+            else
+            {
+                IMovementVelocityProvider velProvider = Target.GetComponentInParent<IMovementVelocityProvider>();
+                if (velProvider != null) targetVel = velProvider.CurrentVelocity;
+            }
 
             Vector2 aimPoint = CombatFormulas.PredictInterceptPoint(pos, targetPos, targetVel, ArrowSpeed);
             Vector2 dir = (aimPoint - pos).normalized;

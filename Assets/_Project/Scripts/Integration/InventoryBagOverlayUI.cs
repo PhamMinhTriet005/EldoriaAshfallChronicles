@@ -49,12 +49,15 @@ namespace Eldoria.Integration
             public Image FallbackSwatch;
             public Text TagText;
             public Text FooterText;
+            public bool IsRainbow;
+            public bool IsSelected;
         }
 
         private enum ConfirmKind
         {
             None,
             Upgrade,
+            Ascend,
             Salvage,
             AshfallReset
         }
@@ -175,6 +178,53 @@ namespace Eldoria.Integration
             }
 
             VisibilityChanged?.Invoke(open);
+        }
+
+        private void Update()
+        {
+            if (!built || !IsOpen)
+                return;
+
+            float t = Time.unscaledTime;
+            for (int i = 0; i < equipViews.Length; i++)
+                AnimateRainbowSlotView(equipViews[i], t, i * 0.1f);
+            for (int i = 0; i < bagViews.Length; i++)
+                AnimateRainbowSlotView(bagViews[i], t, i * 0.06f);
+
+            if (selectedItem != null && ItemInstance.IsRainbowRarity(selectedItem.Rarity))
+            {
+                Color c = ItemInstance.GetAnimatedRarityColor(ItemRarity.Prismatic, t);
+                if (previewOutline != null) previewOutline.effectColor = c;
+                if (previewNameText != null)
+                {
+                    previewNameText.color = Color.white;
+                    string title = (!selectedItem.IsIdentified && selectedItem.BaseData != null)
+                        ? $"{selectedItem.BaseData.BaseName} (Unidentified)"
+                        : selectedItem.DisplayName;
+                    previewNameText.text = ItemInstance.FormatRainbowRichText(title, t);
+                }
+                if (previewFallbackSwatch != null && previewIcon != null && !previewIcon.enabled)
+                    previewFallbackSwatch.color = c;
+            }
+        }
+
+        private static void AnimateRainbowSlotView(SlotView view, float t, float offset)
+        {
+            if (view == null || !view.IsRainbow)
+                return;
+            Color c = ItemInstance.GetAnimatedRarityColor(ItemRarity.Prismatic, t, offset);
+            if (view.Background != null)
+            {
+                view.Background.color = new Color(
+                    Mathf.Lerp(SlotBg.r, c.r, 0.18f),
+                    Mathf.Lerp(SlotBg.g, c.g, 0.18f),
+                    Mathf.Lerp(SlotBg.b, c.b, 0.18f),
+                    1f);
+            }
+            if (view.Border != null && !view.IsSelected)
+                view.Border.effectColor = c;
+            if (view.FallbackSwatch != null && view.Icon != null && !view.Icon.enabled)
+                view.FallbackSwatch.color = c;
         }
 
         public void Refresh()
@@ -425,7 +475,7 @@ namespace Eldoria.Integration
             CreateDivider(card, -304f, 756f, BronzeTrim);
 
             btnLegacySpeed = CreateActionButton(
-                card, "Btn_LegacySpeed", $"Legacy +5% Speed ({LegacyAccountState.MoveSpeedPerkCostSparks} Spark)", BtnSecondary,
+                card, "Btn_LegacySpeed", "Skill Tree [K]", BtnSecondary,
                 new Vector2(-246f, -338f), new Vector2(252f, 38f), OnLegacySpeedClicked);
 
             Button btnAshfall = CreateActionButton(
@@ -462,7 +512,7 @@ namespace Eldoria.Integration
             }
 
             if (btnLegacySpeed != null)
-                btnLegacySpeed.interactable = statBridge != null && sparks >= LegacyAccountState.MoveSpeedPerkCostSparks;
+                btnLegacySpeed.interactable = true;
         }
 
         private void RefreshEquippedSlots()
@@ -491,6 +541,8 @@ namespace Eldoria.Integration
 
             if (item == null)
             {
+                view.IsRainbow = false;
+                view.IsSelected = isSelected;
                 view.Background.color = SlotBg;
                 view.Border.effectColor = isSelected ? SelectedBorder : DimBorder;
                 view.Border.effectDistance = isSelected ? new Vector2(2.4f, -2.4f) : new Vector2(1.1f, -1.1f);
@@ -500,7 +552,9 @@ namespace Eldoria.Integration
                 return;
             }
 
-            Color rarityColor = ItemInstance.GetRarityColor(item.Rarity);
+            view.IsRainbow = ItemInstance.IsRainbowRarity(item.Rarity);
+            view.IsSelected = isSelected;
+            Color rarityColor = ItemInstance.GetAnimatedRarityColor(item.Rarity, Time.unscaledTime);
             view.Background.color = new Color(
                 Mathf.Lerp(SlotBg.r, rarityColor.r, 0.14f),
                 Mathf.Lerp(SlotBg.g, rarityColor.g, 0.14f),
@@ -557,12 +611,16 @@ namespace Eldoria.Integration
                 return;
             }
 
-            Color rarityColor = ItemInstance.GetRarityColor(selectedItem.Rarity);
+            Color rarityColor = ItemInstance.GetAnimatedRarityColor(selectedItem.Rarity, Time.unscaledTime);
+            bool isPrismatic = ItemInstance.IsRainbowRarity(selectedItem.Rarity);
             previewOutline.effectColor = rarityColor;
-            previewNameText.color = rarityColor;
-            previewNameText.text = (!selectedItem.IsIdentified && selectedItem.BaseData != null)
+            previewNameText.color = isPrismatic ? Color.white : rarityColor;
+            string rawTitle = (!selectedItem.IsIdentified && selectedItem.BaseData != null)
                 ? $"{selectedItem.BaseData.BaseName} (Unidentified)"
                 : selectedItem.DisplayName;
+            previewNameText.text = isPrismatic
+                ? ItemInstance.FormatRainbowRichText(rawTitle, Time.unscaledTime)
+                : rawTitle;
             previewMetaText.text = $"{selectedItem.Rarity} · iLv {selectedItem.ItemLevel} · {selectedItem.Slot}";
 
             Sprite sp = ResolveItemSprite(selectedItem);
@@ -586,6 +644,7 @@ namespace Eldoria.Integration
             int rerollCost = EmberForgeService.GetRerollCostAshShards(selectedItem.Rarity);
             bool canReroll = EmberForgeService.CanReroll(selectedItem) && wallet != null && wallet.AshShards >= rerollCost;
             bool canUpgrade = EmberForgeService.CanUpgradeToEmberForged(selectedItem) && wallet != null && wallet.UnstableEmber >= EmberForgeService.UpgradeRareToEmberForgedCost;
+            bool canAscend = EmberForgeService.CanAscendToPrismatic(selectedItem) && wallet != null && wallet.UnstableEmber >= EmberForgeService.AscendEmberForgedToPrismaticCost;
 
             SetButtonState(btnIdentify, !selectedItem.IsIdentified);
             SetButtonState(btnEquipToggle, inBag || equipped);
@@ -594,8 +653,16 @@ namespace Eldoria.Integration
             SetButtonState(btnReroll, canReroll);
             if (btnRerollLabel != null) btnRerollLabel.text = rerollCost > 0 ? $"Reroll ({rerollCost})" : "Reroll";
 
-            SetButtonState(btnUpgrade, canUpgrade);
-            if (btnUpgradeLabel != null) btnUpgradeLabel.text = $"Upgrade ({EmberForgeService.UpgradeRareToEmberForgedCost})";
+            if (EmberForgeService.CanAscendToPrismatic(selectedItem))
+            {
+                SetButtonState(btnUpgrade, canAscend);
+                if (btnUpgradeLabel != null) btnUpgradeLabel.text = $"Ascend ({EmberForgeService.AscendEmberForgedToPrismaticCost})";
+            }
+            else
+            {
+                SetButtonState(btnUpgrade, canUpgrade);
+                if (btnUpgradeLabel != null) btnUpgradeLabel.text = $"Upgrade ({EmberForgeService.UpgradeRareToEmberForgedCost})";
+            }
 
             SetButtonState(btnSalvage, inBag);
             if (btnSalvageLabel != null) btnSalvageLabel.text = $"Salvage (+{selectedItem.GetSalvageAshShardValue()})";
@@ -615,6 +682,7 @@ namespace Eldoria.Integration
             confirmPromptText.text = pendingConfirm switch
             {
                 ConfirmKind.Upgrade => $"Upgrade {pendingItem.DisplayName}?",
+                ConfirmKind.Ascend => $"Ascend {pendingItem.DisplayName} to Prismatic?",
                 ConfirmKind.Salvage => $"Salvage {pendingItem.DisplayName}?",
                 ConfirmKind.AshfallReset => "Reset season (100:1 Sparks)?",
                 _ => "Confirm?"
@@ -682,7 +750,7 @@ namespace Eldoria.Integration
             int cost = EmberForgeService.GetRerollCostAshShards(selectedItem.Rarity);
             if (EmberForgeService.TryRerollAffixes(selectedItem, wallet, forgeGenerator))
             {
-                inventory.Recompute();
+                inventory.NotifyItemsMutated();
                 statusMessage = $"Rerolled affixes (-{cost} Ash Shards).";
             }
             else
@@ -694,7 +762,18 @@ namespace Eldoria.Integration
 
         private void OnUpgradeClicked()
         {
-            if (selectedItem == null || !EmberForgeService.CanUpgradeToEmberForged(selectedItem))
+            if (selectedItem == null)
+                return;
+
+            if (EmberForgeService.CanAscendToPrismatic(selectedItem))
+            {
+                pendingConfirm = ConfirmKind.Ascend;
+                pendingItem = selectedItem;
+                RefreshConfirmBar();
+                return;
+            }
+
+            if (!EmberForgeService.CanUpgradeToEmberForged(selectedItem))
                 return;
 
             pendingConfirm = ConfirmKind.Upgrade;
@@ -720,19 +799,13 @@ namespace Eldoria.Integration
 
         private void OnLegacySpeedClicked()
         {
-            if (statBridge == null || wallet == null)
+            WorldOverlayUI overlay = FindFirstObjectByType<WorldOverlayUI>(FindObjectsInactive.Include);
+            if (overlay != null)
+            {
+                overlay.OpenSkillTreeFromBag();
                 return;
-
-            if (statBridge.LegacyState.TryUnlockMoveSpeedPerk(wallet))
-            {
-                statBridge.ApplyEquipmentToPlayer();
-                statusMessage = $"Unlocked +5% Legacy Speed (Rank {statBridge.LegacyState.MoveSpeedPerkRanks}).";
             }
-            else
-            {
-                statusMessage = "Need 1 Ember Spark.";
-            }
-            Refresh();
+            SetOpen(false);
         }
 
         private void OnAshfallClicked()
@@ -760,6 +833,19 @@ namespace Eldoria.Integration
                     else
                     {
                         statusMessage = $"Upgrade failed (need {EmberForgeService.UpgradeRareToEmberForgedCost} Unstable Ember).";
+                    }
+                    break;
+
+                case ConfirmKind.Ascend:
+                    if (item != null && inventory != null && wallet != null &&
+                        EmberForgeService.TryAscendToPrismatic(item, wallet, forgeGenerator))
+                    {
+                        inventory.Recompute();
+                        statusMessage = $"Ascended to PRISMATIC: {item.DisplayName}!";
+                    }
+                    else
+                    {
+                        statusMessage = $"Ascension failed (need {EmberForgeService.AscendEmberForgedToPrismaticCost} Unstable Ember).";
                     }
                     break;
 
@@ -845,18 +931,20 @@ namespace Eldoria.Integration
 
             var sb = new System.Text.StringBuilder();
 
+            if (item.EnhancementLevel > 0)
+                sb.AppendLine($"<color=#68FF9E><b>Enhancement: +{item.EnhancementLevel}/{ItemInstance.MaxEnhancementLevel} (+{item.EnhancementLevel * 8}% Base Stats)</b></color>");
             if (item.RolledBaseDamage > 0f)
-                sb.AppendLine($"Base Damage: <b>{item.RolledBaseDamage:0.#}</b>");
+                sb.AppendLine($"Base Damage: <b>{item.RolledBaseDamage * item.EnhancementMultiplier:0.#}</b>");
             if (item.RolledBaseArmor > 0f)
-                sb.AppendLine($"Base Armor: <b>+{item.RolledBaseArmor:0.#}</b>");
+                sb.AppendLine($"Base Armor: <b>+{item.RolledBaseArmor * item.EnhancementMultiplier:0.#}</b>");
             if (item.RolledBaseHP > 0f)
-                sb.AppendLine($"Base Max HP: <b>+{item.RolledBaseHP:0.#}</b>");
+                sb.AppendLine($"Base Max HP: <b>+{item.RolledBaseHP * item.EnhancementMultiplier:0.#}</b>");
             if (item.RolledBaseFireDamagePercent > 0f)
-                sb.AppendLine($"Base Fire DMG: <b>+{item.RolledBaseFireDamagePercent:0.#}%</b>");
+                sb.AppendLine($"Base Fire DMG: <b>+{item.RolledBaseFireDamagePercent * item.EnhancementMultiplier:0.#}%</b>");
             if (item.RolledBaseCritChancePercent > 0f)
-                sb.AppendLine($"Base Crit Chance: <b>+{item.RolledBaseCritChancePercent:0.#}%</b>");
+                sb.AppendLine($"Base Crit Chance: <b>+{item.RolledBaseCritChancePercent * item.EnhancementMultiplier:0.#}%</b>");
             if (item.RolledBasePoiseBonusPercent > 0f)
-                sb.AppendLine($"Base Poise DMG: <b>+{item.RolledBasePoiseBonusPercent:0.#}%</b>");
+                sb.AppendLine($"Base Poise DMG: <b>+{item.RolledBasePoiseBonusPercent * item.EnhancementMultiplier:0.#}%</b>");
 
             if (!item.IsIdentified)
             {

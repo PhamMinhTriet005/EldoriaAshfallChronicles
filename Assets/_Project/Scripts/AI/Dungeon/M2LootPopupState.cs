@@ -31,6 +31,7 @@ namespace Eldoria.AI.Dungeon
         public string DisplayLabel;
         public string Subtitle;
         public Color RarityColor;
+        public bool IsRainbow;
         public string QuickStats;
 
         public static LootPopupEntry FromGear(ItemInstance item, WorldLootDrop src = null)
@@ -53,6 +54,7 @@ namespace Eldoria.AI.Dungeon
                 DisplayLabel = item.DisplayName,
                 Subtitle = $"{item.Rarity} {item.Slot}",
                 RarityColor = ItemInstance.GetRarityColor(item.Rarity),
+                IsRainbow = ItemInstance.IsRainbowRarity(item.Rarity),
                 QuickStats = stats
             };
         }
@@ -190,6 +192,12 @@ namespace Eldoria.AI.Dungeon
             if (e == null)
             {
                 Entries.RemoveAt(index);
+                return false;
+            }
+
+            if (e.SourceDrop != null && !e.SourceDrop.CanLocalPlayerLoot(out float rem))
+            {
+                CombatEvents.RaiseStatusBanner(WorldLootDrop.FormatLockedMessage(e.SourceDrop.OwnerName, rem));
                 return false;
             }
 

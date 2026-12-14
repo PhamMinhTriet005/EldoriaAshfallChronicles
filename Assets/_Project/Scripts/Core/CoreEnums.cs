@@ -31,7 +31,8 @@
         Common,       // White - 0 affixes
         Magic,        // Blue  - 1 Prefix + 1 Suffix
         Rare,         // Yellow - 2 Prefixes + 2 Suffixes
-        EmberForged   // Orange - 2 Prefixes + 2 Suffixes + 1 Unique Modifier
+        EmberForged,  // Orange - 2 Prefixes + 2 Suffixes + 1 Unique Modifier
+        Prismatic     // Rainbow - 3 Prefixes + 3 Suffixes + 1 Mythic Unique Modifier
     }
 
     public enum ChatChannel

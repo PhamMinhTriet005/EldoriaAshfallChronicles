@@ -24,6 +24,7 @@ namespace Eldoria.Integration
         private const float SyncInterval = 0.12f;
 
         [SerializeField] private ZoneRouter zoneRouter;
+        [SerializeField] private OptionalPartyManager partyManager;
 
         private readonly Dictionary<WorldLootDrop, int> hostLootIds = new Dictionary<WorldLootDrop, int>();
         private readonly Dictionary<int, WorldLootDrop> hostLootLookup = new Dictionary<int, WorldLootDrop>();
@@ -40,11 +41,15 @@ namespace Eldoria.Integration
         private int lastBroadcastCount = -1;
         private int lastStructureHash;
 
+        public event Action LootStateChanged;
+
         public IReadOnlyCollection<NetworkLootProxy> ClientProxies => clientProxies.Values;
 
-        public void Configure(ZoneRouter router)
+        public void Configure(ZoneRouter router, OptionalPartyManager party = null)
         {
             zoneRouter = router;
+            if (party != null)
+                partyManager = party;
         }
 
         private void OnEnable()
@@ -52,6 +57,12 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkLootSynced += HandleClientLootSynced;
             NetworkPlayerAvatar.NetworkLootPickupRequested += HandleHostPickupRequested;
             NetworkPlayerAvatar.NetworkLootGranted += HandleLootGranted;
+
+            WorldLootDrop.ResolveLocalClientId = ResolveLocalClientId;
+            WorldLootDrop.ArePartyMatesResolver = ArePartyMatesStatic;
+            Eldoria.AI.EnemyBase.ResolvePlayerDisplayName = ResolveDisplayNameForClient;
+            Eldoria.AI.EnemyBase.IsSharedPartyLootZone = IsSharedPartyLootZoneActive;
+            Eldoria.AI.Dungeon.BossEmberChest.UseSharedFloorLootInCoop = ShouldUseSharedChestFloorLoot;
         }
 
         private void OnDisable()
@@ -59,7 +70,87 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkLootSynced -= HandleClientLootSynced;
             NetworkPlayerAvatar.NetworkLootPickupRequested -= HandleHostPickupRequested;
             NetworkPlayerAvatar.NetworkLootGranted -= HandleLootGranted;
+
+            if (WorldLootDrop.ResolveLocalClientId == ResolveLocalClientId)
+                WorldLootDrop.ResolveLocalClientId = null;
+            if (WorldLootDrop.ArePartyMatesResolver == ArePartyMatesStatic)
+                WorldLootDrop.ArePartyMatesResolver = null;
+            if (Eldoria.AI.EnemyBase.ResolvePlayerDisplayName == ResolveDisplayNameForClient)
+                Eldoria.AI.EnemyBase.ResolvePlayerDisplayName = null;
+            if (Eldoria.AI.EnemyBase.IsSharedPartyLootZone == IsSharedPartyLootZoneActive)
+                Eldoria.AI.EnemyBase.IsSharedPartyLootZone = null;
+            if (Eldoria.AI.Dungeon.BossEmberChest.UseSharedFloorLootInCoop == ShouldUseSharedChestFloorLoot)
+                Eldoria.AI.Dungeon.BossEmberChest.UseSharedFloorLootInCoop = null;
+
             ClearClientProxies();
+        }
+
+        private OptionalPartyManager ResolvePartyManager()
+        {
+            if (partyManager == null)
+                partyManager = FindFirstObjectByType<OptionalPartyManager>(FindObjectsInactive.Include);
+            return partyManager;
+        }
+
+        private static ulong ResolveLocalClientId()
+        {
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
+            if (local != null && local.IsNetworkSpawned)
+                return local.NetworkOwnerClientId;
+            return CoreInterfaceBridge.GetLocalClientIdOrDefault();
+        }
+
+        private bool ArePartyMatesStatic(ulong clientA, ulong clientB)
+        {
+            OptionalPartyManager pm = ResolvePartyManager();
+            return pm != null && pm.ArePartyMates(clientA, clientB);
+        }
+
+        private bool IsSharedPartyLootZoneActive()
+        {
+            if (zoneRouter == null || zoneRouter.CurrentZone != ZoneId.ForgottenCrypt)
+                return false;
+            OptionalPartyManager pm = ResolvePartyManager();
+            return pm != null && pm.IsInParty;
+        }
+
+        private bool ShouldUseSharedChestFloorLoot()
+        {
+#if ELDORIA_NGO
+            NetworkManager nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsListening)
+                return false;
+#endif
+            return IsSharedPartyLootZoneActive();
+        }
+
+        private string ResolveDisplayNameForClient(ulong clientId)
+        {
+            OptionalPartyManager pm = ResolvePartyManager();
+            if (pm != null && pm.Members != null)
+            {
+                for (int i = 0; i < pm.Members.Count; i++)
+                {
+                    if (pm.Members[i].ClientId == clientId && !string.IsNullOrWhiteSpace(pm.Members[i].DisplayName))
+                        return pm.Members[i].DisplayName;
+                }
+            }
+
+            NetworkPlayerAvatar[] avatars = FindObjectsByType<NetworkPlayerAvatar>(FindObjectsInactive.Include);
+            for (int i = 0; i < avatars.Length; i++)
+            {
+                NetworkPlayerAvatar av = avatars[i];
+                if (av != null && av.NetworkOwnerClientId == clientId && !string.IsNullOrWhiteSpace(av.DisplayName))
+                    return av.DisplayName;
+            }
+
+            if (clientId == ResolveLocalClientId() && AccountSaveRepository.ActiveProfile != null &&
+                !string.IsNullOrWhiteSpace(AccountSaveRepository.ActiveProfile.DisplayName))
+            {
+                return AccountSaveRepository.ActiveProfile.DisplayName;
+            }
+
+            return $"Hero {clientId}";
         }
 
         private void LateUpdate()
@@ -99,8 +190,7 @@ namespace Eldoria.Integration
 
         private void TickHostBroadcast()
         {
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local == null || !local.IsNetworkSpawned)
+            if (!ServerWorldRelay.CanBroadcastFromServer)
                 return;
 
             WorldLootDrop[] drops = FindObjectsByType<WorldLootDrop>(FindObjectsInactive.Exclude);
@@ -118,7 +208,8 @@ namespace Eldoria.Integration
 
                 int id = ResolveHostLootId(drop);
                 hostLootLookup[id] = drop;
-                structureHash = unchecked(structureHash * 31 + id);
+                int lockSec = drop.HasOwnershipLock ? Mathf.Max(1, Mathf.CeilToInt(drop.OwnershipRemainingSeconds)) : 0;
+                structureHash = unchecked(structureHash * 31 + id * 397 + lockSec);
 
                 NetworkLootState state = BuildLootState(id, activeZoneByte, drop);
                 hostBuffer.Add(state);
@@ -138,7 +229,7 @@ namespace Eldoria.Integration
             lastBroadcastCount = hostBuffer.Count;
             lastStructureHash = structureHash;
 
-            local.BroadcastLootSnapshot(new NetworkLootSnapshotBatch
+            ServerWorldRelay.DispatchOrFallbackLootSnapshot(new NetworkLootSnapshotBatch
             {
                 Drops = hostBuffer.ToArray()
             });
@@ -153,6 +244,11 @@ namespace Eldoria.Integration
             if (!hostLootLookup.TryGetValue(req.LootId, out WorldLootDrop drop) || drop == null || drop.IsConsumed)
                 return;
 
+            OptionalPartyManager pm = ResolvePartyManager();
+            bool sameParty = pm != null && pm.ArePartyMates(drop.OwnerClientId, req.ClaimerClientId);
+            if (!drop.CanBeLootedBy(req.ClaimerClientId, sameParty, out _))
+                return;
+
             byte activeZoneByte = (byte)(zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders);
             NetworkLootState state = BuildLootState(req.LootId, activeZoneByte, drop);
 
@@ -160,20 +256,17 @@ namespace Eldoria.Integration
             hostLootLookup.Remove(req.LootId);
             hostLootIds.Remove(drop);
             lastBroadcastCount = -1; // trigger immediate snapshot update
+            LootStateChanged?.Invoke();
 
-            NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
-            if (local != null && local.IsNetworkSpawned)
+            ServerWorldRelay.DispatchOrFallbackLootGrant(new NetworkLootGrantResult
             {
-                local.BroadcastLootGrant(new NetworkLootGrantResult
-                {
-                    LootId = req.LootId,
-                    WinnerClientId = req.ClaimerClientId,
-                    DropKindByte = state.DropKindByte,
-                    CurrencyAmount = state.CurrencyAmount,
-                    HasItemData = state.HasItemData,
-                    ItemData = state.ItemData
-                });
-            }
+                LootId = req.LootId,
+                WinnerClientId = req.ClaimerClientId,
+                DropKindByte = state.DropKindByte,
+                CurrencyAmount = state.CurrencyAmount,
+                HasItemData = state.HasItemData,
+                ItemData = state.ItemData
+            });
         }
 
         private void HandleClientLootSynced(NetworkLootSnapshotBatch batch)
@@ -224,9 +317,14 @@ namespace Eldoria.Integration
             {
                 int id = staleProxyIds[i];
                 if (clientProxies.TryGetValue(id, out NetworkLootProxy dead) && dead != null)
+                {
+                    dead.MarkConsumed();
                     DestroySafe(dead.gameObject);
+                }
                 clientProxies.Remove(id);
             }
+            if (staleProxyIds.Count > 0)
+                LootStateChanged?.Invoke();
         }
 
         private void HandleLootGranted(NetworkLootGrantResult grant)
@@ -239,6 +337,7 @@ namespace Eldoria.Integration
                     DestroySafe(proxy.gameObject);
                 }
                 clientProxies.Remove(grant.LootId);
+                LootStateChanged?.Invoke();
             }
 
             NetworkPlayerAvatar local = NetworkPlayerAvatar.LocalInstance;
@@ -305,7 +404,11 @@ namespace Eldoria.Integration
                 Position = drop.transform.position,
                 CurrencyAmount = drop.CurrencyAmount,
                 HasItemData = isGear,
-                ItemData = isGear ? ToNetworkItemData(drop.Item) : default
+                ItemData = isGear ? ToNetworkItemData(drop.Item) : default,
+                OwnerClientId = drop.OwnerClientId,
+                OwnerName = drop.OwnerName ?? string.Empty,
+                LockSecondsRemaining = drop.OwnershipRemainingSeconds,
+                IsPartyShared = drop.IsPartyShared
             };
         }
 
@@ -349,7 +452,7 @@ namespace Eldoria.Integration
             {
                 InstanceId = Guid.NewGuid().ToString("N"),
                 BaseData = baseData,
-                Rarity = (ItemRarity)Mathf.Clamp(data.RarityByte, 0, (int)ItemRarity.EmberForged),
+                Rarity = (ItemRarity)Mathf.Clamp(data.RarityByte, 0, (int)ItemRarity.Prismatic),
                 ItemLevel = Mathf.Max(1, data.ItemLevel),
                 IsIdentified = data.IsIdentified,
                 RolledBaseDamage = data.RolledBaseDamage,

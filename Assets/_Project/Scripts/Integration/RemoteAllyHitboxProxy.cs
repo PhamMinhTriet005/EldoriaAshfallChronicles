@@ -9,24 +9,28 @@ namespace Eldoria.Integration
     /// <summary>
     /// Host/Peer-side hurtbox attached to a remote NGO teammate so M2 enemies/bosses can aggro and hit
     /// Client players, and PvP attacks (Alt+P) connect across clients without modifying M1/M2 scripts.
-    /// Includes a kinematic Rigidbody2D reporting live linearVelocity so Cinder-Archer target leading
-    /// predicts Client movement accurately.
+    /// Deliberately avoids attaching a kinematic Rigidbody2D so Box2D never drifts the collider away
+    /// from the parent NetworkPlayerAvatar transform when Physics2D.autoSyncTransforms is disabled.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class RemoteAllyHitboxProxy : MonoBehaviour, IDamageable
+    public sealed class RemoteAllyHitboxProxy : MonoBehaviour, IDamageable, IMovementVelocityProvider
     {
         private NetworkPlayerAvatar targetAvatar;
         private CircleCollider2D hurtbox;
-        private Rigidbody2D body;
         private float hitFlashTimer;
         private SpriteRenderer linkedSprite;
-        private Vector2 prevWorldPos;
-        private bool hasPrevPos;
+        private bool isVisibleInZone = true;
+        private Vector3 lastWorldPos;
+        private bool hasLastWorldPos;
+        private Vector2 estimatedVelocity;
+
+        public Vector2 CurrentVelocity => estimatedVelocity;
 
         public ulong OwnerClientId => targetAvatar != null ? targetAvatar.NetworkOwnerClientId : 0UL;
         public int CurrentHP => targetAvatar != null ? targetAvatar.CurrentHP : 0;
         public int MaxHP => targetAvatar != null ? targetAvatar.MaxHP : 1;
         public bool IsDead => targetAvatar == null || targetAvatar.IsDead || targetAvatar.CurrentHP <= 0;
+        public bool IsActiveInWorld => isVisibleInZone && gameObject.activeInHierarchy && !IsDead && hurtbox != null && hurtbox.enabled;
         public FactionType Faction => targetAvatar != null ? targetAvatar.Faction : FactionType.AshesOrder;
         public Transform Transform => targetAvatar != null ? targetAvatar.transform : transform;
 
@@ -34,58 +38,52 @@ namespace Eldoria.Integration
         {
             targetAvatar = avatar;
             linkedSprite = visualRenderer;
+            transform.localPosition = Vector3.zero;
 
             int playerLayer = PhysicsLayers.PlayerLayer;
             if (playerLayer >= 0)
                 gameObject.layer = playerLayer;
 
-            body = GetComponent<Rigidbody2D>();
-            if (body == null)
-                body = gameObject.AddComponent<Rigidbody2D>();
-            body.bodyType = RigidbodyType2D.Kinematic;
-            body.gravityScale = 0f;
-            body.simulated = true;
+            // Remove any legacy Rigidbody2D so Box2D velocity integration cannot decouple collider position.
+            if (TryGetComponent(out Rigidbody2D legacyBody))
+            {
+                if (Application.isPlaying)
+                    Destroy(legacyBody);
+                else
+                    DestroyImmediate(legacyBody);
+            }
 
             hurtbox = GetComponent<CircleCollider2D>();
             if (hurtbox == null)
                 hurtbox = gameObject.AddComponent<CircleCollider2D>();
             hurtbox.isTrigger = false;
             hurtbox.radius = 0.42f;
-            hasPrevPos = false;
+            hurtbox.enabled = isVisibleInZone && gameObject.activeInHierarchy && !IsDead;
         }
 
         public void SetActiveInWorld(bool active)
         {
-            if (hurtbox != null)
-                hurtbox.enabled = active && !IsDead;
-            if (body != null)
-                body.simulated = active && !IsDead;
+            isVisibleInZone = active;
+            transform.localPosition = Vector3.zero;
             if (!active)
-                hasPrevPos = false;
+            {
+                hasLastWorldPos = false;
+                estimatedVelocity = Vector2.zero;
+            }
+            if (hurtbox != null)
+                hurtbox.enabled = active && gameObject.activeInHierarchy && !IsDead;
         }
 
         private void Update()
         {
-            bool aliveInWorld = gameObject.activeInHierarchy && !IsDead;
+            if (transform.localPosition != Vector3.zero)
+                transform.localPosition = Vector3.zero;
+
+            SampleVelocityStep(transform.position, Time.deltaTime);
+
+            bool aliveInWorld = isVisibleInZone && gameObject.activeInHierarchy && !IsDead;
             if (hurtbox != null)
                 hurtbox.enabled = aliveInWorld;
-            if (body != null)
-            {
-                body.simulated = aliveInWorld;
-                if (aliveInWorld && targetAvatar != null)
-                {
-                    Vector2 cur = targetAvatar.transform.position;
-                    float dt = Mathf.Max(0.001f, Time.deltaTime);
-                    body.linearVelocity = hasPrevPos ? (cur - prevWorldPos) / dt : Vector2.zero;
-                    prevWorldPos = cur;
-                    hasPrevPos = true;
-                }
-                else
-                {
-                    body.linearVelocity = Vector2.zero;
-                    hasPrevPos = false;
-                }
-            }
 
             if (hitFlashTimer > 0f)
             {
@@ -93,6 +91,22 @@ namespace Eldoria.Integration
                 if (linkedSprite != null && hitFlashTimer <= 0f)
                     linkedSprite.color = new Color(0.95f, 0.98f, 1f, 0.96f);
             }
+        }
+
+        public void SampleVelocityStep(Vector3 worldPos, float dt)
+        {
+            if (hasLastWorldPos && dt > 0.0001f && isVisibleInZone)
+            {
+                Vector2 rawVel = (worldPos - lastWorldPos) / dt;
+                if (rawVel.sqrMagnitude > 144f) rawVel = Vector2.zero; // Ignore teleport spikes
+                estimatedVelocity = Vector2.Lerp(estimatedVelocity, rawVel, Mathf.Clamp01(dt * 12f));
+            }
+            else
+            {
+                estimatedVelocity = Vector2.zero;
+            }
+            lastWorldPos = worldPos;
+            hasLastWorldPos = true;
         }
 
         public void ReceiveDamageServer(DamagePayload payload, out int finalDamage, out bool isCrit)
@@ -118,11 +132,10 @@ namespace Eldoria.Integration
             if (linkedSprite != null)
                 linkedSprite.color = new Color(1f, 0.45f, 0.45f, 1f);
 
-            NetworkPlayerAvatar sender = NetworkPlayerAvatar.LocalInstance;
-            if (sender == null || !sender.IsNetworkSpawned)
+            if (!ServerWorldRelay.CanBroadcastFromServer)
                 return;
 
-            sender.SubmitPlayerDamage(new NetworkIncomingDamagePacket
+            ServerWorldRelay.DispatchOrFallbackPlayerDamage(new NetworkIncomingDamagePacket
             {
                 TargetClientId = targetAvatar.NetworkOwnerClientId,
                 AttackerClientId = payload.AttackerClientId,

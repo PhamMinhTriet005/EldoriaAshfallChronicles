@@ -32,6 +32,7 @@ namespace Eldoria.UI
         [Header("Dependencies")]
         [SerializeField] private SettingsManager settingsManager;
         [SerializeField] private ScreenFlowController screenFlow;
+        [SerializeField] private TutorialOverlayUI tutorialOverlay;
 
         private string listeningAction;
         private Action pendingConfirmAction;
@@ -119,9 +120,27 @@ namespace Eldoria.UI
                 return;
             }
 
+            if (!isOpen)
+            {
+                if (tutorialOverlay == null)
+                    tutorialOverlay = FindFirstObjectByType<TutorialOverlayUI>(FindObjectsInactive.Include);
+                if (tutorialOverlay != null && (tutorialOverlay.IsOpen || tutorialOverlay.LastClosedFrame == Time.frameCount))
+                    return;
+
+                if (screenFlow != null && screenFlow.IsAnySubModalOpen && kb.escapeKey.wasPressedThisFrame)
+                {
+                    screenFlow.CloseTopSubModal();
+                    return;
+                }
+                if (screenFlow != null && screenFlow.LastSubModalClosedFrame == Time.frameCount)
+                    return;
+            }
+
             if (kb.escapeKey.wasPressedThisFrame)
                 Toggle();
         }
+
+        public void SetTutorialOverlay(TutorialOverlayUI tutorial) => tutorialOverlay = tutorial;
 
         public void Toggle() => SetOpen(!isOpen);
 
@@ -168,6 +187,15 @@ namespace Eldoria.UI
             {
                 SetOpen(false);
                 screenFlow?.ReturnToLoginDisconnected();
+            });
+        }
+
+        public void RequestExitGame()
+        {
+            ShowConfirm("Save your progress and exit Eldoria?", () =>
+            {
+                SetOpen(false);
+                screenFlow?.ExitGameClicked();
             });
         }
 

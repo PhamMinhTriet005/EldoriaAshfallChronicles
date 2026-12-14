@@ -25,7 +25,7 @@ MonoBehaviour:
     Mass: 1.6
     Tenacity: 0.25
     MaxPoise: 50
-    AggroRange: 14
+    AggroRange: 11
     AttackRange: 2.1
     AttackCooldown: 1.8
     TelegraphTime: 0.75
@@ -44,6 +44,7 @@ MonoBehaviour:
       MagicWeight: 45
       RareWeight: 18
       EmberForgedWeight: 2
+      PrismaticWeight: 0
       MinAshShards: 8
       MaxAshShards: 16
       UnstableEmberChance: 0.3

@@ -16,6 +16,7 @@ namespace Eldoria.Network
         private readonly List<PartyMemberInfo> readOnlyBuffer = new List<PartyMemberInfo>(MaxPartySize);
 
         public IReadOnlyList<PartyMemberInfo> Members => members;
+        public bool IsInParty => members.Count >= 2;
 
         /// <summary>
         /// Party count N (clamped to [1, 4]) used by Enemy/Boss Eq. 3.6 scaling.

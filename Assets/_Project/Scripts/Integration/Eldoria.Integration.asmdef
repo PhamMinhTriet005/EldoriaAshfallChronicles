@@ -12,7 +12,10 @@
         "Eldoria.UI",
         "Unity.Netcode.Runtime",
         "Unity.InputSystem",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Unity.Services.Core",
+        "Unity.Services.Authentication",
+        "Unity.Services.CloudSave"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -26,6 +29,11 @@
             "name": "com.unity.netcode.gameobjects",
             "expression": "2.0.0",
             "define": "ELDORIA_NGO"
+        },
+        {
+            "name": "com.unity.services.cloudsave",
+            "expression": "3.0.0",
+            "define": "ELDORIA_UGS_CLOUDSAVE"
         }
     ],
     "noEngineReferences": false

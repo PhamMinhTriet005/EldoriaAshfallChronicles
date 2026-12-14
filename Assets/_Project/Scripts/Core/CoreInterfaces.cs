@@ -70,4 +70,13 @@ namespace Eldoria.Core
         bool CanInteract(ulong clientId);
         void InteractServer(ulong clientId);
     }
+
+    /// <summary>
+    /// Optional velocity provider for entities without a Rigidbody2D (e.g. remote network proxies)
+    /// so predictive AI (Eq. 3.5) can lead moving remote targets accurately.
+    /// </summary>
+    public interface IMovementVelocityProvider
+    {
+        Vector2 CurrentVelocity { get; }
+    }
 }

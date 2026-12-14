@@ -50,7 +50,7 @@ namespace Eldoria.AI
             visual = gameObject.AddComponent<SpriteRenderer>();
             visual.sprite = CreateCircleSprite();
             visual.color = new Color(color.r, color.g, color.b, 0.45f);
-            M2VisualHelper.ApplySpriteSorting(visual, -5);
+            M2VisualHelper.ApplyWalkInFrontSorting(visual, 1);
             transform.localScale = Vector3.one * (r * 2f);
         }
 
@@ -65,7 +65,10 @@ namespace Eldoria.AI
             if (tickTimer <= 0f)
             {
                 tickTimer += tickInterval;
-                M2VfxHelper.PlayFlameBurst(transform.position, Mathf.Max(0.9f, radius * 0.5f));
+                if (visual != null && visual.color.g > visual.color.r * 1.4f)
+                    M2VfxHelper.PlayRootBurst(transform.position, Mathf.Max(0.9f, radius * 0.5f));
+                else
+                    M2VfxHelper.PlayFlameBurst(transform.position, Mathf.Max(0.9f, radius * 0.5f));
                 EnemyHitQuery2D.Circle(transform.position, radius, payload, knockback, requireLoS: true);
             }
 

@@ -108,6 +108,17 @@ namespace Eldoria.Combat.Inventory
         public int UnstableEmber { get; private set; }
         public int EmberSparks { get; private set; }
 
+        public int Get(CurrencyType type)
+        {
+            switch (type)
+            {
+                case CurrencyType.AshShards: return AshShards;
+                case CurrencyType.UnstableEmber: return UnstableEmber;
+                case CurrencyType.EmberSparks: return EmberSparks;
+                default: return 0;
+            }
+        }
+
         public void Add(CurrencyType type, int amount)
         {
             if (amount <= 0) return;

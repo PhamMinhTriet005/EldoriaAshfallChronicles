@@ -42,7 +42,7 @@ namespace Eldoria.AI.Dungeon
             if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
             if (sr.sprite == null) sr.sprite = CreatePortalSprite();
             sr.color = portalColor;
-            M2VisualHelper.ApplySpriteSorting(sr, 6);
+            M2VisualHelper.ApplyWalkInFrontSorting(sr, 1);
         }
 
         private void Update()

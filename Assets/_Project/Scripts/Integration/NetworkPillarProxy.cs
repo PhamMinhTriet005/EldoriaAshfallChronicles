@@ -19,8 +19,10 @@ namespace Eldoria.Integration
 
         private CircleCollider2D bodyCollider;
         private SpriteRenderer bodyRenderer;
+        private SpriteRenderer crownFireRenderer;
         private SpriteRenderer hpFillRenderer;
         private float hitFlashTimer;
+        private float fireAnimTimer;
 
         public int PillarId { get; private set; }
         public int CurrentHP { get; private set; } = 1;
@@ -50,6 +52,17 @@ namespace Eldoria.Integration
             bodyRenderer.sprite = GetPillarSprite();
             bodyRenderer.color = new Color32(0xFF, 0x6B, 0x1A, 0xFF);
             M2VisualHelper.ApplySpriteSorting(bodyRenderer, 7);
+
+            if (crownFireRenderer == null)
+            {
+                var fireGo = new GameObject("EmberCrownFire");
+                fireGo.transform.SetParent(transform, false);
+                fireGo.transform.localPosition = new Vector3(0f, 0.35f, 0f);
+                crownFireRenderer = fireGo.AddComponent<SpriteRenderer>();
+                M2VisualHelper.ApplySpriteSorting(crownFireRenderer, 8);
+                if (M2VisualAssets.Active != null && M2VisualAssets.Active.FireBrazierMedFrames != null && M2VisualAssets.Active.FireBrazierMedFrames.Length > 0)
+                    crownFireRenderer.sprite = M2VisualAssets.Active.FireBrazierMedFrames[0];
+            }
 
             if (hpFillRenderer == null)
             {
@@ -135,6 +148,22 @@ namespace Eldoria.Integration
                 hitFlashTimer -= Time.deltaTime;
                 if (hitFlashTimer <= 0f && bodyRenderer != null)
                     bodyRenderer.color = new Color32(0xFF, 0x6B, 0x1A, 0xFF);
+            }
+
+            if (crownFireRenderer != null)
+            {
+                crownFireRenderer.gameObject.SetActive(!IsDead);
+                if (!IsDead && M2VisualAssets.Active != null)
+                {
+                    Sprite[] frames = M2VisualAssets.Active.FireBrazierMedFrames;
+                    if (frames != null && frames.Length > 0)
+                    {
+                        fireAnimTimer += Time.deltaTime * 10f;
+                        Sprite frame = frames[(int)fireAnimTimer % frames.Length];
+                        if (frame != null)
+                            crownFireRenderer.sprite = frame;
+                    }
+                }
             }
         }
 

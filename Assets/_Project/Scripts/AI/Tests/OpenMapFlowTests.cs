@@ -11,6 +11,18 @@ namespace Eldoria.AI.Tests
 {
     public class OpenMapFlowTests
     {
+        [UnityTearDown]
+        public IEnumerator CleanupLoadedSandboxScene()
+        {
+            Scene active = SceneManager.GetActiveScene();
+            if (active.IsValid() && active.name == "Sandbox_M2_AI")
+            {
+                Scene fresh = SceneManager.CreateScene($"CleanAfterOpenMapTest_{System.Guid.NewGuid():N}");
+                SceneManager.SetActiveScene(fresh);
+                yield return SceneManager.UnloadSceneAsync(active);
+            }
+        }
+
         [Test]
         public void DifficultyScaler_OpenWorldRadiusMatchesGdd25Meters()
         {
@@ -107,6 +119,75 @@ namespace Eldoria.AI.Tests
             Assert.IsTrue(boot.DungeonGrid.gameObject.activeSelf);
             Assert.IsFalse(boot.OpenMapGrid.gameObject.activeSelf);
             Assert.AreEqual(ScalingMode.InstancedDungeon, DifficultyScaler.Active.Mode);
+        }
+
+        [Test]
+        public void UnstableEmberNode_UsesVisualHierarchyAndTogglesHarvestedState()
+        {
+            var go = new GameObject("TestEmberNode");
+            try
+            {
+                UnstableEmberNode node = go.AddComponent<UnstableEmberNode>();
+                Assert.IsFalse(node.IsHarvested);
+                Transform haloTr = go.transform.Find("GlowHalo");
+                Assert.IsNotNull(haloTr);
+                SpriteRenderer haloSr = haloTr.GetComponent<SpriteRenderer>();
+                SpriteRenderer mainSr = go.GetComponent<SpriteRenderer>();
+                Assert.IsNotNull(haloSr);
+                Assert.IsNotNull(mainSr);
+                Assert.IsNotNull(go.GetComponent<CircleCollider2D>());
+
+                node.ApplyHarvestedVisual(true);
+                Assert.IsFalse(haloSr.enabled);
+                Assert.Less(mainSr.color.a, 0.7f);
+
+                node.ApplyHarvestedVisual(false);
+                Assert.IsTrue(haloSr.enabled);
+                Assert.Greater(mainSr.color.a, 0.9f);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [UnityTest]
+        [Category("UnityEngineRequired")]
+        public IEnumerator OpenWorldZonePopulator_RespawnsDefeatedWorldBossAndReturnPortalIsClear()
+        {
+#if UNITY_EDITOR
+            AsyncOperation load = UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                "Assets/Scenes/Sandboxes/Sandbox_M2_AI.unity",
+                new LoadSceneParameters(LoadSceneMode.Single));
+#else
+            AsyncOperation load = SceneManager.LoadSceneAsync("Assets/Scenes/Sandboxes/Sandbox_M2_AI.unity", LoadSceneMode.Single);
+#endif
+            yield return load;
+            yield return null;
+            yield return null;
+
+            M2MapModeController mapCtrl = Object.FindAnyObjectByType<M2MapModeController>();
+            Assert.IsNotNull(mapCtrl);
+            mapCtrl.SwitchToOpenMap();
+            yield return null;
+
+            GameObject returnPortal = GameObject.Find("OpenWorld_ReturnToDungeonPortal");
+            Assert.IsNotNull(returnPortal, "Contested Frontier return portal must be spawned in West Courtyard");
+            Assert.Greater(returnPortal.transform.position.x, -3.0f, "Portal must be clear of the dead tree at (-4.5, 1.5)");
+            Assert.Greater(returnPortal.transform.position.y, 2.0f, "Portal must sit in the clear north courtyard lane");
+
+            OpenWorldZonePopulator pop = Object.FindAnyObjectByType<OpenWorldZonePopulator>();
+            Assert.IsNotNull(pop);
+            IgnisVahlAI initialBoss = pop.WorldBoss;
+            Assert.IsNotNull(initialBoss);
+
+            Object.DestroyImmediate(initialBoss.gameObject);
+            pop.TickRespawnsForTest(OpenWorldZonePopulator.WorldBossRespawnSeconds * 0.5f);
+            Assert.IsTrue(pop.WorldBoss == null || pop.WorldBoss.IsDead, "Boss should wait full cooldown before respawning");
+
+            pop.TickRespawnsForTest(OpenWorldZonePopulator.WorldBossRespawnSeconds * 0.6f);
+            Assert.IsNotNull(pop.WorldBoss, "World Boss Ignis-Vahl must respawn once cooldown expires");
+            Assert.IsFalse(pop.WorldBoss.IsDead);
         }
     }
 }

@@ -39,6 +39,17 @@ namespace Eldoria.AI
             PrimaryTarget = target;
         }
 
+        public Transform ResolveBestTarget()
+        {
+            if (PrimaryTarget == null) return null;
+            if (!EnemyBase.IsValidPlayerTarget(PrimaryTarget))
+            {
+                PrimaryTarget = null;
+                return null;
+            }
+            return PrimaryTarget;
+        }
+
         public void ClearAggro()
         {
             PrimaryTarget = null;

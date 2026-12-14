@@ -84,9 +84,11 @@ namespace Eldoria.Gameplay
 
         private void Update()
         {
+            float cdRate = combatant != null ? Mathf.Clamp(combatant.ExternalCooldownRateMultiplier, 0.5f, 2.0f) : 1f;
+            float dt = Time.deltaTime * cdRate;
             for (int i = 0; i < SlotCount; i++)
             {
-                if (cooldowns[i] > 0f) cooldowns[i] -= Time.deltaTime;
+                if (cooldowns[i] > 0f) cooldowns[i] -= dt;
             }
         }
 

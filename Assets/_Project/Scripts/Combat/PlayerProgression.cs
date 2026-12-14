@@ -83,7 +83,7 @@ namespace Eldoria.Combat
                 {
                     wasSoulBound = true;
                     SoulBindingUnlocked?.Invoke();
-                    CombatEvents.RaiseStatusBanner("Level 15 Reached: Soul-Binding Hybrid Class Unlocked! (Press F3 for Hellblade)");
+                    CombatEvents.RaiseStatusBanner("Level 15 Reached: Soul-Binding Fusion Available! Visit Archon Soryu in Sanctuary (Optional)");
                 }
             }
 

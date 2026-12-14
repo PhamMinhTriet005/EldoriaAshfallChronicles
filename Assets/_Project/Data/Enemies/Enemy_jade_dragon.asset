@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f57fdbcec1535ced81de5c83b5b1670a, type: 3}
+  m_Name: Enemy_jade_dragon
+  m_EditorClassIdentifier: Eldoria.AI::Eldoria.AI.EnemyDefinition
+  Data:
+    Id: jade_dragon
+    DisplayName: Seiryu, the Jade Maelstrom
+    Tier: 3
+    Role: 6
+    BaseHP: 7800
+    BaseATK: 64
+    Armor: 60
+    ElementalResistance: 55
+    MoveSpeed: 4.25
+    Mass: Infinity
+    Tenacity: 1
+    MaxPoise: 200
+    AggroRange: 20
+    AttackRange: 3.8
+    AttackCooldown: 1.55
+    TelegraphTime: 0.7
+    PoiseDamage: 5
+    KnockbackImpulse: 14
+    PrimaryDamageType: 2
+    ZoneLevel: 6
+    XpReward: 1800
+    Scale: 1.35
+    LootTable:
+      Id: loot_tier4_boss
+      GearDropChance: 1
+      MinGearDrops: 2
+      MaxGearDrops: 3
+      CommonWeight: 0
+      MagicWeight: 14
+      RareWeight: 52
+      EmberForgedWeight: 28
+      PrismaticWeight: 6
+      MinAshShards: 45
+      MaxAshShards: 75
+      UnstableEmberChance: 1
+      MinUnstableEmber: 20
+      MaxUnstableEmber: 35
+      PotionOrbChance: 1
+  LootTableAsset: {fileID: 0}
+  Sprite: {fileID: 21300000, guid: 3277ef8bb281e9a4aa3d86a63bdde67c, type: 3}

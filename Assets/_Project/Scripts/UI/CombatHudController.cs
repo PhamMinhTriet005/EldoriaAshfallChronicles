@@ -63,6 +63,8 @@ namespace Eldoria.UI
         [SerializeField] private Text zoneTimerText;
         [SerializeField] private Text pvpBadgeText;
         [SerializeField] private Text partyRosterText;
+        [SerializeField] private Text sessionModeBadgeText;
+        [SerializeField] private Image sessionModeBadgeBg;
 
         [Header("Boss Bar")]
         [SerializeField] private GameObject bossBarRoot;
@@ -97,6 +99,9 @@ namespace Eldoria.UI
         private bool wasChatFocusedLastFrame;
         private int lastSubmitFrame = -1;
         private bool pendingScrollToBottom;
+        private NetworkSessionController cachedSessionController;
+        private ScreenFlowController cachedScreenFlow;
+        private string lastSessionBadgeLabel;
 
         public ScrollRect ChatScrollRect => chatScrollRect;
 
@@ -140,6 +145,7 @@ namespace Eldoria.UI
             bossPoiseFillImage = bossPoise;
             bossTitleText = bossTitle;
             chatLogText = chatLog;
+            chatScrollRect = chatLog != null ? chatLog.GetComponentInParent<ScrollRect>(true) : null;
             if (chatInputField != null && chatInputField != chatInput)
                 chatInputField.onSubmit.RemoveListener(HandleChatSubmit);
 
@@ -278,6 +284,18 @@ namespace Eldoria.UI
             RebuildChatLog(forceScrollToBottom: true);
         }
 
+        public void ConfigureChatScrollRect(ScrollRect scrollRect)
+        {
+            chatScrollRect = scrollRect;
+        }
+
+        public void ConfigureSessionBadge(Text badgeText, Image badgeBg)
+        {
+            sessionModeBadgeText = badgeText;
+            sessionModeBadgeBg = badgeBg;
+            lastSessionBadgeLabel = null;
+        }
+
         private void LateUpdate()
         {
             if (pendingScrollToBottom && chatScrollRect != null)
@@ -286,6 +304,10 @@ namespace Eldoria.UI
                 Canvas.ForceUpdateCanvases();
                 if (chatLogText != null)
                     LayoutRebuilder.ForceRebuildLayoutImmediate(chatLogText.rectTransform);
+                if (chatScrollRect.viewport != null)
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(chatScrollRect.viewport);
+                LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)chatScrollRect.transform);
+                Canvas.ForceUpdateCanvases();
                 chatScrollRect.verticalNormalizedPosition = 0f;
             }
         }
@@ -563,6 +585,74 @@ namespace Eldoria.UI
                 else
                     pvpBadgeText.text = pvpController.IsPvPEnabled ? "PvP: ON" : "PvP: OFF";
             }
+
+            RefreshSessionBadge();
+        }
+
+        private void RefreshSessionBadge()
+        {
+            if (sessionModeBadgeText == null)
+                return;
+
+            if (cachedSessionController == null)
+                cachedSessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+            if (cachedScreenFlow == null)
+                cachedScreenFlow = FindFirstObjectByType<ScreenFlowController>(FindObjectsInactive.Include);
+
+            string label;
+            Color bgColor;
+            Color textColor;
+
+            if (cachedScreenFlow != null && cachedScreenFlow.IsTutorialSimulationActive)
+            {
+                label = "TUTORIAL";
+                bgColor = new Color(0.24f, 0.17f, 0.06f, 0.96f);
+                textColor = new Color(0.98f, 0.80f, 0.36f, 1f);
+            }
+            else if (cachedSessionController != null && cachedSessionController.IsConnectedToOfficialDedicatedServer)
+            {
+                label = "OFFICIAL SERVER";
+                bgColor = new Color(0.08f, 0.16f, 0.24f, 0.96f);
+                textColor = new Color(0.55f, 0.86f, 1f, 1f);
+            }
+            else if (cachedSessionController != null && cachedSessionController.IsConnectedToCustomDedicatedServer)
+            {
+                label = $"CUSTOM · {cachedSessionController.CurrentAddress}";
+                bgColor = new Color(0.08f, 0.20f, 0.16f, 0.96f);
+                textColor = new Color(0.45f, 0.94f, 0.72f, 1f);
+            }
+            else if (cachedSessionController != null && cachedSessionController.IsP2POrRelaySession)
+            {
+                if (cachedSessionController.IsServer)
+                {
+                    label = string.IsNullOrEmpty(cachedSessionController.ActiveJoinCode)
+                        ? "P2P HOST"
+                        : $"HOST · {cachedSessionController.ActiveJoinCode}";
+                    bgColor = new Color(0.22f, 0.16f, 0.06f, 0.96f);
+                    textColor = new Color(0.96f, 0.80f, 0.34f, 1f);
+                }
+                else
+                {
+                    label = "P2P CO-OP";
+                    bgColor = new Color(0.10f, 0.14f, 0.24f, 0.96f);
+                    textColor = new Color(0.64f, 0.82f, 1f, 1f);
+                }
+            }
+            else
+            {
+                label = "SOLO OFFLINE";
+                bgColor = new Color(0.11f, 0.12f, 0.16f, 0.94f);
+                textColor = new Color(0.76f, 0.79f, 0.84f, 1f);
+            }
+
+            if (string.Equals(lastSessionBadgeLabel, label, System.StringComparison.Ordinal))
+                return;
+
+            lastSessionBadgeLabel = label;
+            sessionModeBadgeText.text = label;
+            sessionModeBadgeText.color = textColor;
+            if (sessionModeBadgeBg != null)
+                sessionModeBadgeBg.color = bgColor;
         }
 
         private void RefreshSkillKeyLabels()
@@ -879,7 +969,7 @@ namespace Eldoria.UI
                 return;
 
             if (chatScrollRect == null)
-                chatScrollRect = chatLogText.GetComponentInParent<ScrollRect>();
+                chatScrollRect = chatLogText.GetComponentInParent<ScrollRect>(true);
 
             if (chatScrollRect != null)
             {
@@ -973,6 +1063,9 @@ namespace Eldoria.UI
             text.alignment = TextAnchor.UpperLeft;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.supportRichText = true;
+            text.fontSize = Mathf.Max(text.fontSize, 14);
+            text.lineSpacing = Mathf.Max(text.lineSpacing, 1.08f);
             text.raycastTarget = false;
 
             ContentSizeFitter fitter = text.GetComponent<ContentSizeFitter>();
@@ -989,9 +1082,16 @@ namespace Eldoria.UI
 
             EnsureChatScrollSetup();
 
+            bool contentFitsViewport = chatScrollRect == null
+                || chatScrollRect.viewport == null
+                || chatLogText.rectTransform.rect.height <= chatScrollRect.viewport.rect.height + 2f;
             bool wasAtBottom = forceScrollToBottom
-                || chatScrollRect == null
-                || chatScrollRect.verticalNormalizedPosition <= 0.08f;
+                || contentFitsViewport
+                || chatScrollRect.verticalNormalizedPosition <= 0.15f;
+
+            ulong localClientId = playerAvatar != null
+                ? playerAvatar.NetworkOwnerClientId
+                : CoreInterfaceBridge.GetLocalClientIdOrDefault();
 
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < cachedMessages.Count; i++)
@@ -1000,10 +1100,28 @@ namespace Eldoria.UI
                 if (activeChannel != ChatChannel.All && msg.Channel != activeChannel && msg.SenderName != "System")
                     continue;
 
-                string targetPart = msg.Channel == ChatChannel.Whisper && !string.IsNullOrEmpty(msg.TargetName)
-                    ? $" -> {msg.TargetName}"
+                string channelHex = msg.Channel switch
+                {
+                    ChatChannel.Zone => "#63C7FF",
+                    ChatChannel.Party => "#72E894",
+                    ChatChannel.Whisper => "#E892FF",
+                    _ => "#AEB8C9"
+                };
+
+                bool isSystem = string.Equals(msg.SenderName, "System", System.StringComparison.Ordinal);
+                bool isLocal = !isSystem && msg.SenderClientId == localClientId;
+                string senderHex = isSystem ? "#F4C430" : (isLocal ? "#FFD166" : "#64DCFF");
+                string bodyHex = isSystem ? "#DFD2AC" : (msg.Channel == ChatChannel.Whisper ? "#F4DCFF" : "#F3EFE6");
+
+                string safeSender = SanitizeRichText(string.IsNullOrEmpty(msg.SenderName) ? "Ashborn" : msg.SenderName);
+                string safeTarget = SanitizeRichText(msg.TargetName);
+                string safeBody = SanitizeRichText(msg.Body);
+
+                string targetPart = msg.Channel == ChatChannel.Whisper && !string.IsNullOrEmpty(safeTarget)
+                    ? $" <color=#C9A8FF>-> {safeTarget}</color>"
                     : string.Empty;
-                sb.AppendLine($"[{msg.Channel}] {msg.SenderName}{targetPart}: {msg.Body}");
+
+                sb.AppendLine($"<color={channelHex}>[{msg.Channel}]</color> <color={senderHex}><b>{safeSender}</b></color>{targetPart}: <color={bodyHex}>{safeBody}</color>");
             }
             chatLogText.text = sb.ToString().TrimEnd('\r', '\n');
 
@@ -1011,12 +1129,21 @@ namespace Eldoria.UI
             {
                 Canvas.ForceUpdateCanvases();
                 LayoutRebuilder.ForceRebuildLayoutImmediate(chatLogText.rectTransform);
+                if (chatScrollRect.viewport != null)
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(chatScrollRect.viewport);
                 if (wasAtBottom)
                 {
                     chatScrollRect.verticalNormalizedPosition = 0f;
                     pendingScrollToBottom = true;
                 }
             }
+        }
+
+        private static string SanitizeRichText(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return string.Empty;
+            return value.Replace('<', '‹').Replace('>', '›');
         }
 
         private void EnsureSolidBarSprites()

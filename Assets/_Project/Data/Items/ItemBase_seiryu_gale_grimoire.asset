@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 18bf58aba1315f6c82de6e07c1c319b7, type: 3}
+  m_Name: ItemBase_seiryu_gale_grimoire
+  m_EditorClassIdentifier: Eldoria.Combat::Eldoria.Combat.Loot.ItemBaseDefinition
+  Data:
+    Id: seiryu_gale_grimoire
+    BaseName: Seiryu's Gale Grimoire
+    Slot: 0
+    Category: 3
+    MinBaseDamage: 27
+    MaxBaseDamage: 35
+    AttackSpeed: 1.35
+    BaseArmor: 0
+    BaseHP: 0
+    BaseFireDamagePercent: 16
+    BaseCritChancePercent: 0
+    BasePoiseBonusPercent: 0
+    ForceRarity: 1
+    ForcedRarity: 3
+    UniqueModifier: 1
+    UniqueDescription: 'Unique: Fireballs split into 3 projectiles on impact.'
+    IconResourceKey: BookWind
+  Icon: {fileID: 2691710865796840110, guid: c5ce70636fa7b7a43ba3b7cd56ec9d20, type: 3}

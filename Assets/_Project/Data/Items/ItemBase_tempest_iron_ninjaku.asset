@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 18bf58aba1315f6c82de6e07c1c319b7, type: 3}
+  m_Name: ItemBase_tempest_iron_ninjaku
+  m_EditorClassIdentifier: Eldoria.Combat::Eldoria.Combat.Loot.ItemBaseDefinition
+  Data:
+    Id: tempest_iron_ninjaku
+    BaseName: Tempest Iron Ninjaku
+    Slot: 0
+    Category: 4
+    MinBaseDamage: 20
+    MaxBaseDamage: 27
+    AttackSpeed: 1.55
+    BaseArmor: 0
+    BaseHP: 0
+    BaseFireDamagePercent: 0
+    BaseCritChancePercent: 11
+    BasePoiseBonusPercent: 0
+    ForceRarity: 0
+    ForcedRarity: 0
+    UniqueModifier: 0
+    UniqueDescription: 
+    IconResourceKey: Ninjaku
+  Icon: {fileID: 3091302762383667522, guid: f0c2714fe1bb0fc419bd2d173acef086, type: 3}

@@ -9,7 +9,8 @@
         "Eldoria.Audio",
         "Eldoria.UI",
         "Unity.Netcode.Runtime",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [
         "Editor"

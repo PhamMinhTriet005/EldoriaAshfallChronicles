@@ -31,7 +31,7 @@ namespace Eldoria.AI.Tests
         public void ItemCatalog_IncludesAllGddTable43AndExpandedWeaponBases()
         {
             List<ItemBaseData> items = ItemCatalogFactory.CreateDefaultItemCatalog();
-            Assert.GreaterOrEqual(items.Count, 15);
+            Assert.GreaterOrEqual(items.Count, 31);
             for (int i = 0; i < items.Count; i++)
             {
                 Assert.IsFalse(string.IsNullOrEmpty(items[i].IconResourceKey), $"Item {items[i].Id} must declare IconResourceKey");
@@ -39,6 +39,11 @@ namespace Eldoria.AI.Tests
             Assert.IsTrue(items.Exists(b => b.Id == "staff_eternal_pyre" && b.UniqueModifier == UniqueModifierId.EternalPyreFireballSplit));
             Assert.IsTrue(items.Exists(b => b.Id == "ashforged_battleaxe" && b.IconResourceKey == "Axe"));
             Assert.IsTrue(items.Exists(b => b.Id == "ember_katana" && b.IconResourceKey == "Katana"));
+            Assert.IsTrue(items.Exists(b => b.Id == "stormveil_sky_lance" && b.IconResourceKey == "Lance"));
+            Assert.IsTrue(items.Exists(b => b.Id == "celestial_prism_blade" && b.ForcedRarity == ItemRarity.Prismatic && b.IconResourceKey == "MagicSword"));
+            Assert.IsTrue(items.Exists(b => b.Id == "ryujin_storm_regalia" && b.ForcedRarity == ItemRarity.Prismatic && b.IconResourceKey == "ArmorGold"));
+            Assert.IsTrue(items.Exists(b => b.Id == "seiryu_jade_crown" && b.ForcedRarity == ItemRarity.Prismatic && b.IconResourceKey == "TiaraJewelPurple"));
+            Assert.IsTrue(items.Exists(b => b.Id == "infinity_prism_ring" && b.ForcedRarity == ItemRarity.Prismatic && b.IconResourceKey == "RingJewelPurple"));
         }
 
         [Test]

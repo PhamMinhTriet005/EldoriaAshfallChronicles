@@ -26,6 +26,7 @@ namespace Eldoria.Integration
 
     public enum MinimapMarkerKind
     {
+        PartyTeammate,
         Ally,
         AllyPvpHostile,
         Enemy,
@@ -67,7 +68,8 @@ namespace Eldoria.Integration
         private static readonly Color GridLineColor = new Color(0.45f, 0.38f, 0.22f, 0.20f);
 
         private static readonly Color PlayerColor = new Color(1.00f, 0.92f, 0.45f, 1f);
-        private static readonly Color AllyColor = new Color(0.32f, 0.88f, 0.62f, 1f);
+        private static readonly Color PartyTeammateColor = new Color(0.22f, 1.00f, 0.56f, 1f);
+        private static readonly Color AllyColor = new Color(0.45f, 0.72f, 0.92f, 1f);
         private static readonly Color AllyHostileColor = new Color(1.00f, 0.52f, 0.24f, 1f);
         private static readonly Color EnemyColor = new Color(0.88f, 0.28f, 0.28f, 1f);
         private static readonly Color EliteColor = new Color(0.84f, 0.42f, 1.00f, 1f);
@@ -474,6 +476,7 @@ namespace Eldoria.Integration
                 {
                     ZoneId.ForgottenCrypt => SandboxMapMode.ForgottenCryptDungeon,
                     ZoneId.ContestedFrontier => SandboxMapMode.ContestedFrontierOpenMap,
+                    ZoneId.StormveilSanctum => SandboxMapMode.StormveilSanctum,
                     _ => SandboxMapMode.EntranceHub
                 };
             }
@@ -549,14 +552,34 @@ namespace Eldoria.Integration
                 cachedTerrainTexture = null;
             }
 
-            if (mode == SandboxMapMode.EntranceHub)
+            if (mode == SandboxMapMode.TutorialArena)
             {
-                BakeStaticBoxTerrain(new Rect(-9f, -7f, 18f, 14f));
+                BakeStaticBoxTerrain(new Rect(-10f, -7.5f, 20f, 15f));
                 return;
             }
 
             Grid targetGrid = null;
-            if (m2Bootstrap != null)
+            if (mode == SandboxMapMode.EntranceHub)
+            {
+                M2EntranceHubBuilder hubBuilder = FindAnyObjectByType<M2EntranceHubBuilder>(FindObjectsInactive.Include);
+                targetGrid = hubBuilder != null ? hubBuilder.HubGrid : null;
+                if (targetGrid == null)
+                {
+                    BakeStaticBoxTerrain(new Rect(-18f, -14f, 36f, 28f));
+                    return;
+                }
+            }
+            else if (mode == SandboxMapMode.StormveilSanctum)
+            {
+                M2StormveilSanctumBuilder stormveil = FindAnyObjectByType<M2StormveilSanctumBuilder>(FindObjectsInactive.Include);
+                targetGrid = stormveil != null ? stormveil.StormveilGrid : null;
+                if (targetGrid == null)
+                {
+                    BakeStaticBoxTerrain(new Rect(-70f, -60f, 140f, 120f));
+                    return;
+                }
+            }
+            else if (m2Bootstrap != null)
             {
                 targetGrid = mode == SandboxMapMode.ContestedFrontierOpenMap
                     ? m2Bootstrap.OpenMapGrid
@@ -573,6 +596,7 @@ namespace Eldoria.Integration
             Tilemap bossGroundMap = FindTilemap(targetGrid, "Ground_Boss");
             Tilemap collisionMap = FindTilemap(targetGrid, "Collision");
             Tilemap waterMap = FindTilemap(targetGrid, "Water");
+            Tilemap bridgeMap = FindTilemap(targetGrid, "Bridges");
 
             if (groundMap == null && bossGroundMap == null && collisionMap == null)
             {
@@ -597,9 +621,12 @@ namespace Eldoria.Integration
 
             Color32[] pixels = new Color32[w * h];
             Color32 emptyCol = new Color32(0, 0, 0, 0);
-            Color32 floorCol = new Color32(28, 35, 48, 235);
-            Color32 bossFloorCol = new Color32(46, 28, 34, 240);
-            Color32 waterCol = new Color32(14, 38, 56, 225);
+            Color32 floorCol = mode == SandboxMapMode.StormveilSanctum
+                ? new Color32(34, 62, 36, 235)
+                : new Color32(28, 35, 48, 235);
+            Color32 bossFloorCol = new Color32(56, 44, 38, 240);
+            Color32 bridgeCol = new Color32(138, 92, 52, 245);
+            Color32 waterCol = new Color32(24, 92, 118, 230);
             Color32 wallCol = new Color32(84, 72, 54, 250);
 
             for (int y = 0; y < h; y++)
@@ -611,18 +638,21 @@ namespace Eldoria.Integration
                     var cell = new Vector3Int(cx, cy, 0);
 
                     bool hasWall = collisionMap != null && collisionMap.HasTile(cell);
+                    bool hasBridge = bridgeMap != null && bridgeMap.HasTile(cell);
                     bool hasBossFloor = bossGroundMap != null && bossGroundMap.HasTile(cell);
                     bool hasGround = groundMap != null && groundMap.HasTile(cell);
                     bool hasWater = waterMap != null && waterMap.HasTile(cell);
 
                     if (hasWall)
                         pixels[y * w + x] = wallCol;
+                    else if (hasBridge)
+                        pixels[y * w + x] = bridgeCol;
                     else if (hasBossFloor)
                         pixels[y * w + x] = bossFloorCol;
-                    else if (hasGround)
-                        pixels[y * w + x] = floorCol;
                     else if (hasWater)
                         pixels[y * w + x] = waterCol;
+                    else if (hasGround)
+                        pixels[y * w + x] = floorCol;
                     else
                         pixels[y * w + x] = emptyCol;
                 }
@@ -798,15 +828,15 @@ namespace Eldoria.Integration
                 if (av == null || !av.IsRemoteProxy || !av.IsNetworkSpawned || av.CurrentZone != activeZone)
                     continue;
 
-                bool hostile = localPvp && av.PvPEnabled && av.Faction != localFaction;
+                MinimapMarkerKind kind = ClassifyRemotePlayerMarker(av, NetworkPlayerAvatar.LocalInstance, localPvp, localFaction);
                 PlaceMarker(
                     entityPool[activeEntityCount++],
                     av.transform.position,
                     centerPos,
                     radius,
                     vpSize,
-                    hostile ? MinimapMarkerKind.AllyPvpHostile : MinimapMarkerKind.Ally,
-                    clampToEdge: true);
+                    kind,
+                    clampToEdge: kind == MinimapMarkerKind.PartyTeammate || kind == MinimapMarkerKind.AllyPvpHostile);
             }
 
             // 3. Enemies & Bosses (Client uses NetworkEnemyProxy; Host/Solo uses EnemyBase)
@@ -903,11 +933,17 @@ namespace Eldoria.Integration
                     slot.Icon.color = WithAlpha(EnemyColor, alpha);
                     if (slot.Ring != null) slot.Ring.enabled = false;
                     break;
+                case MinimapMarkerKind.PartyTeammate:
+                    slot.Rect.sizeDelta = new Vector2(10f, 10f);
+                    slot.Icon.sprite = circleSprite;
+                    slot.Icon.color = WithAlpha(PartyTeammateColor, alpha);
+                    if (slot.Ring != null) slot.Ring.enabled = true;
+                    break;
                 case MinimapMarkerKind.Ally:
-                    slot.Rect.sizeDelta = new Vector2(8.5f, 8.5f);
+                    slot.Rect.sizeDelta = new Vector2(7.5f, 7.5f);
                     slot.Icon.sprite = circleSprite;
                     slot.Icon.color = WithAlpha(AllyColor, alpha);
-                    if (slot.Ring != null) slot.Ring.enabled = true;
+                    if (slot.Ring != null) slot.Ring.enabled = false;
                     break;
                 case MinimapMarkerKind.AllyPvpHostile:
                     slot.Rect.sizeDelta = new Vector2(9f, 9f);
@@ -952,6 +988,29 @@ namespace Eldoria.Integration
                     if (slot.Ring != null) slot.Ring.enabled = false;
                     break;
             }
+        }
+
+        public static MinimapMarkerKind ClassifyRemotePlayerMarker(
+            NetworkPlayerAvatar remote,
+            NetworkPlayerAvatar local,
+            bool localPvp,
+            FactionType localFaction)
+        {
+            if (RemoteAllyVisualController.IsTeammateAvatar(remote, local))
+                return MinimapMarkerKind.PartyTeammate;
+            bool hostile = localPvp && remote != null && remote.PvPEnabled && remote.Faction != localFaction;
+            return hostile ? MinimapMarkerKind.AllyPvpHostile : MinimapMarkerKind.Ally;
+        }
+
+        public static MinimapMarkerKind ClassifyRemotePlayerMarkerForTest(
+            GameObject remoteGo,
+            GameObject localGo,
+            bool localPvp,
+            FactionType localFaction)
+        {
+            NetworkPlayerAvatar remote = remoteGo != null ? remoteGo.GetComponent<NetworkPlayerAvatar>() : null;
+            NetworkPlayerAvatar local = localGo != null ? localGo.GetComponent<NetworkPlayerAvatar>() : null;
+            return ClassifyRemotePlayerMarker(remote, local, localPvp, localFaction);
         }
 
         private IReadOnlyList<NetworkPlayerAvatar> ResolveAvatarsList()

@@ -5,6 +5,7 @@ using Eldoria.UI;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace Eldoria.M3.Tests
 {
@@ -384,6 +385,574 @@ namespace Eldoria.M3.Tests
             finally
             {
                 Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void NetworkSessionController_ValidateAccountCredentials_EnforcesUnityRules()
+        {
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("ab", "ValidPass1!", out _));
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("player_1", "short1!", out _));
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("player_1", "lowercaseonly1!", out _));
+            Assert.IsFalse(NetworkSessionController.ValidateAccountCredentials("player_1", "NoSymbol123", out _));
+            Assert.IsTrue(NetworkSessionController.ValidateAccountCredentials("player_1", "Eldoria#2026", out _));
+        }
+
+        [Test]
+        public void NetworkSessionController_CanEnterZoneForMode_LocksOpenMapOffline()
+        {
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.SanctuaryOfCinders, isOnlineSessionActive: false));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ForgottenCrypt, isOnlineSessionActive: false));
+            Assert.IsFalse(NetworkSessionController.CanEnterZoneForMode(ZoneId.ContestedFrontier, isOnlineSessionActive: false));
+
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.SanctuaryOfCinders, isOnlineSessionActive: true));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ForgottenCrypt, isOnlineSessionActive: true));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ContestedFrontier, isOnlineSessionActive: true));
+        }
+
+        [Test]
+        public void NetworkSessionController_ParseDedicatedServerArgs_ExtractsFlagsPortAndZone()
+        {
+            NetworkSessionController.ParseDedicatedServerArgs(
+                new[] { "./EldoriaServer", "-batchmode", "--server", "--port", "7788", "--zone=frontier" },
+                out bool isSrv,
+                out ushort port,
+                out ZoneId zone);
+            Assert.IsTrue(isSrv);
+            Assert.That(port, Is.EqualTo(7788));
+            Assert.That(zone, Is.EqualTo(ZoneId.ContestedFrontier));
+
+            NetworkSessionController.ParseDedicatedServerArgs(
+                new[] { "./EldoriaServer", "-server", "--port=9001", "--zone", "crypt" },
+                out bool isSrv2,
+                out ushort port2,
+                out ZoneId zone2);
+            Assert.IsTrue(isSrv2);
+            Assert.That(port2, Is.EqualTo(9001));
+            Assert.That(zone2, Is.EqualTo(ZoneId.ForgottenCrypt));
+
+            NetworkSessionController.ParseDedicatedServerArgs(
+                new[] { "./EldoriaServer", "-batchmode", "--server", "--port=7790", "--zone=stormveil" },
+                out bool isSrv4,
+                out ushort port4,
+                out ZoneId zone4,
+                out bool explicitZone4);
+            Assert.IsTrue(isSrv4);
+            Assert.IsTrue(explicitZone4);
+            Assert.That(port4, Is.EqualTo(7790));
+            Assert.That(zone4, Is.EqualTo(ZoneId.StormveilSanctum));
+
+            NetworkSessionController.ParseDedicatedServerArgs(
+                new[] { "./EldoriaGame" },
+                out bool isSrv3,
+                out ushort port3,
+                out ZoneId zone3,
+                out bool explicitZone3);
+#if UNITY_SERVER && !UNITY_EDITOR
+            Assert.IsTrue(isSrv3);
+#else
+            Assert.IsFalse(isSrv3);
+#endif
+            Assert.IsFalse(explicitZone3);
+            Assert.That(port3, Is.EqualTo(NetworkSessionController.DefaultPort));
+            Assert.That(zone3, Is.EqualTo(ZoneId.SanctuaryOfCinders));
+        }
+
+        [Test]
+        public void NetworkPlayerAvatar_DispatchHelpers_ForwardWorldEventsCleanly()
+        {
+            int enemySyncs = 0;
+            int banners = 0;
+            string lastBanner = null;
+            System.Action<NetworkEnemySnapshotBatch> onEnemies = _ => enemySyncs++;
+            System.Action<string> onBanner = msg =>
+            {
+                banners++;
+                lastBanner = msg;
+            };
+
+            NetworkPlayerAvatar.NetworkEnemiesSynced += onEnemies;
+            NetworkPlayerAvatar.NetworkStatusBannerReceived += onBanner;
+            try
+            {
+                NetworkPlayerAvatar.DispatchEnemiesSynced(new NetworkEnemySnapshotBatch { ClearedZoneMask = 3 });
+                NetworkPlayerAvatar.DispatchStatusBannerReceived("Server Online");
+                Assert.That(enemySyncs, Is.EqualTo(1));
+                Assert.That(banners, Is.EqualTo(1));
+                Assert.That(lastBanner, Is.EqualTo("Server Online"));
+            }
+            finally
+            {
+                NetworkPlayerAvatar.NetworkEnemiesSynced -= onEnemies;
+                NetworkPlayerAvatar.NetworkStatusBannerReceived -= onBanner;
+            }
+        }
+
+        [Test]
+        public void NetworkSessionController_OfficialDedicatedEndpoint_AndForceServerSceneFlagWork()
+        {
+            Assert.That(NetworkSessionController.OfficialDedicatedAddress, Is.EqualTo("54.251.70.63"));
+            Assert.That(NetworkSessionController.OfficialDedicatedPort, Is.EqualTo(7777));
+
+            var go = new GameObject("DedicatedConfigTest", typeof(NetworkSessionController));
+            try
+            {
+                var session = go.GetComponent<NetworkSessionController>();
+                Assert.That(session.OfficialServerAddress, Is.EqualTo("54.251.70.63"));
+                Assert.That(session.OfficialServerPort, Is.EqualTo(7777));
+
+                session.ConfigureDedicatedServerScene(forceDedicated: true);
+                Assert.IsTrue(session.ForceDedicatedServerScene);
+                Assert.IsTrue(session.IsDedicatedServerMode);
+
+                session.ConfigureDedicatedServerScene(forceDedicated: false);
+                Assert.IsFalse(session.ForceDedicatedServerScene);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void AccountSaveRepository_RosterEnforcesMax3Slots_CreateSelectDelete()
+        {
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "EldoriaRosterTest_" + System.Guid.NewGuid().ToString("N"));
+            AccountSaveRepository.OverrideLocalSaveDirectoryForTests = tempDir;
+            AccountSaveRepository.ClearActiveProfile();
+            try
+            {
+                AccountSaveRepository.LoadForAccountAsync("acc_roster_1", "TrietTester").GetAwaiter().GetResult();
+
+                PlayerSaveProfile c1 = AccountSaveRepository.CreateCharacterAsync("HeroOne", CharacterClassType.AshWarden, FactionType.AshesOrder).GetAwaiter().GetResult();
+                PlayerSaveProfile c2 = AccountSaveRepository.CreateCharacterAsync("HeroTwo", CharacterClassType.FlameWeaver, FactionType.EmberVanguard).GetAwaiter().GetResult();
+                PlayerSaveProfile c3 = AccountSaveRepository.CreateCharacterAsync("HeroThree", CharacterClassType.Hellblade, FactionType.AshesOrder).GetAwaiter().GetResult();
+                PlayerSaveProfile c4 = AccountSaveRepository.CreateCharacterAsync("HeroFour", CharacterClassType.AshWarden, FactionType.AshesOrder).GetAwaiter().GetResult();
+
+                Assert.IsNotNull(c1);
+                Assert.IsNotNull(c2);
+                Assert.IsNotNull(c3);
+                Assert.IsNull(c4, "Roster must strictly enforce MaxCharacterSlots = 3");
+                Assert.That(AccountSaveRepository.Characters.Count, Is.EqualTo(3));
+                Assert.That(c3.Level, Is.EqualTo(15), "New Hellblade character must start at Soul-Bound Lv.15");
+
+                Assert.IsTrue(AccountSaveRepository.SelectCharacter(1));
+                Assert.That(AccountSaveRepository.SelectedCharacterIndex, Is.EqualTo(1));
+                Assert.AreSame(c2, AccountSaveRepository.ActiveProfile);
+
+                Assert.IsTrue(AccountSaveRepository.DeleteCharacterAsync(1).GetAwaiter().GetResult());
+                Assert.That(AccountSaveRepository.Characters.Count, Is.EqualTo(2));
+
+                // Reload from local v2 JSON backup to confirm persistence
+                AccountSaveRepository.ClearActiveProfile();
+                AccountSaveRepository.LoadForAccountAsync("acc_roster_1", "TrietTester").GetAwaiter().GetResult();
+                Assert.That(AccountSaveRepository.Characters.Count, Is.EqualTo(2));
+                Assert.That(AccountSaveRepository.Characters[0].DisplayName, Is.EqualTo("HeroOne"));
+                Assert.That(AccountSaveRepository.Characters[1].DisplayName, Is.EqualTo("HeroThree"));
+            }
+            finally
+            {
+                AccountSaveRepository.ClearActiveProfile();
+                AccountSaveRepository.OverrideLocalSaveDirectoryForTests = null;
+                if (System.IO.Directory.Exists(tempDir))
+                    System.IO.Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void AccountSaveRepository_MigratesLegacyV1ProfileIntoSlot0()
+        {
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "EldoriaMigrationTest_" + System.Guid.NewGuid().ToString("N"));
+            AccountSaveRepository.OverrideLocalSaveDirectoryForTests = tempDir;
+            AccountSaveRepository.ClearActiveProfile();
+            try
+            {
+                var legacy = new PlayerSaveProfile
+                {
+                    Version = 1,
+                    HasSavedCharacter = true,
+                    SavedAtUtcTicks = System.DateTime.UtcNow.Ticks,
+                    AccountPlayerId = "acc_legacy_v1",
+                    Username = "trietdeptrai",
+                    DisplayName = "trietdeptrai",
+                    ClassType = (int)CharacterClassType.Hellblade,
+                    Faction = (int)FactionType.EmberVanguard,
+                    Level = 15,
+                    AshShards = 350,
+                    UnstableEmber = 120
+                };
+                System.IO.Directory.CreateDirectory(tempDir);
+                System.IO.File.WriteAllText(AccountSaveRepository.GetLocalBackupPath("acc_legacy_v1"), AccountSaveRepository.SerializeProfile(legacy));
+
+                PlayerSaveProfile loaded = AccountSaveRepository.LoadForAccountAsync("acc_legacy_v1", "trietdeptrai").GetAwaiter().GetResult();
+                Assert.IsNotNull(loaded);
+                Assert.That(AccountSaveRepository.Characters.Count, Is.EqualTo(1));
+                Assert.That(loaded.DisplayName, Is.EqualTo("trietdeptrai"));
+                Assert.That(loaded.ClassType, Is.EqualTo((int)CharacterClassType.Hellblade));
+                Assert.That(loaded.Level, Is.EqualTo(15));
+                Assert.That(loaded.AshShards, Is.EqualTo(350));
+                Assert.IsFalse(string.IsNullOrEmpty(loaded.CharacterId));
+            }
+            finally
+            {
+                AccountSaveRepository.ClearActiveProfile();
+                AccountSaveRepository.OverrideLocalSaveDirectoryForTests = null;
+                if (System.IO.Directory.Exists(tempDir))
+                    System.IO.Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void NetworkSessionController_CanEnterZoneForMode_AllowsOfflineOpenMapWhenSelfHostEnabled()
+        {
+            Assert.IsFalse(NetworkSessionController.CanEnterZoneForMode(ZoneId.ContestedFrontier, isOnlineSessionActive: false));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.ContestedFrontier, isOnlineSessionActive: false, allowOfflineOpenMap: true));
+
+            var go = new GameObject("SessionOpenMapModeTest");
+            try
+            {
+                var session = go.AddComponent<NetworkSessionController>();
+                session.StartOfflineSandbox();
+                Assert.IsFalse(session.CanEnterZone(ZoneId.ContestedFrontier));
+
+                session.SetAllowOfflineOpenMap(true);
+                Assert.IsTrue(session.AllowOfflineOpenMap);
+                Assert.IsTrue(session.CanEnterZone(ZoneId.ContestedFrontier));
+                Assert.IsFalse(session.IsP2POrRelaySession);
+
+                session.SignOutAccount();
+                Assert.IsFalse(session.AllowOfflineOpenMap);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void TutorialOverlayUI_TabsNavigationAndOpenClose_WorkCleanly()
+        {
+            var rootGo = new GameObject("TutorialTestRoot");
+            try
+            {
+                var panel = new GameObject("Overlay_Tutorial", typeof(RectTransform));
+                panel.transform.SetParent(rootGo.transform, false);
+
+                var titleTxt = new GameObject("SectionTitle", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                titleTxt.transform.SetParent(panel.transform, false);
+
+                var bodyTxt = new GameObject("BodyText", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                bodyTxt.transform.SetParent(panel.transform, false);
+
+                var pageTxt = new GameObject("PageCounter", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                pageTxt.transform.SetParent(panel.transform, false);
+
+                var prevBtn = new GameObject("PrevBtn", typeof(RectTransform), typeof(Image), typeof(Button)).GetComponent<Button>();
+                prevBtn.transform.SetParent(panel.transform, false);
+                var nextBtn = new GameObject("NextBtn", typeof(RectTransform), typeof(Image), typeof(Button)).GetComponent<Button>();
+                nextBtn.transform.SetParent(panel.transform, false);
+
+                var tabBtns = new Button[4];
+                var tabBgs = new Image[4];
+                var tabOutlines = new Outline[4];
+                for (int i = 0; i < 4; i++)
+                {
+                    var tabGo = new GameObject($"Tab_{i}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(Outline));
+                    tabGo.transform.SetParent(panel.transform, false);
+                    var txtGo = new GameObject("Text", typeof(RectTransform), typeof(Text));
+                    txtGo.transform.SetParent(tabGo.transform, false);
+                    tabBtns[i] = tabGo.GetComponent<Button>();
+                    tabBgs[i] = tabGo.GetComponent<Image>();
+                    tabOutlines[i] = tabGo.GetComponent<Outline>();
+                }
+
+                var tutorial = rootGo.AddComponent<TutorialOverlayUI>();
+                tutorial.Configure(panel, titleTxt, bodyTxt, pageTxt, tabBtns, tabBgs, tabOutlines, prevBtn, nextBtn, null);
+
+                Assert.That(tutorial.PageCount, Is.EqualTo(4));
+                tutorial.Open();
+                Assert.IsTrue(tutorial.IsOpen);
+                Assert.IsTrue(panel.activeSelf);
+                Assert.That(tutorial.CurrentPageIndex, Is.EqualTo(0));
+                Assert.IsFalse(prevBtn.interactable);
+                Assert.IsTrue(nextBtn.interactable);
+
+                tutorial.NextPage();
+                Assert.That(tutorial.CurrentPageIndex, Is.EqualTo(1));
+                Assert.IsTrue(prevBtn.interactable);
+                StringAssert.Contains("CLASSES", titleTxt.text);
+
+                tutorial.SelectPage(3);
+                Assert.That(tutorial.CurrentPageIndex, Is.EqualTo(3));
+                Assert.IsFalse(nextBtn.interactable);
+                StringAssert.Contains("Page 4 / 4", pageTxt.text);
+
+                tutorial.NextPage();
+                Assert.That(tutorial.CurrentPageIndex, Is.EqualTo(3));
+
+                tutorial.PreviousPage();
+                Assert.That(tutorial.CurrentPageIndex, Is.EqualTo(2));
+                StringAssert.Contains("REALMS", titleTxt.text);
+
+                tutorial.Close();
+                Assert.IsFalse(tutorial.IsOpen);
+                Assert.IsFalse(panel.activeSelf);
+                Assert.That(tutorial.LastClosedFrame, Is.EqualTo(Time.frameCount));
+            }
+            finally
+            {
+                Object.DestroyImmediate(rootGo);
+            }
+        }
+
+        [Test]
+        public void ScreenFlowController_SelfHostModeAndExitGame_WorkCleanly()
+        {
+            var rootGo = new GameObject("ScreenFlowSelfHostTest");
+            try
+            {
+                var session = rootGo.AddComponent<NetworkSessionController>();
+                typeof(NetworkSessionController)
+                    .GetField("authenticatedUsername", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    ?.SetValue(session, "Tester01");
+                typeof(NetworkSessionController)
+                    .GetField("authenticatedPlayerId", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    ?.SetValue(session, "acc_test_01");
+
+                var loginGo = new GameObject("Screen_Login");
+                loginGo.transform.SetParent(rootGo.transform, false);
+                var authPanel = new GameObject("Panel_AccountAuth");
+                authPanel.transform.SetParent(loginGo.transform, false);
+                var roomPanel = new GameObject("Panel_RoomConnect");
+                roomPanel.transform.SetParent(loginGo.transform, false);
+                var mainPlay = new GameObject("SubPanel_MainPlayMenu");
+                mainPlay.transform.SetParent(roomPanel.transform, false);
+                var selfHostPanel = new GameObject("SubPanel_SelfHosted");
+                selfHostPanel.transform.SetParent(roomPanel.transform, false);
+                var addrInput = new GameObject("Input_SelfHostAddress", typeof(RectTransform), typeof(InputField)).GetComponent<InputField>();
+                addrInput.transform.SetParent(selfHostPanel.transform, false);
+
+                var charSelectGo = new GameObject("Screen_CharacterSelect");
+                charSelectGo.transform.SetParent(rootGo.transform, false);
+                var hubGo = new GameObject("Screen_Hub");
+                hubGo.transform.SetParent(rootGo.transform, false);
+                var combatGo = new GameObject("Screen_Combat");
+                combatGo.transform.SetParent(rootGo.transform, false);
+                var rewardGo = new GameObject("Screen_RewardSummary");
+                rewardGo.transform.SetParent(rootGo.transform, false);
+
+                var flow = rootGo.AddComponent<ScreenFlowController>();
+                flow.Configure(loginGo, charSelectGo, hubGo, combatGo, rewardGo, session, null, null, null, null, null, null, null, null);
+                flow.ConfigureAccountAuthUi(authPanel, roomPanel, null, null, null);
+                flow.ConfigureSelfHostLoginUi(mainPlay, selfHostPanel, addrInput);
+                flow.ShowScreen(GameScreenId.Login);
+
+                Assert.IsTrue(mainPlay.activeSelf);
+                Assert.IsFalse(selfHostPanel.activeSelf);
+
+                flow.OnOpenSelfHostMenuClicked();
+                Assert.IsTrue(flow.IsShowingSelfHostLoginPanel);
+                Assert.IsFalse(mainPlay.activeSelf);
+                Assert.IsTrue(selfHostPanel.activeSelf);
+
+                flow.OnSelfHostPlaySoloClicked();
+                Assert.That(flow.ActiveLaunchMode, Is.EqualTo(SessionLaunchMode.OfflineSolo));
+                Assert.IsTrue(session.AllowOfflineOpenMap);
+                Assert.That(flow.CurrentScreen, Is.EqualTo(GameScreenId.CharacterSelect));
+
+                flow.ShowScreen(GameScreenId.Login);
+                flow.OnOpenSelfHostMenuClicked();
+                addrInput.text = "ABC123";
+                flow.OnSelfHostJoinP2PClicked();
+                Assert.That(flow.ActiveLaunchMode, Is.EqualTo(SessionLaunchMode.JoinP2PRelay));
+                Assert.IsTrue(session.AllowOfflineOpenMap);
+
+                flow.ShowScreen(GameScreenId.Login);
+                flow.OnPlayFromLoginClicked();
+                Assert.That(flow.ActiveLaunchMode, Is.EqualTo(SessionLaunchMode.OfficialServer));
+                Assert.IsFalse(session.AllowOfflineOpenMap);
+
+                int beforeQuitEvents = 0;
+                int quitCalls = 0;
+                flow.BeforeDisconnectOrLogout += () => beforeQuitEvents++;
+                ScreenFlowController.QuitApplicationOverrideForTests = () => quitCalls++;
+
+                flow.ExitGameClicked();
+                Assert.That(beforeQuitEvents, Is.EqualTo(1));
+                Assert.That(quitCalls, Is.EqualTo(1));
+            }
+            finally
+            {
+                ScreenFlowController.QuitApplicationOverrideForTests = null;
+                Object.DestroyImmediate(rootGo);
+            }
+        }
+
+        [Test]
+        public void ScreenFlowController_TutorialSimulationStartAndExit_KeepRealSavesUntouched()
+        {
+            var rootGo = new GameObject("TutorialFlowTestRoot");
+            try
+            {
+                var nmGo = new GameObject("TestNetworkManager");
+                nmGo.transform.SetParent(rootGo.transform, false);
+                var session = nmGo.AddComponent<NetworkSessionController>();
+
+                var loginGo = new GameObject("Screen_Login");
+                loginGo.transform.SetParent(rootGo.transform, false);
+                var charSelectGo = new GameObject("Screen_CharacterSelect");
+                charSelectGo.transform.SetParent(rootGo.transform, false);
+                var hubGo = new GameObject("Screen_Hub");
+                hubGo.transform.SetParent(rootGo.transform, false);
+                var combatGo = new GameObject("Screen_Combat");
+                combatGo.transform.SetParent(rootGo.transform, false);
+                var rewardGo = new GameObject("Screen_RewardSummary");
+                rewardGo.transform.SetParent(rootGo.transform, false);
+
+                var flow = rootGo.AddComponent<ScreenFlowController>();
+                flow.Configure(loginGo, charSelectGo, hubGo, combatGo, rewardGo, session, null, null, null, null, null, null, null, null);
+                flow.ShowScreen(GameScreenId.Login);
+
+                int startedCount = 0;
+                int exitedCount = 0;
+                int beforeDisconnectSaveCalls = 0;
+                flow.TutorialSimulationStarted += () => startedCount++;
+                flow.TutorialSimulationExited += () => exitedCount++;
+                flow.BeforeDisconnectOrLogout += () => beforeDisconnectSaveCalls++;
+
+                flow.StartTutorialSimulationClicked();
+                Assert.That(startedCount, Is.EqualTo(1));
+                Assert.IsTrue(flow.IsTutorialSimulationActive);
+                Assert.That(flow.CurrentScreen, Is.EqualTo(GameScreenId.Combat));
+                Assert.That(flow.ActiveLaunchMode, Is.EqualTo(SessionLaunchMode.OfflineSolo));
+
+                // [M] / Hub toggle must remain locked during tutorial simulation.
+                flow.ToggleHubOverlay();
+                Assert.That(flow.CurrentScreen, Is.EqualTo(GameScreenId.Combat));
+
+                // Exiting tutorial must not flush tutorial hero state over real account saves.
+                flow.ExitTutorialSimulationClicked();
+                Assert.That(exitedCount, Is.EqualTo(1));
+                Assert.IsFalse(flow.IsTutorialSimulationActive);
+                Assert.That(beforeDisconnectSaveCalls, Is.EqualTo(0));
+                Assert.That(flow.CurrentScreen, Is.EqualTo(GameScreenId.Login));
+
+                // Even ExitGameClicked while in tutorial skips BeforeDisconnectOrLogout save flush.
+                int quitCalls = 0;
+                ScreenFlowController.QuitApplicationOverrideForTests = () => quitCalls++;
+                flow.StartTutorialSimulationClicked();
+                flow.ExitGameClicked();
+                Assert.That(beforeDisconnectSaveCalls, Is.EqualTo(0));
+                Assert.That(quitCalls, Is.EqualTo(1));
+                Assert.IsFalse(flow.IsTutorialSimulationActive);
+            }
+            finally
+            {
+                ScreenFlowController.QuitApplicationOverrideForTests = null;
+                Object.DestroyImmediate(rootGo);
+            }
+        }
+
+        [Test]
+        public void ScreenFlowController_OfficialServerFailure_OpensCustomServerIpFallbackModalAndSwitchesToSoloP2P()
+        {
+            var rootGo = new GameObject("CustomServerFallbackTestRoot");
+            try
+            {
+                var nmGo = new GameObject("TestNetworkManager");
+                nmGo.transform.SetParent(rootGo.transform, false);
+                var session = nmGo.AddComponent<NetworkSessionController>();
+
+                var loginGo = new GameObject("Screen_Login");
+                loginGo.transform.SetParent(rootGo.transform, false);
+                var charSelectGo = new GameObject("Screen_CharacterSelect");
+                charSelectGo.transform.SetParent(rootGo.transform, false);
+                var hubGo = new GameObject("Screen_Hub");
+                hubGo.transform.SetParent(rootGo.transform, false);
+                var combatGo = new GameObject("Screen_Combat");
+                combatGo.transform.SetParent(rootGo.transform, false);
+                var rewardGo = new GameObject("Screen_RewardSummary");
+                rewardGo.transform.SetParent(rootGo.transform, false);
+
+                var dungeonModalGo = new GameObject("SubPanel_DungeonConnect");
+                dungeonModalGo.transform.SetParent(hubGo.transform, false);
+                dungeonModalGo.SetActive(false);
+                var dungeonJoinInput = new GameObject("Input_DungeonJoin", typeof(RectTransform), typeof(InputField)).GetComponent<InputField>();
+                dungeonJoinInput.transform.SetParent(dungeonModalGo.transform, false);
+                var dungeonStatus = new GameObject("Txt_DungeonStatus", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                dungeonStatus.transform.SetParent(dungeonModalGo.transform, false);
+                var dungeonTitle = new GameObject("Txt_DungeonTitle", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                dungeonTitle.transform.SetParent(dungeonModalGo.transform, false);
+
+                var customModalGo = new GameObject("SubPanel_CustomServerFallback");
+                customModalGo.transform.SetParent(hubGo.transform, false);
+                customModalGo.SetActive(false);
+                var ipInput = new GameObject("Input_CustomIp", typeof(RectTransform), typeof(InputField)).GetComponent<InputField>();
+                ipInput.transform.SetParent(customModalGo.transform, false);
+                var portInput = new GameObject("Input_CustomPort", typeof(RectTransform), typeof(InputField)).GetComponent<InputField>();
+                portInput.transform.SetParent(customModalGo.transform, false);
+                var statusLbl = new GameObject("Txt_CustomStatus", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                statusLbl.transform.SetParent(customModalGo.transform, false);
+                var titleLbl = new GameObject("Txt_CustomTitle", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                titleLbl.transform.SetParent(customModalGo.transform, false);
+
+                var flow = rootGo.AddComponent<ScreenFlowController>();
+                flow.Configure(loginGo, charSelectGo, hubGo, combatGo, rewardGo, session, null, null, null, null, null, null, null, null);
+                flow.ConfigureHubDungeonUi(dungeonModalGo, dungeonJoinInput, dungeonStatus, dungeonTitle);
+                flow.ConfigureCustomServerFallbackUi(customModalGo, ipInput, portInput, statusLbl, titleLbl);
+                flow.ShowScreen(GameScreenId.Hub);
+
+                // In EditMode (no active NetworkManager singleton), RequestEnterContestedFrontierFromHub fails immediately and must open Custom Server IP modal.
+                flow.RequestEnterContestedFrontierFromHub();
+                Assert.IsTrue(flow.IsCustomServerModalOpen);
+                Assert.IsTrue(flow.IsAnySubModalOpen);
+                StringAssert.Contains("CONTESTED FRONTIER", titleLbl.text);
+
+                // Quick localhost fill populates 127.0.0.1:7777
+                ipInput.text = "10.0.0.5";
+                portInput.text = "8888";
+                flow.FillLocalhostCustomServerClicked();
+                Assert.That(ipInput.text, Is.EqualTo("127.0.0.1"));
+                Assert.That(portInput.text, Is.EqualTo("7777"));
+
+                // ESC/CloseTopSubModal closes Custom Server modal cleanly
+                Assert.IsTrue(flow.CloseTopSubModal());
+                Assert.IsFalse(flow.IsCustomServerModalOpen);
+                Assert.IsFalse(flow.IsAnySubModalOpen);
+
+                // Switching to Solo / P2P from fallback unlocks offline open map and opens SubPanel_DungeonConnect
+                flow.OpenCustomServerFromHubClicked();
+                Assert.IsTrue(flow.IsCustomServerModalOpen);
+                flow.SwitchToSoloOrP2PFromFallbackClicked();
+                Assert.IsFalse(flow.IsCustomServerModalOpen);
+                Assert.IsTrue(session.AllowOfflineOpenMap);
+                Assert.IsTrue(dungeonModalGo.activeSelf);
+
+                // ConnectToCustomDedicatedServer parses host:port and persists custom endpoint even if NGO isn't active in EditMode
+                session.ConnectToCustomDedicatedServer("192.168.1.50:7788");
+                Assert.That(NetworkSessionController.SavedCustomServerIp, Is.EqualTo("192.168.1.50"));
+                Assert.That(NetworkSessionController.SavedCustomServerPort, Is.EqualTo((ushort)7788));
+
+                // Stormveil Sanctum in PLAY mode (AllowOfflineOpenMap == false) must also route to Official -> Custom Server IP fallback targeting STORMVEIL SANCTUM
+                session.SetAllowOfflineOpenMap(false);
+                flow.CancelDungeonConnectClicked();
+                flow.RequestEnterStormveilSanctumFromHub();
+                Assert.IsTrue(flow.IsCustomServerModalOpen, "Stormveil in PLAY mode should open Custom Server IP fallback when default server is unreachable");
+                StringAssert.Contains("STORMVEIL SANCTUM", titleLbl.text);
+
+                // Switching to Solo / P2P from Stormveil fallback unlocks Solo/P2P modal titled STORMVEIL SANCTUM
+                flow.SwitchToSoloOrP2PFromFallbackClicked();
+                Assert.IsFalse(flow.IsCustomServerModalOpen);
+                Assert.IsTrue(session.AllowOfflineOpenMap);
+                Assert.IsTrue(dungeonModalGo.activeSelf);
+                StringAssert.Contains("STORMVEIL SANCTUM", dungeonTitle.text);
+            }
+            finally
+            {
+                PlayerPrefs.DeleteKey("Eldoria_CustomServerIp");
+                PlayerPrefs.DeleteKey("Eldoria_CustomServerPort");
+                PlayerPrefs.Save();
+                Object.DestroyImmediate(rootGo);
             }
         }
     }

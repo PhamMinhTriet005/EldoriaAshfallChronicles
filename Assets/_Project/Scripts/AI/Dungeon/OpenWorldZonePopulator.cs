@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Eldoria.Combat;
+using Eldoria.PhysicsSystems;
 using Pathfinding;
 using UnityEngine;
 using UnityEngine.Tilemaps;
@@ -7,20 +9,59 @@ using UnityEngine.Tilemaps;
 namespace Eldoria.AI.Dungeon
 {
     /// <summary>
-    /// Populates the Forgotten Crypt open-map mode (Grid [OFF] inside Sandbox_M2_AI.unity)
-    /// strictly across flood-filled reachable dry-ground coordinates (never on exterior cyan
-    /// water_coasts_3 or Collision tiles) without altering any Tilemap geometry:
-    /// - Outpost: Ember Shrine + Return Portal near (0, 0)
-    /// - 3 Harvestable Unstable Ember Nodes
-    /// - 3 Roaming Tier 1 Packs
-    /// - 2 Tier 2 Tactical Squad Camps (East Island)
-    /// - 1 Roaming Tier 3 Corrupted Elite Champion
-    /// - 1 Tier 4 Global World Boss: Ignis-Vahl (East Boss Arena Clearing)
+    /// Populates Contested Frontier Open Map (Grid [OFF]) strictly across flood-filled reachable
+    /// dry-ground coordinates without altering Tilemap geometry, with persistent Dedicated Server respawns:
+    /// - Clear West Outpost: Ember Shrine campfire + unobstructed Return to Sanctuary Portal
+    /// - 3 Harvestable Unstable Ember Nodes (with real crystal icons)
+    /// - 3 Roaming Tier 1 Packs (respawn 35s)
+    /// - 2 Tier 2 Tactical Squad Camps (respawn 50s)
+    /// - 1 Roaming Tier 3 Corrupted Elite Champion (respawn 60s)
+    /// - 1 Tier 4 Global World Boss: Ignis-Vahl (respawn 120s)
     /// </summary>
     public class OpenWorldZonePopulator : MonoBehaviour
     {
+        public const float Tier1PackRespawnSeconds = 35f;
+        public const float Tier2SquadRespawnSeconds = 50f;
+        public const float EliteRespawnSeconds = 60f;
+        public const float WorldBossRespawnSeconds = 120f;
+
+        public static Action OnReturnToSanctuaryPortalActivated;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOpenWorldHooks()
+        {
+            OnReturnToSanctuaryPortalActivated = null;
+        }
+
+        private sealed class PackTracker
+        {
+            public Vector2 Center;
+            public ZoneEnemyArchetype Primary;
+            public ZoneEnemyArchetype Secondary;
+            public int ZoneLevel;
+            public float RespawnTimer = -1f;
+            public readonly List<EnemyBase> Units = new List<EnemyBase>(5);
+        }
+
+        private sealed class SquadTracker
+        {
+            public string SquadId;
+            public Vector2 Center;
+            public int ZoneLevel;
+            public float RespawnTimer = -1f;
+            public readonly List<EnemyBase> Units = new List<EnemyBase>(3);
+        }
+
         private GameObject openWorldRoot;
         private readonly List<EnemyBase> spawnedEnemies = new List<EnemyBase>();
+        private readonly List<PackTracker> packTrackers = new List<PackTracker>(3);
+        private readonly List<SquadTracker> squadTrackers = new List<SquadTracker>(2);
+        private EnemyBase eliteInstance;
+        private float eliteRespawnTimer = -1f;
+        private Vector2 eliteHomePos;
+        private float bossRespawnTimer = -1f;
+        private Vector2 bossHomePos;
+
         private Tilemap openGroundTilemap;
         private HashSet<Vector3Int> reachableDryCells;
 
@@ -32,6 +73,7 @@ namespace Eldoria.AI.Dungeon
             ZoneEnemyArchetype.AshPriest
         };
 
+        public bool RespawnEnabled { get; set; } = true;
         public IgnisVahlAI WorldBoss { get; private set; }
         public IReadOnlyList<EnemyBase> SpawnedEnemies => spawnedEnemies;
         public bool IsPopulated => openWorldRoot != null && openWorldRoot.activeSelf;
@@ -67,6 +109,11 @@ namespace Eldoria.AI.Dungeon
             if (openWorldRoot != null) Destroy(openWorldRoot);
             openWorldRoot = null;
             WorldBoss = null;
+            eliteInstance = null;
+            eliteRespawnTimer = -1f;
+            bossRespawnTimer = -1f;
+            packTrackers.Clear();
+            squadTrackers.Clear();
             spawnedEnemies.Clear();
             RefreshDryGroundCache();
             Populate();
@@ -243,20 +290,21 @@ namespace Eldoria.AI.Dungeon
         {
             openWorldRoot = new GameObject("M2_OpenWorldContent");
             spawnedEnemies.Clear();
+            packTrackers.Clear();
+            squadTrackers.Clear();
+            eliteInstance = null;
+            eliteRespawnTimer = -1f;
+            bossRespawnTimer = -1f;
             WorldBoss = null;
 
-            // Outpost at West Courtyard clearing near (0, 0)
+            // Outpost at clear West Courtyard clearing near (0, 0)
             var shrineGo = new GameObject("OpenWorld_EmberShrine");
             shrineGo.transform.SetParent(openWorldRoot.transform, false);
             shrineGo.transform.position = SnapToNearestDryGround(new Vector2(3.5f, 1.5f));
-            shrineGo.AddComponent<EmberShrineCheckpoint>();
+            var shrine = shrineGo.AddComponent<EmberShrineCheckpoint>();
+            shrine.Configure(useStatue: false);
 
-            var returnPortal = new GameObject("OpenWorld_ReturnToDungeonPortal");
-            returnPortal.transform.SetParent(openWorldRoot.transform, false);
-            returnPortal.transform.position = SnapToNearestDryGround(new Vector2(-4.5f, 1.5f));
-            var portal = returnPortal.AddComponent<ExtractionPortal>();
-            portal.Configure("[G] Return to Ashen Sanctuary (Entrance Hub)", openSummaryModal: false);
-            portal.Activated += () => FindAnyObjectByType<M2MapModeController>()?.SwitchToHub();
+            BuildClearReturnPortal(SnapToNearestDryGround(new Vector2(-2.0f, 3.0f), preferSpacious: true));
 
             // 3 Harvestable Unstable Ember Nodes on verified dry-ground clearings
             CreateEmberNode("EmberNode_West", SnapToNearestDryGround(new Vector2(-7.5f, 3.5f)));
@@ -264,25 +312,226 @@ namespace Eldoria.AI.Dungeon
             CreateEmberNode("EmberNode_SouthEast", SnapToNearestDryGround(new Vector2(48.5f, -11.5f)));
 
             // 3 Roaming Tier 1 Packs on dry ground & enclosed stone causeways
-            SpawnTier1Pack(new Vector2(-7.5f, -2.5f), ZoneEnemyArchetype.AshHusk, ZoneEnemyArchetype.CryptSkitterer, 2);
-            SpawnTier1Pack(new Vector2(-6.5f, 15.5f), ZoneEnemyArchetype.CryptSkitterer, ZoneEnemyArchetype.AshHusk, 3);
-            SpawnTier1Pack(new Vector2(52.5f, -23.5f), ZoneEnemyArchetype.EmberSlime, ZoneEnemyArchetype.AshHusk, 3);
+            AddPackTracker(new Vector2(-7.5f, -2.5f), ZoneEnemyArchetype.AshHusk, ZoneEnemyArchetype.CryptSkitterer, 2);
+            AddPackTracker(new Vector2(-6.5f, 15.5f), ZoneEnemyArchetype.CryptSkitterer, ZoneEnemyArchetype.AshHusk, 3);
+            AddPackTracker(new Vector2(52.5f, -23.5f), ZoneEnemyArchetype.EmberSlime, ZoneEnemyArchetype.AshHusk, 3);
 
             // 2 Tier 2 Tactical Squad Camps on East Island Ground_rocks_273
-            SpawnSquadCamp("OpenSquad_EastNorth", new Vector2(31.5f, 2.5f), 4);
-            SpawnSquadCamp("OpenSquad_EastSouth", new Vector2(29.5f, -8.5f), 4);
+            AddSquadTracker("OpenSquad_EastNorth", new Vector2(31.5f, 2.5f), 4);
+            AddSquadTracker("OpenSquad_EastSouth", new Vector2(29.5f, -8.5f), 4);
 
             // 1 Roaming Tier 3 Corrupted Elite guarding the East Arena approach (random GDD Tier 1-2 unit + 1-2 affixes)
-            Vector2 elitePos = SnapToNearestDryGround(new Vector2(35.5f, -5.5f));
-            ZoneEnemyArchetype eliteKind = OpenElitePool[OpenEliteRng.Next(0, OpenElitePool.Length)];
-            EnemyBase elite = ZoneEncounterController.CreateEnemy(eliteKind, elitePos, 5);
-            elite.transform.SetParent(openWorldRoot.transform, true);
-            CorruptedEliteDecorator.Promote(elite);
-            spawnedEnemies.Add(elite);
+            eliteHomePos = SnapToNearestDryGround(new Vector2(35.5f, -5.5f));
+            SpawnEliteUnit();
 
             // Global World Boss: Ignis-Vahl in East Boss Arena clearing
-            Vector2 bossPos = SnapToNearestDryGround(new Vector2(42.5f, -0.5f));
-            EnemyBase bossEnemy = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.IgnisVahl, bossPos, 5);
+            bossHomePos = SnapToNearestDryGround(new Vector2(42.5f, -0.5f));
+            SpawnWorldBossUnit();
+        }
+
+        private void BuildClearReturnPortal(Vector2 pos)
+        {
+            var returnPortal = new GameObject("OpenWorld_ReturnToDungeonPortal");
+            returnPortal.transform.SetParent(openWorldRoot.transform, false);
+            returnPortal.transform.position = pos;
+            var portal = returnPortal.AddComponent<ExtractionPortal>();
+            portal.Configure(
+                "[G] Return to Ashen Sanctuary (Entrance Hub)",
+                openSummaryModal: false,
+                overrideTint: new Color32(0x00, 0xA8, 0xE8, 0xFF));
+            portal.Activated += () =>
+            {
+                if (OnReturnToSanctuaryPortalActivated != null)
+                    OnReturnToSanctuaryPortalActivated.Invoke();
+                else
+                    FindAnyObjectByType<M2MapModeController>()?.SwitchToHub();
+            };
+
+            M2VisualAssets assets = M2VisualAssets.Active;
+            if (assets == null)
+                return;
+
+            float[] sideOffsets = { -1.3f, 1.3f };
+            for (int i = 0; i < sideOffsets.Length; i++)
+            {
+                if (assets.HubBluePedestalSprite != null)
+                {
+                    var pedGo = new GameObject($"OpenWorld_ReturnPortal_Pedestal_{i}");
+                    pedGo.transform.SetParent(openWorldRoot.transform, false);
+                    pedGo.transform.position = pos + new Vector2(sideOffsets[i], -0.2f);
+                    var pedSr = pedGo.AddComponent<SpriteRenderer>();
+                    pedSr.sprite = assets.HubBluePedestalSprite;
+                    M2VisualHelper.ApplySpriteSorting(pedSr, 4);
+                }
+
+                if (assets.HubBlueFlagFrames != null && assets.HubBlueFlagFrames.Length > 0)
+                {
+                    var flagGo = new GameObject($"OpenWorld_ReturnPortal_Flag_{i}");
+                    flagGo.transform.SetParent(openWorldRoot.transform, false);
+                    flagGo.transform.position = pos + new Vector2(sideOffsets[i], 0.45f);
+                    var flagSr = flagGo.AddComponent<SpriteRenderer>();
+                    flagSr.sprite = assets.HubBlueFlagFrames[0];
+                    M2VisualHelper.ApplySpriteSorting(flagSr, 5);
+                    var anim = flagGo.AddComponent<M2SpriteAnimator2D>();
+                    anim.Bind(flagSr);
+                    anim.PlayLoop(assets.HubBlueFlagFrames, 7f);
+                }
+            }
+        }
+
+        private void Update()
+        {
+            if (!IsPopulated || !RespawnEnabled)
+                return;
+
+            TickRespawnsInternal(Time.deltaTime);
+        }
+
+        public void TickRespawnsForTest(float dt)
+        {
+            if (!IsPopulated || dt <= 0f)
+                return;
+
+            TickRespawnsInternal(dt);
+        }
+
+        private void TickRespawnsInternal(float dt)
+        {
+            PruneDeadFromSpawnedEnemies();
+
+            for (int i = 0; i < packTrackers.Count; i++)
+            {
+                PackTracker tracker = packTrackers[i];
+                if (HasLivingUnit(tracker.Units))
+                {
+                    tracker.RespawnTimer = -1f;
+                    continue;
+                }
+
+                if (tracker.RespawnTimer < 0f)
+                    tracker.RespawnTimer = Tier1PackRespawnSeconds;
+                else
+                {
+                    tracker.RespawnTimer -= dt;
+                    if (tracker.RespawnTimer <= 0f)
+                    {
+                        tracker.RespawnTimer = -1f;
+                        SpawnTier1PackInto(tracker);
+                    }
+                }
+            }
+
+            for (int i = 0; i < squadTrackers.Count; i++)
+            {
+                SquadTracker tracker = squadTrackers[i];
+                if (HasLivingUnit(tracker.Units))
+                {
+                    tracker.RespawnTimer = -1f;
+                    continue;
+                }
+
+                if (tracker.RespawnTimer < 0f)
+                    tracker.RespawnTimer = Tier2SquadRespawnSeconds;
+                else
+                {
+                    tracker.RespawnTimer -= dt;
+                    if (tracker.RespawnTimer <= 0f)
+                    {
+                        tracker.RespawnTimer = -1f;
+                        SpawnSquadCampInto(tracker);
+                    }
+                }
+            }
+
+            if (eliteInstance == null || eliteInstance.IsDead)
+            {
+                if (eliteRespawnTimer < 0f)
+                    eliteRespawnTimer = EliteRespawnSeconds;
+                else
+                {
+                    eliteRespawnTimer -= dt;
+                    if (eliteRespawnTimer <= 0f)
+                    {
+                        eliteRespawnTimer = -1f;
+                        SpawnEliteUnit();
+                    }
+                }
+            }
+
+            if (WorldBoss == null || WorldBoss.IsDead)
+            {
+                if (bossRespawnTimer < 0f)
+                    bossRespawnTimer = WorldBossRespawnSeconds;
+                else
+                {
+                    bossRespawnTimer -= dt;
+                    if (bossRespawnTimer <= 0f)
+                    {
+                        bossRespawnTimer = -1f;
+                        SpawnWorldBossUnit();
+                        CombatEvents.RaiseStatusBanner("World Boss Ignis-Vahl has reawakened in the East Arena!");
+                    }
+                }
+            }
+        }
+
+        private static bool HasLivingUnit(List<EnemyBase> units)
+        {
+            for (int i = 0; i < units.Count; i++)
+            {
+                if (units[i] != null && !units[i].IsDead)
+                    return true;
+            }
+            return false;
+        }
+
+        private void PruneDeadFromSpawnedEnemies()
+        {
+            for (int i = spawnedEnemies.Count - 1; i >= 0; i--)
+            {
+                if (spawnedEnemies[i] == null)
+                    spawnedEnemies.RemoveAt(i);
+            }
+        }
+
+        private void AddPackTracker(Vector2 center, ZoneEnemyArchetype primary, ZoneEnemyArchetype secondary, int zoneLevel)
+        {
+            var tracker = new PackTracker
+            {
+                Center = center,
+                Primary = primary,
+                Secondary = secondary,
+                ZoneLevel = zoneLevel
+            };
+            packTrackers.Add(tracker);
+            SpawnTier1PackInto(tracker);
+        }
+
+        private void AddSquadTracker(string squadId, Vector2 center, int zoneLevel)
+        {
+            var tracker = new SquadTracker
+            {
+                SquadId = squadId,
+                Center = center,
+                ZoneLevel = zoneLevel
+            };
+            squadTrackers.Add(tracker);
+            SpawnSquadCampInto(tracker);
+        }
+
+        private void SpawnEliteUnit()
+        {
+            ZoneEnemyArchetype eliteKind = OpenElitePool[OpenEliteRng.Next(0, OpenElitePool.Length)];
+            EnemyBase elite = ZoneEncounterController.CreateEnemy(eliteKind, eliteHomePos, 5);
+            elite.transform.SetParent(openWorldRoot.transform, true);
+            CorruptedEliteDecorator.Promote(elite);
+            eliteInstance = elite;
+            spawnedEnemies.Add(elite);
+        }
+
+        private void SpawnWorldBossUnit()
+        {
+            EnemyBase bossEnemy = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.IgnisVahl, bossHomePos, 5);
             bossEnemy.transform.SetParent(openWorldRoot.transform, true);
             if (bossEnemy is IgnisVahlAI ignis)
             {
@@ -300,9 +549,10 @@ namespace Eldoria.AI.Dungeon
             go.AddComponent<UnstableEmberNode>();
         }
 
-        private void SpawnTier1Pack(Vector2 center, ZoneEnemyArchetype primary, ZoneEnemyArchetype secondary, int zoneLevel)
+        private void SpawnTier1PackInto(PackTracker tracker)
         {
-            Vector2 safeCenter = SnapToNearestDryGround(center);
+            tracker.Units.Clear();
+            Vector2 safeCenter = SnapToNearestDryGround(tracker.Center);
             Vector2[] offsets =
             {
                 new Vector2(-1.1f, -0.8f), new Vector2(0f, -1.0f), new Vector2(1.1f, -0.8f),
@@ -310,27 +560,30 @@ namespace Eldoria.AI.Dungeon
             };
             for (int i = 0; i < offsets.Length; i++)
             {
-                ZoneEnemyArchetype kind = (i % 2 == 0) ? primary : secondary;
+                ZoneEnemyArchetype kind = (i % 2 == 0) ? tracker.Primary : tracker.Secondary;
                 Vector2 unitPos = SnapToNearestDryGround(safeCenter + offsets[i], preferSpacious: false);
-                EnemyBase e = ZoneEncounterController.CreateEnemy(kind, unitPos, zoneLevel);
+                EnemyBase e = ZoneEncounterController.CreateEnemy(kind, unitPos, tracker.ZoneLevel);
                 e.transform.SetParent(openWorldRoot.transform, true);
+                tracker.Units.Add(e);
                 spawnedEnemies.Add(e);
             }
         }
 
-        private void SpawnSquadCamp(string squadId, Vector2 center, int zoneLevel)
+        private void SpawnSquadCampInto(SquadTracker tracker)
         {
-            Vector2 safeCenter = SnapToNearestDryGround(center);
-            var board = new SquadBlackboard(squadId);
-            EnemyBase tank = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.IronBoundSentinel, SnapToNearestDryGround(safeCenter + new Vector2(-1.5f, 0f), preferSpacious: false), zoneLevel);
-            EnemyBase priest = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.AshPriest, SnapToNearestDryGround(safeCenter + new Vector2(1.5f, 1.1f), preferSpacious: false), zoneLevel);
-            EnemyBase archer = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.CinderArcher, SnapToNearestDryGround(safeCenter + new Vector2(1.6f, -1.1f), preferSpacious: false), zoneLevel);
+            tracker.Units.Clear();
+            Vector2 safeCenter = SnapToNearestDryGround(tracker.Center);
+            var board = new SquadBlackboard(tracker.SquadId);
+            EnemyBase tank = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.IronBoundSentinel, SnapToNearestDryGround(safeCenter + new Vector2(-1.5f, 0f), preferSpacious: false), tracker.ZoneLevel);
+            EnemyBase priest = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.AshPriest, SnapToNearestDryGround(safeCenter + new Vector2(1.5f, 1.1f), preferSpacious: false), tracker.ZoneLevel);
+            EnemyBase archer = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.CinderArcher, SnapToNearestDryGround(safeCenter + new Vector2(1.6f, -1.1f), preferSpacious: false), tracker.ZoneLevel);
 
             EnemyBase[] trio = { tank, priest, archer };
             for (int i = 0; i < trio.Length; i++)
             {
                 trio[i].transform.SetParent(openWorldRoot.transform, true);
                 board.Register(trio[i]);
+                tracker.Units.Add(trio[i]);
                 spawnedEnemies.Add(trio[i]);
             }
         }
