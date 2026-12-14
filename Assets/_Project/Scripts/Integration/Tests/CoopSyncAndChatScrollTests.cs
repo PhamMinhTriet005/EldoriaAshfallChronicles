@@ -1380,5 +1380,103 @@ namespace Eldoria.Integration.Tests
                 Object.DestroyImmediate(tex);
             }
         }
+
+        [Test]
+        public void NetworkPlayerAvatar_ResolveSpawnPartyId_AutoPartiesOnlyOnPlayerHostCoop()
+        {
+            Assert.AreEqual(0UL, RemoteAllyVisualController.ResolveSpawnPartyIdForTest(false, 0UL, 0UL, 0), "Dedicated server joins Solo");
+            Assert.AreEqual(7UL, RemoteAllyVisualController.ResolveSpawnPartyIdForTest(false, 7UL, 0UL, 1), "Existing party preserved");
+            Assert.AreEqual(1UL, RemoteAllyVisualController.ResolveSpawnPartyIdForTest(true, 0UL, 0UL, 0), "P2P host auto-parties host");
+            Assert.AreEqual(1UL, RemoteAllyVisualController.ResolveSpawnPartyIdForTest(true, 0UL, 0UL, 3), "P2P host auto-parties up to 4/4");
+            Assert.AreEqual(0UL, RemoteAllyVisualController.ResolveSpawnPartyIdForTest(true, 0UL, 0UL, 4), "Full 4/4 co-op party does not overflow");
+        }
+
+        [Test]
+        public void RemoteAllyVisualController_TeammateGlowAndClassification_HighlightsOnlyPartyMates()
+        {
+            var router = rootGo.AddComponent<ZoneRouter>();
+            router.TravelToZone(ZoneId.StormveilSanctum);
+
+            var controller = rootGo.AddComponent<RemoteAllyVisualController>();
+            controller.Configure(null, router, null);
+            controller.UpdateContext(null, Vector3.zero, true);
+
+            var localGo = new GameObject("LocalAvatar", typeof(NetworkPlayerAvatar));
+            localGo.transform.SetParent(rootGo.transform, false);
+            RemoteAllyVisualController.ConfigureAvatarForTest(
+                localGo, "Local", CharacterClassType.AshWarden, FactionType.AshesOrder, ZoneId.StormveilSanctum, 1UL, false);
+
+            var friendGo = new GameObject("FriendAvatar", typeof(NetworkPlayerAvatar));
+            friendGo.transform.SetParent(rootGo.transform, false);
+            RemoteAllyVisualController.ConfigureAvatarForTest(
+                friendGo, "Friend", CharacterClassType.FlameWeaver, FactionType.AshesOrder, ZoneId.StormveilSanctum, 1UL, false);
+
+            var strangerGo = new GameObject("StrangerAvatar", typeof(NetworkPlayerAvatar));
+            strangerGo.transform.SetParent(rootGo.transform, false);
+            RemoteAllyVisualController.ConfigureAvatarForTest(
+                strangerGo, "Stranger", CharacterClassType.Hellblade, FactionType.EmberVanguard, ZoneId.StormveilSanctum, 0UL, false);
+
+            Assert.IsTrue(RemoteAllyVisualController.IsTeammateAvatarGoForTest(friendGo, localGo));
+            Assert.IsFalse(RemoteAllyVisualController.IsTeammateAvatarGoForTest(strangerGo, localGo));
+            Assert.IsFalse(RemoteAllyVisualController.IsTeammateAvatarGoForTest(localGo, localGo));
+
+            controller.RefreshRemoteVisualsForTest(localGo);
+
+            Transform friendGlow = friendGo.transform.Find("AllyGreenGlow");
+            Transform friendRing = friendGo.transform.Find("AllyGroundRing");
+            Assert.IsNotNull(friendGlow);
+            Assert.IsNotNull(friendRing);
+            Assert.IsTrue(friendGlow.GetComponent<SpriteRenderer>().enabled, "Teammate green aura must be enabled");
+            Assert.IsTrue(friendRing.GetComponent<SpriteRenderer>().enabled, "Teammate foot ring must be enabled");
+
+            Transform strangerGlow = strangerGo.transform.Find("AllyGreenGlow");
+            Transform strangerRing = strangerGo.transform.Find("AllyGroundRing");
+            Assert.IsNotNull(strangerGlow);
+            Assert.IsNotNull(strangerRing);
+            Assert.IsFalse(strangerGlow.GetComponent<SpriteRenderer>().enabled, "Solo stranger must NOT get teammate green aura");
+            Assert.IsFalse(strangerRing.GetComponent<SpriteRenderer>().enabled, "Solo stranger must NOT get teammate foot ring");
+        }
+
+        [Test]
+        public void MinimapController_ClassifyRemotePlayerMarker_DistinguishesTeammatesStrangersAndHostiles()
+        {
+            var localGo = new GameObject("LocalMinimapAv", typeof(NetworkPlayerAvatar));
+            localGo.transform.SetParent(rootGo.transform, false);
+            RemoteAllyVisualController.ConfigureAvatarForTest(
+                localGo, "Local", CharacterClassType.AshWarden, FactionType.AshesOrder, ZoneId.ContestedFrontier, 1UL, true);
+
+            var friendGo = new GameObject("FriendMinimapAv", typeof(NetworkPlayerAvatar));
+            friendGo.transform.SetParent(rootGo.transform, false);
+            RemoteAllyVisualController.ConfigureAvatarForTest(
+                friendGo, "Friend", CharacterClassType.FlameWeaver, FactionType.EmberVanguard, ZoneId.ContestedFrontier, 1UL, true);
+
+            var neutralGo = new GameObject("NeutralMinimapAv", typeof(NetworkPlayerAvatar));
+            neutralGo.transform.SetParent(rootGo.transform, false);
+            RemoteAllyVisualController.ConfigureAvatarForTest(
+                neutralGo, "Neutral", CharacterClassType.Hellblade, FactionType.EmberVanguard, ZoneId.ContestedFrontier, 0UL, false);
+
+            var hostileGo = new GameObject("HostileMinimapAv", typeof(NetworkPlayerAvatar));
+            hostileGo.transform.SetParent(rootGo.transform, false);
+            RemoteAllyVisualController.ConfigureAvatarForTest(
+                hostileGo, "Hostile", CharacterClassType.Hellblade, FactionType.EmberVanguard, ZoneId.ContestedFrontier, 0UL, true);
+
+            Assert.AreEqual(
+                MinimapMarkerKind.PartyTeammate,
+                MinimapController.ClassifyRemotePlayerMarkerForTest(friendGo, localGo, localPvp: true, FactionType.AshesOrder));
+            Assert.AreEqual(
+                MinimapMarkerKind.Ally,
+                MinimapController.ClassifyRemotePlayerMarkerForTest(neutralGo, localGo, localPvp: true, FactionType.AshesOrder));
+            Assert.AreEqual(
+                MinimapMarkerKind.AllyPvpHostile,
+                MinimapController.ClassifyRemotePlayerMarkerForTest(hostileGo, localGo, localPvp: true, FactionType.AshesOrder));
+        }
+
+        [Test]
+        public void ReleaseBranding_VersionIs000_AndAppIconExists()
+        {
+            Assert.AreEqual("0.0.0", Application.version);
+            string iconPath = System.IO.Path.Combine(Application.dataPath, "_Project/Art/UI/Eldoria_App_Icon.png");
+            Assert.IsTrue(System.IO.File.Exists(iconPath), $"Expected app icon at {iconPath}");
+        }
     }
 }

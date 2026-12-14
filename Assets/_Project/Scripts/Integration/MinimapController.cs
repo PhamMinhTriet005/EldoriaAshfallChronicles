@@ -26,6 +26,7 @@ namespace Eldoria.Integration
 
     public enum MinimapMarkerKind
     {
+        PartyTeammate,
         Ally,
         AllyPvpHostile,
         Enemy,
@@ -67,7 +68,8 @@ namespace Eldoria.Integration
         private static readonly Color GridLineColor = new Color(0.45f, 0.38f, 0.22f, 0.20f);
 
         private static readonly Color PlayerColor = new Color(1.00f, 0.92f, 0.45f, 1f);
-        private static readonly Color AllyColor = new Color(0.32f, 0.88f, 0.62f, 1f);
+        private static readonly Color PartyTeammateColor = new Color(0.22f, 1.00f, 0.56f, 1f);
+        private static readonly Color AllyColor = new Color(0.45f, 0.72f, 0.92f, 1f);
         private static readonly Color AllyHostileColor = new Color(1.00f, 0.52f, 0.24f, 1f);
         private static readonly Color EnemyColor = new Color(0.88f, 0.28f, 0.28f, 1f);
         private static readonly Color EliteColor = new Color(0.84f, 0.42f, 1.00f, 1f);
@@ -826,15 +828,15 @@ namespace Eldoria.Integration
                 if (av == null || !av.IsRemoteProxy || !av.IsNetworkSpawned || av.CurrentZone != activeZone)
                     continue;
 
-                bool hostile = localPvp && av.PvPEnabled && av.Faction != localFaction;
+                MinimapMarkerKind kind = ClassifyRemotePlayerMarker(av, NetworkPlayerAvatar.LocalInstance, localPvp, localFaction);
                 PlaceMarker(
                     entityPool[activeEntityCount++],
                     av.transform.position,
                     centerPos,
                     radius,
                     vpSize,
-                    hostile ? MinimapMarkerKind.AllyPvpHostile : MinimapMarkerKind.Ally,
-                    clampToEdge: true);
+                    kind,
+                    clampToEdge: kind == MinimapMarkerKind.PartyTeammate || kind == MinimapMarkerKind.AllyPvpHostile);
             }
 
             // 3. Enemies & Bosses (Client uses NetworkEnemyProxy; Host/Solo uses EnemyBase)
@@ -931,11 +933,17 @@ namespace Eldoria.Integration
                     slot.Icon.color = WithAlpha(EnemyColor, alpha);
                     if (slot.Ring != null) slot.Ring.enabled = false;
                     break;
+                case MinimapMarkerKind.PartyTeammate:
+                    slot.Rect.sizeDelta = new Vector2(10f, 10f);
+                    slot.Icon.sprite = circleSprite;
+                    slot.Icon.color = WithAlpha(PartyTeammateColor, alpha);
+                    if (slot.Ring != null) slot.Ring.enabled = true;
+                    break;
                 case MinimapMarkerKind.Ally:
-                    slot.Rect.sizeDelta = new Vector2(8.5f, 8.5f);
+                    slot.Rect.sizeDelta = new Vector2(7.5f, 7.5f);
                     slot.Icon.sprite = circleSprite;
                     slot.Icon.color = WithAlpha(AllyColor, alpha);
-                    if (slot.Ring != null) slot.Ring.enabled = true;
+                    if (slot.Ring != null) slot.Ring.enabled = false;
                     break;
                 case MinimapMarkerKind.AllyPvpHostile:
                     slot.Rect.sizeDelta = new Vector2(9f, 9f);
@@ -980,6 +988,29 @@ namespace Eldoria.Integration
                     if (slot.Ring != null) slot.Ring.enabled = false;
                     break;
             }
+        }
+
+        public static MinimapMarkerKind ClassifyRemotePlayerMarker(
+            NetworkPlayerAvatar remote,
+            NetworkPlayerAvatar local,
+            bool localPvp,
+            FactionType localFaction)
+        {
+            if (RemoteAllyVisualController.IsTeammateAvatar(remote, local))
+                return MinimapMarkerKind.PartyTeammate;
+            bool hostile = localPvp && remote != null && remote.PvPEnabled && remote.Faction != localFaction;
+            return hostile ? MinimapMarkerKind.AllyPvpHostile : MinimapMarkerKind.Ally;
+        }
+
+        public static MinimapMarkerKind ClassifyRemotePlayerMarkerForTest(
+            GameObject remoteGo,
+            GameObject localGo,
+            bool localPvp,
+            FactionType localFaction)
+        {
+            NetworkPlayerAvatar remote = remoteGo != null ? remoteGo.GetComponent<NetworkPlayerAvatar>() : null;
+            NetworkPlayerAvatar local = localGo != null ? localGo.GetComponent<NetworkPlayerAvatar>() : null;
+            return ClassifyRemotePlayerMarker(remote, local, localPvp, localFaction);
         }
 
         private IReadOnlyList<NetworkPlayerAvatar> ResolveAvatarsList()

@@ -127,6 +127,10 @@ namespace Eldoria.Network
 
             if (IsServer)
             {
+                bool isPlayerHostCoop = NetworkManager.Singleton != null && NetworkManager.Singleton.IsHost;
+                ulong hostClientId = NetworkManager.ServerClientId;
+                partyId = ResolveSpawnPartyId(isPlayerHostCoop, partyId, hostClientId, CountMembersInParty(hostClientId + 1UL));
+
                 netDisplayName.Value = displayName;
                 netClassType.Value = classType;
                 netFaction.Value = faction;
@@ -241,6 +245,21 @@ namespace Eldoria.Network
 #endif
 
         public void SetPartyIdForTest(ulong id) => partyId = id;
+
+        public static ulong ResolveSpawnPartyId(
+            bool isPlayerHostCoop,
+            ulong existingPartyId,
+            ulong hostClientId,
+            int existingHostPartyCount)
+        {
+            if (existingPartyId != 0UL)
+                return existingPartyId;
+            if (!isPlayerHostCoop)
+                return 0UL;
+            if (existingHostPartyCount >= OptionalPartyManager.MaxPartySize)
+                return 0UL;
+            return hostClientId + 1UL;
+        }
 
         public float Shield =>
 #if ELDORIA_NGO

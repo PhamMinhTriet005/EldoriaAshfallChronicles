@@ -139,7 +139,7 @@ namespace Eldoria.UI.Editor
                 out GameObject authPanel, out GameObject roomPanel,
                 out GameObject mainPlaySubPanel, out GameObject selfHostSubPanel,
                 out InputField userInput, out InputField passInput, out InputField selfHostAddressInput,
-                out Text accountSummary);
+                out Text accountSummary, out Text versionLabel);
             GameObject selectScreen = BuildSelectScreen(
                 canvasGo, font, boldFont, screenFlow,
                 out InputField createNameInput, out Text selectSummary);
@@ -154,6 +154,7 @@ namespace Eldoria.UI.Editor
                 session, avatar, zoneRouter, pvp, createNameInput, null, sessionStatus, selectSummary, rewardLabel);
             screenFlow.ConfigureAccountAuthUi(authPanel, roomPanel, userInput, passInput, accountSummary);
             screenFlow.ConfigureSelfHostLoginUi(mainPlaySubPanel, selfHostSubPanel, selfHostAddressInput);
+            screenFlow.ConfigureVersionLabel(versionLabel);
 
             // Overlays (always on top, inactive at rest)
             hubScreen.transform.SetSiblingIndex(combatScreen.transform.GetSiblingIndex());
@@ -182,7 +183,7 @@ namespace Eldoria.UI.Editor
             out GameObject authPanel, out GameObject roomPanel,
             out GameObject mainPlaySubPanel, out GameObject selfHostSubPanel,
             out InputField userInput, out InputField passInput, out InputField selfHostAddressInput,
-            out Text accountSummaryLabel)
+            out Text accountSummaryLabel, out Text versionLabel)
         {
             Sprite logoSprite = EnsureAndLoadUiSprite("Assets/_Project/Art/UI/Eldoria_Logo.png", pointFilter: true);
             bool hasLogo = logoSprite != null;
@@ -305,7 +306,7 @@ namespace Eldoria.UI.Editor
 
             selfHostSubPanel = CreateRectPanel(roomPanel, "SubPanel_SelfHosted", new Color(0f, 0f, 0f, 0f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -24f), new Vector2(560f, 300f));
             CreateLabel(selfHostSubPanel, "Lbl_SelfHostHdr", "OFFLINE & SELF-HOST (P2P / UNITY RELAY)", 13, AccentGold, boldFont, new Vector2(0f, 126f), new Vector2(520f, 22f));
-            CreateLabel(selfHostSubPanel, "Lbl_SelfHostDesc", "Play Solo or Co-op across both Forgotten Crypt & Contested Frontier.", 11, TextMuted, font, new Vector2(0f, 102f), new Vector2(520f, 20f));
+            CreateLabel(selfHostSubPanel, "Lbl_SelfHostDesc", "Play Solo or Co-op across Forgotten Crypt, Contested Frontier & Stormveil Sanctum.", 11, TextMuted, font, new Vector2(0f, 102f), new Vector2(520f, 20f));
 
             Text selfHostAddrHdr = CreateLabel(selfHostSubPanel, "Lbl_SelfHostAddr", "ROOM CODE / HOST IP (FOR JOINING)", 11, AccentGold, boldFont, new Vector2(0f, 74f), new Vector2(500f, 18f));
             selfHostAddrHdr.alignment = TextAnchor.MiddleLeft;
@@ -332,6 +333,9 @@ namespace Eldoria.UI.Editor
             roomPanel.SetActive(false);
 
             statusLabel = CreateLabel(card, "SessionStatus", "", 13, AccentGold, font, new Vector2(0f, statusY), new Vector2(580f, 36f));
+            string ver = string.IsNullOrWhiteSpace(UnityEditor.PlayerSettings.bundleVersion) ? "0.0.0" : UnityEditor.PlayerSettings.bundleVersion;
+            versionLabel = CreateLabel(card, "Lbl_GameVersion", $"v{ver}", 11, TextMuted, font, new Vector2(276f, hasLogo ? -340f : -294f), new Vector2(104f, 18f));
+            versionLabel.alignment = TextAnchor.MiddleRight;
             return panel;
         }
 

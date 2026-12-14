@@ -46,6 +46,7 @@ namespace Eldoria.UI
         [SerializeField] private Text sessionStatusLabel;
         [SerializeField] private Text selectionSummaryLabel;
         [SerializeField] private Text rewardSummaryLabel;
+        [SerializeField] private Text versionLabel;
 
         [Header("Account Auth UI")]
         [SerializeField] private GameObject accountAuthPanel;
@@ -180,6 +181,21 @@ namespace Eldoria.UI
             sessionStatusLabel = statusLabel;
             selectionSummaryLabel = selectSummary;
             rewardSummaryLabel = rewardLabel;
+        }
+
+        public void ConfigureVersionLabel(Text label)
+        {
+            versionLabel = label;
+            RefreshVersionLabel();
+        }
+
+        private void RefreshVersionLabel()
+        {
+            if (versionLabel != null)
+            {
+                string ver = string.IsNullOrWhiteSpace(Application.version) ? "0.0.0" : Application.version.Trim();
+                versionLabel.text = $"v{ver}";
+            }
         }
 
         public void ConfigureAccountAuthUi(
@@ -364,6 +380,7 @@ namespace Eldoria.UI
             }
 
             ShowScreen(GameScreenId.Login);
+            RefreshVersionLabel();
             UpdateSelectionLabel();
             if (usernameInput != null && string.IsNullOrEmpty(usernameInput.text) && !string.IsNullOrEmpty(NetworkSessionController.SavedUsername))
                 usernameInput.text = NetworkSessionController.SavedUsername;

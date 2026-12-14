@@ -40,6 +40,7 @@ namespace Eldoria.Integration
         private string pendingInviteName = string.Empty;
         private float pendingInviteTimer;
         private OptionalPartyManager cachedPartyManager;
+        private RemoteAllyVisualController cachedRemoteAllies;
         private StormveilAtmosphereController atmosphereController;
         private Vector2 lootScroll;
         private int hoveredLootIndex = -1;
@@ -48,6 +49,7 @@ namespace Eldoria.Integration
         private static Texture2D slotHoverTex;
         private static Texture2D bronzeBorderTex;
         private static Texture2D goldBorderTex;
+        private static Texture2D emeraldAccentTex;
 
         private PlayerCombatant player;
         private PlayerProgression progression;
@@ -471,14 +473,116 @@ namespace Eldoria.Integration
             if (cachedPartyManager == null)
                 cachedPartyManager = FindFirstObjectByType<OptionalPartyManager>(FindObjectsInactive.Exclude);
 
-            if (cachedPartyManager != null && cachedPartyManager.IsInParty &&
-                NetworkPlayerAvatar.LocalInstance != null && NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+            if (cachedPartyManager != null && cachedPartyManager.IsInParty)
             {
-                Rect leaveRect = new Rect(Screen.width - 134f, pendingInviteTimer > 0f ? 122f : 52f, 118f, 24f);
-                if (GUI.Button(leaveRect, "<color=#FF9977>Leave Party</color>", darkButtonStyle))
-                    NetworkPlayerAvatar.LocalInstance.RequestLeaveParty();
+                DrawPartyMemberCards(cachedPartyManager.Members);
+                if (NetworkPlayerAvatar.LocalInstance != null && NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+                {
+                    Rect leaveRect = new Rect(Screen.width - 134f, pendingInviteTimer > 0f ? 122f : 52f, 118f, 24f);
+                    if (GUI.Button(leaveRect, "<color=#FF9977>Leave Party</color>", darkButtonStyle))
+                        NetworkPlayerAvatar.LocalInstance.RequestLeaveParty();
+                }
             }
         }
+
+        private void DrawPartyMemberCards(IReadOnlyList<PartyMemberInfo> members)
+        {
+            if (members == null || members.Count == 0)
+                return;
+
+            if (emeraldAccentTex == null)
+                emeraldAccentTex = MakeSolidTex(new Color(0.22f, 0.96f, 0.56f, 1f));
+
+            if (cachedRemoteAllies == null)
+                cachedRemoteAllies = FindFirstObjectByType<RemoteAllyVisualController>(FindObjectsInactive.Include);
+
+            ulong localClientId = NetworkPlayerAvatar.LocalInstance != null
+                ? NetworkPlayerAvatar.LocalInstance.NetworkOwnerClientId
+                : CoreInterfaceBridge.GetLocalClientIdOrDefault();
+            ZoneId activeZone = mapModeController != null ? ZoneRouterActiveOrFallback() : ZoneId.SanctuaryOfCinders;
+            Vector3 localPos = player != null ? player.transform.position : Vector3.zero;
+
+            int cardIdx = 0;
+            for (int i = 0; i < members.Count; i++)
+            {
+                PartyMemberInfo m = members[i];
+                if (m.ClientId == localClientId)
+                    continue;
+
+                Rect card = new Rect(14f, 56f + cardIdx * 44f, 206f, 40f);
+                cardIdx++;
+
+                DrawObsidianBox(card, null, goldBorder: false);
+                GUI.DrawTexture(new Rect(card.x, card.y, 2.5f, card.height), emeraldAccentTex);
+
+                string badge = m.IsLeader ? "★" : "♦";
+                string statusText;
+                if (m.CurrentHP <= 0)
+                    statusText = "<color=#FF7766><b>[DEAD]</b></color>";
+                else if (m.Zone != activeZone)
+                    statusText = $"<color=#A9B8CC>{ShortZoneLabel(m.Zone)}</color>";
+                else if (TryGetAllyPosition(m.ClientId, out Vector3 allyPos))
+                    statusText = $"<color=#68FF9E>{Mathf.RoundToInt(Vector2.Distance(localPos, allyPos))}m</color>";
+                else
+                    statusText = "<color=#68FF9E>Near</color>";
+
+                GUI.Label(
+                    new Rect(card.x + 7f, card.y + 3f, 134f, 16f),
+                    $"<color=#68FF9E>{badge} <b>{m.DisplayName}</b></color> <color=#B8C4D4><size=10>{ShortClassLabel(m.ClassType)}</size></color>",
+                    smallStyle);
+
+                GUI.Label(
+                    new Rect(card.x + 140f, card.y + 3f, 60f, 16f),
+                    statusText,
+                    smallStyle);
+
+                Rect barBg = new Rect(card.x + 7f, card.y + 23f, card.width - 14f, 11f);
+                GUI.DrawTexture(barBg, slotDarkTex);
+                float norm = m.MaxHP > 0 ? Mathf.Clamp01((float)m.CurrentHP / m.MaxHP) : 0f;
+                GUI.DrawTexture(new Rect(barBg.x + 1f, barBg.y + 1f, (barBg.width - 2f) * norm, barBg.height - 2f), emeraldAccentTex);
+                GUI.Label(barBg, $"<size=9><b>{m.CurrentHP}/{m.MaxHP}</b></size>", centeredLabelStyle);
+            }
+        }
+
+        private ZoneId ZoneRouterActiveOrFallback()
+        {
+            if (NetworkPlayerAvatar.LocalInstance != null)
+                return NetworkPlayerAvatar.LocalInstance.CurrentZone;
+            return ZoneId.SanctuaryOfCinders;
+        }
+
+        private bool TryGetAllyPosition(ulong clientId, out Vector3 pos)
+        {
+            if (cachedRemoteAllies != null && cachedRemoteAllies.SpawnedAvatars != null)
+            {
+                IReadOnlyList<NetworkPlayerAvatar> avatars = cachedRemoteAllies.SpawnedAvatars;
+                for (int i = 0; i < avatars.Count; i++)
+                {
+                    if (avatars[i] != null && avatars[i].NetworkOwnerClientId == clientId)
+                    {
+                        pos = avatars[i].transform.position;
+                        return true;
+                    }
+                }
+            }
+            pos = Vector3.zero;
+            return false;
+        }
+
+        private static string ShortClassLabel(CharacterClassType classType) => classType switch
+        {
+            CharacterClassType.FlameWeaver => "Mage",
+            CharacterClassType.Hellblade => "Blade",
+            _ => "Warden"
+        };
+
+        private static string ShortZoneLabel(ZoneId z) => z switch
+        {
+            ZoneId.ForgottenCrypt => "Crypt",
+            ZoneId.ContestedFrontier => "Frontier",
+            ZoneId.StormveilSanctum => "Stormveil",
+            _ => "Hub"
+        };
 
         private bool IsOpenMapAllowed()
         {

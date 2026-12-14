@@ -1,5 +1,7 @@
 # Eldoria: Ashfall Chronicles
 
+**Version:** `0.0.0` *(Pre-Release Build)* · **Engine:** Unity `6000.6.9f1` (URP 2D)
+
 **An Always-Online 2D Pixel-Art Hack & Slash Action-RPG / MMORPG built in Unity (URP 2D)**
 
 ## 1. Project Overview
@@ -25,17 +27,18 @@
 
 * **Playable Classes:** 2 Base Classes (*Ash-Warden*, *Flame-Weaver*) + 1 Hybrid Class (*Hellblade*, unlocked at Level 15) with 4–5 active skills and dodge-roll i-frames.
 * **Playable Realms:**
-  * **Sanctuary of Cinders** — Shared Entrance Hub with portal pedestals, Ember Shrine, Ember Forge Anvil, and Realm Select cards.
+  * **Sanctuary of Cinders (Ashen Sanctuary)** — `36m × 28m` *Ninja Adventure* layered courtyard hub with temple plaza medallion, central Koi fountain, Torii North Gate, Dojo/Shrine/Watchtower buildings, Ember Shrine, Ember Forge Anvil, 3 Realm Portals, and Y-sorted stone pillars & walkable archways.
   * **Forgotten Crypt** — 5-Zone PvE Dungeon (`15:00` Rift) with animated spike traps, Iron Gates, shrines, Ember Chests, and multi-phase boss *Warden Malakor* (Solo Offline or P2P/Relay Co-op).
-  * **Contested Frontier** — Open-World PvPvE map with persistent respawns, Unstable Ember nodes, Corrupted Elites, Faction PvP (`Alt + P`), and World Boss *Ignis-Vahl* (Dedicated / Custom Self-Hosted Server or Offline / P2P).
-  * **Stormveil Sanctum** — 4th Realm built from the *Ninja Adventure* asset pack featuring bamboo groves, cerulean temple ruins, 3 new enemies (*Jade Stalker*, *Cursed Lantern*, *Azure Oni*), and multi-phase boss **Kurokaze, the Storm Tengu** (playable in both Online Server and Offline / Self-Host P2P modes).
+  * **Contested Frontier** — Open-World PvPvE map with persistent respawns, Unstable Ember nodes, Corrupted Elites, Faction PvP (`Alt + P`), and World Boss *Ignis-Vahl* (Official / Custom Self-Hosted Server in `PLAY`, or Solo/P2P in `OFFLINE & SELF-HOST`).
+  * **Stormveil Sanctum** — `140m × 120m` 4th Realm built from *Ninja Adventure* assets for **25+ concurrent players** across 6 biome regions, featuring *Jade Stalker*, *Cursed Lantern*, *Azure Oni*, regional bosses **Kurokaze, the Storm Tengu** & **Takekage, the Bamboo Colossus**, plus the **5-Second Dual-Boss Twin Convergence** event that awakens articulated Sky Dragons **Ryujin, the Tempest Dragon** and **Seiryu, the Jade Maelstrom** with distinct barometric Buff/Debuff auras and Tempest monster mutations (*Tempest Drake*, *Storm Wisp*). Connects to the Online Server in `PLAY` mode (with Custom Server IP fallback when offline) and supports Solo/P2P in `OFFLINE & SELF-HOST`.
   * **Proving Grounds of Ash (Interactive Tutorial Simulation)** — Live 8-stage hands-on training arena (Movement & Aim -> Primary Attack & Ember -> Core & Q/E Skills -> Dodge Red Telegraphs -> Potions & Shrine -> Live Ash Husk Combat -> Loot & Equip `[G]`/`[I]` -> Extraction Portal) with a Lv.15 3-class switcher and strict save isolation.
-* **Multiplayer, Offline & Self-Host Modes:**
-  * **PLAY (Official / Custom Server):** Connects to the official Linux dedicated server or automatically opens a **Custom Server IP & Port** fallback modal when unreachable so players can join any self-hosted server (`ip:port`).
-  * **Offline & Self-Host (P2P / Unity Relay):** Play Solo Offline, Host Co-op via Unity Relay (`6`-character Room Code) / LAN IP, or Join friends without an external dedicated server.
+* **Multiplayer, Offline, Self-Host & Party Visibility:**
+  * **PLAY (Official / Custom Server):** Connects to the official Linux dedicated server or automatically opens a **Custom Server IP & Port** fallback modal when unreachable so players can join any self-hosted server (`ip:port`). Players connect **Solo (`PartyId == 0`)** by default with opt-in `/invite` / Accept / Decline / Leave / Kick party controls.
+  * **Offline & Self-Host (P2P / Unity Relay):** Play Solo Offline, Host Co-op via Unity Relay (`6`-character Room Code) / LAN IP (automatically grouping host & friends into the same party), or Join friends without an external dedicated server.
+  * **Teammate Identification:** Party & P2P co-op teammates stand out via a pulsing **emerald-green aura glow + underfoot emerald ring**, `★`/`♦` emerald nameplates & HP bars, **off-screen directional edge arrows**, **top-left live Party HUD cards**, and **vivid emerald minimap markers**.
   * **Account & Roster:** Unity Authentication + 3-Slot Cloud/Local Hero Roster (`AccountSaveRepository`), safe autosave restore guards, and clean Disconnect / Logout / Exit Game flows.
-* **Enemy Roster:** Core AI Roles (*Ash Husk*, *Crypt Skitterer*, *Ember Slime*, *Iron-Bound Sentinel*, *Cinder-Archer*, *Ash-Priest*, *Jade Stalker*, *Cursed Lantern*, *Azure Oni*), procedural 1–2 Affix Corrupted Elites (`Molten`, `Vampiric`, `Hasted`), and 3 Multi-Phase Bosses (*Warden Malakor*, World Boss *Ignis-Vahl*, and *Kurokaze, the Storm Tengu*).
-* **Systems & UI:** Prefix/Suffix loot generator (`Common` to `Ember-Forged` Orange) with 10s kill-ownership / party-shared dungeon loot, **tiered floor drop lifetimes (`60s` / `90s` / `120s`, 8s blink warning, and `48`-drop floor cap)**, `[I]` Bag & Ember Forge, Witcher-style Loot Popup, ESC Keybind/Audio Settings, 4-channel filtered Chat, live Session Mode HUD Badge, and **"The Great Ashfall"** seasonal reset.
+* **Enemy Roster:** Core AI Roles (*Ash Husk*, *Crypt Skitterer*, *Ember Slime*, *Iron-Bound Sentinel*, *Cinder-Archer*, *Ash-Priest*, *Jade Stalker*, *Cursed Lantern*, *Azure Oni*, *Tempest Drake*, *Storm Wisp*), procedural 1–2 Affix Corrupted Elites (`Molten`, `Vampiric`, `Hasted`), and **6 Boss Encounters** (*Warden Malakor*, *Ignis-Vahl*, *Kurokaze*, *Takekage*, *Ryujin*, and *Seiryu*).
+* **Loot, Items & UI Systems:** Prefix/Suffix procedural generator across **31 equipment bases** (`Common` to `Ember-Forged` Orange plus **animated Rainbow `Prismatic` Mythic tier** featuring 4 signature chase uniques with active/reactive combat effects and Ember Forge Ascension `EmberForged -> Prismatic`), 10s kill-ownership / party-shared dungeon loot, **tiered floor drop lifetimes (`60s` / `90s` / `120s` / `180s` Prismatic, 8s blink warning, and `48`-drop floor cap)**, `[I]` Bag & Ember Forge, Witcher-style Loot Popup, ESC Keybind/Audio Settings, 4-channel filtered Chat, Minimap, and **"The Great Ashfall"** seasonal reset.
 
 ## 4. Controls (PC Default)
 
@@ -70,7 +73,7 @@
    * **Git LFS** installed (`git lfs install`)
 2. **Clone the repository:**
    ```powershell
-   git clone [https://github.com/PhamMinhTriet005/EldoriaAshfallChronicles.git](https://github.com/PhamMinhTriet005/EldoriaAshfallChronicles.git)
+   git clone https://github.com/PhamMinhTriet005/EldoriaAshfallChronicles.git
    cd EldoriaAshfallChronicles
    git checkout dev
    ```
@@ -89,9 +92,9 @@ EldoriaAshfallChronicles/
 └── Assets/
     ├── ThirdParty/             # Licensed external sprites, audio & fonts
     ├── Scenes/
-    │   ├── Production/         # SanctuaryOfCinders, ForgottenCrypt, ContestedFrontier
+    │   ├── Production/         # Eldoria_Integrated.unity, Eldoria_Server.unity, Forgotten_Crypt.unity
     │   └── Sandboxes/          # Individual test scenes (M1_Physics, M2_AI, M3_NetUI)
-    └── Project/
+    └── _Project/
         ├── Art/                # Sprites & Animations (32x32, 64x64, 96x96)
         ├── Audio/              # BGM & SFX clips
         ├── Data/               # ScriptableObject databases (Stats, Skills, Loot)
@@ -110,7 +113,10 @@ Every design or scope change made during implementation and playtesting is logge
 | `CHG-003` (2026-12-09) | §6.2 & §7 (Network / Login Flow) | Always-Online Official Server only | Split **PLAY** (Dedicated + **Custom Server IP Fallback**) vs **Offline & Self-Host (P2P / Unity Relay)** + **3-Slot Roster** | Ensures the game remains fully playable in Solo Offline, LAN P2P, Unity Relay Co-op, and custom self-hosted dedicated servers even when the cloud server is down. |
 | `CHG-004` (2026-12-10) | §4.5 (Loot & Drop Sync) | Unbounded ground loot pickup | Added **Party-Shared Dungeon Loot**, **10s Kill-Ownership Lock** with live countdown prompt, and **Tiered Drop Lifetimes (`60s`/`90s`/`120s`, 8s blink) + 48-Drop Floor Cap** | Prevents floor clutter during sustained Open World / Dungeon grinding and stops ninja-looting on boss/elite drops while letting lower-tier clutter expire cleanly. |
 | `CHG-005` (2026-12-11) | §6.2 (Onboarding & Training) | Static control reference only | Added **4-Tab How-to-Play Guide** (`TutorialOverlayUI`) + **Interactive 8-Stage Playable Tutorial Simulation** (*Proving Grounds of Ash*) & **Exit Game** | Gives new players hands-on practice with combat, red telegraphs, shrines, gear equip, and all 3 classes at Lv.15 without risking their real saved roster. |
-| `CHG-006` (2026-12-14) | §4.2 & §5.2 (World & Bosses) | 3 realms (*Sanctuary*, *Forgotten Crypt*, *Contested Frontier*) | Added 4th Realm **Stormveil Sanctum** built with *Ninja Adventure* tilesets, **Jade Stalker**, **Cursed Lantern**, **Azure Oni**, and multi-phase boss **Kurokaze, the Storm Tengu** (Online + Offline/P2P) | Expands PvE/PvPvE progression with a distinct Ninja Adventure temple biome and multi-phase storm boss accessible across all network modes. |
+| `CHG-006` (2026-12-14) | §4.2 & §5.2 (World & Bosses) | 3 realms (*Sanctuary*, *Forgotten Crypt*, *Contested Frontier*) | Added 4th Realm **Stormveil Sanctum** built with *Ninja Adventure* tilesets (`140m × 120m` for 25+ players), **Jade Stalker**, **Cursed Lantern**, **Azure Oni**, and bosses **Kurokaze** & **Takekage** | Expands PvE/PvPvE progression with a distinct Ninja Adventure temple biome accessible across Online Server (`PLAY`) and Offline/P2P modes. |
+| `CHG-007` (2026-12-14) | §5.2 & §6.3 (Events & World Sync) | Single open-world boss encounters | Added **5-Second Dual-Boss Twin Convergence** spawning articulated Sky Dragons **Ryujin** (`DragonBlue`) & **Seiryu** (`DragonGreen`), barometric Buff/Debuff auras, and Tempest monster mutations (`Tempest Drake`, `Storm Wisp`), plus Ninja Adventure **Ashen Sanctuary** overhaul | Rewards coordinated raid groups who synchronize boss kills within 5 seconds while transforming the surrounding world dynamically. |
+| `CHG-008` (2026-12-14) | §4.4 & §4.5 (Rarity & Chase Gear) | `Ember-Forged` top rarity across 15 item bases | Added **Prismatic (Rainbow) Mythic Tier**, expanded catalog to **31 Ninja Adventure bases**, added **4 signature chase Prismatic uniques** with active combat/reactive effects, and wired Ember Forge Ascension (`EmberForged -> Prismatic` for 60 Unstable Ember) | Gives endgame dungeon and Twin-Convergence hunters animated chase gear and an Unstable Ember sink in the Ember Forge. |
+| `CHG-009` (2026-12-14) | §6.1, §7 & Release `v0.0.0` | Auto-party on join & plain remote labels | Disabled server auto-party (opt-in invites on server; auto-party on P2P/Relay Host), added **emerald-green teammate glow/foot-ring + off-screen directional edge pointers + left party HUD cards + emerald minimap dots**, and set **`Eldoria_App_Icon.png`** + **`v0.0.0`** build metadata | Prevents accidental parties on public servers while making true party/co-op teammates unmistakable in chaotic fights ahead of the `v0.0.0` release. |
 
 ## 8. External Asset Credits & Licenses
 
@@ -119,7 +125,7 @@ Third-party sprites, tilesets, visual effects, and audio packs used in *Eldoria:
 | Asset / Pack Name | Category | Author / Source | License Summary | Usage in Project |
 | :--- | :--- | :--- | :--- | :--- |
 | *Free 2D Top-Down Pixel Dungeon Asset Pack* | Dungeon Environment & Animated Props | CraftPix ([itch.io](https://free-game-assets.itch.io/free-2d-top-down-pixel-dungeon-asset-pack)) | Free-Game-Assets / CraftPix Free License (commercial & personal use allowed; no standalone asset resale) | Dungeon floor/props, animated 5-frame Spike Traps, animated Chest Open (`EmberChest`), Iron Gate Bars, Fire Braziers & Torches (`Assets/_Project/Art/DungeonM2/`). |
-| *Ninja Adventure - Asset Pack* | Characters, Monsters, Bosses, Tilesets, Items & Audio | Pixel-Boy & AAA ([itch.io](https://pixel-boy.itch.io/ninja-adventure-asset-pack)) | **CC0 1.0 Universal (Public Domain)** | Tier 1–2 enemy walk/idle sprite sheets, Boss flipbooks (*Warden Malakor*, *Ignis-Vahl*, upcoming realm bosses), Sanctuary Hub pedestals/flags, equipment/currency icons, projectile/impact FX, and combat/loot/UI SFX (`Assets/_Project/Art/Enemies/`, `Assets/_Project/Art/Items/`, `Assets/_Project/Art/VFX/M2/`, `Assets/_Project/Audio/SFX/Enemies/`). |
+| *Ninja Adventure - Asset Pack* | Characters, Monsters, Bosses, Tilesets, Items & Audio | Pixel-Boy & AAA ([itch.io](https://pixel-boy.itch.io/ninja-adventure-asset-pack)) | **CC0 1.0 Universal (Public Domain)** | Tier 1–2 enemy walk/idle sprite sheets, Boss flipbooks (*Warden Malakor*, *Ignis-Vahl*, *Kurokaze* `TenguBlue`, *Takekage* `GiantBamboo`), articulated Sky Dragons (`DragonBlue`, `DragonGreen`), Sanctuary & Stormveil Tilemaps (`TilesetTemple`, `TilesetFloor`, `TilesetNature`, `TilesetWater`), 31 equipment/currency icons, projectile/impact FX, and combat/loot/UI SFX (`Assets/_Project/Art/` & `Assets/_Project/Audio/`). |
 | *Free Undead Tileset Top-Down Pixel Art* | Top-Down Crypt Tileset & Props | CraftPix ([itch.io](https://free-game-assets.itch.io/free-undead-tileset-top-down-pixel-art)) | Free-Game-Assets / CraftPix Free License (commercial & personal use allowed; no standalone asset resale) | Crypt & Contested Frontier terrain tilesets, walls, skulls, ruins, and environmental details (`Assets/_Project/Art/Tileset/`). |
 | *Free Effect and Bullet 16x16* | 2D Pixel VFX Sprites | BDragon1727 ([itch.io](https://bdragon1727.itch.io/free-effect-and-bullet-16x16)) | Free for non-commercial use; commercial use requires a contribution; modification allowed; resale prohibited | Class skill VFX sheets (slashes, impacts, fire/arcane projectiles, explosions) under `Assets/_Project/Art/VFX/Skills/<Class>/`. |
 | *Unity 6 Packages & A\* Pathfinding* | Engine, Networking & Pathfinding SDKs | Unity Technologies & Aron Granberg | Unity Companion / Package License; A\* Pathfinding Project Free License | URP 2D (`Light2D`), Unity Input System, Netcode for GameObjects (`com.unity.netcode.gameobjects`), Unity Gaming Services (Authentication, Cloud Save, Relay, Multiplayer), and 2D A\* Grid Graph pathfinding. |
@@ -137,3 +143,11 @@ Third-party sprites, tilesets, visual effects, and audio packs used in *Eldoria:
 * **Human Review, Verification & Asset Policy:**
   * All AI-assisted code is inspected, compiled in Unity `6000.6.9f1` (`BUILD_EXIT=0`, zero Console errors), verified through EditMode + PlayMode automated test suites (`0` failures), and playtested in Unity before being committed to `origin`.
   * No unlicensed external art/audio or unauthorized generated asset packages are bundled in the project; all visual and audio assets strictly originate from the credited packs in **Section 8**.
+
+## 10. Release Notes (`v0.0.0`)
+
+* **Pre-Release Baseline (`v0.0.0`):**
+  * **Realms & Bosses:** Playable *Ashen Sanctuary*, *Forgotten Crypt* (*Warden Malakor*), *Contested Frontier* (*Ignis-Vahl*), *Stormveil Sanctum* (*Kurokaze*, *Takekage*, and Dual-Boss Convergence *Ryujin* & *Seiryu*), plus the 8-stage interactive *Proving Grounds of Ash* tutorial simulation.
+  * **Gear & Mythic Progression:** 31 equipment bases including **Prismatic (Rainbow)** chase items with active effects and Ember Forge Ascension.
+  * **Networking & Co-op Readability:** Dedicated Server (`Eldoria_Server.unity`), Custom IP Fallback, Unity Relay P2P Host/Join, opt-in Party invites, and emerald-green teammate highlight glow, foot halo rings, off-screen directional indicators, and Party HUD cards.
+  * **Build Identity:** Custom **Eldoria: Ashfall Chronicles** application icon (`Assets/_Project/Art/UI/Eldoria_App_Icon.png`) and unified `v0.0.0` build version metadata.
