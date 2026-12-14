@@ -1582,6 +1582,8 @@ namespace Eldoria.Integration
             if (enemy is StormTenguAI) return ZoneEnemyArchetype.StormTengu;
             if (enemy is BambooColossusAI) return ZoneEnemyArchetype.BambooColossus;
             if (enemy is CrimsonShogunAI) return ZoneEnemyArchetype.CrimsonShogun;
+            if (enemy is TempestDrakeAI) return ZoneEnemyArchetype.TempestDrake;
+            if (enemy is StormWispAI) return ZoneEnemyArchetype.StormWisp;
             return ZoneEnemyArchetype.AshHusk;
         }
     }

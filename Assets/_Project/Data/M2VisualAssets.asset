@@ -464,43 +464,11 @@ MonoBehaviour:
   - {fileID: 21300000, guid: af6106dd7a6c0484a88c324268e70fbd, type: 3}
   - {fileID: 21300000, guid: 689cf4e406badf84797758adc2efc8b6, type: 3}
   - {fileID: 21300000, guid: 3d786d2203b7f90418f789aba7d8c769, type: 3}
-  ShogunIdleFrames:
-  - {fileID: 21300000, guid: 7c0fd969625dd154993356e171a4c811, type: 3}
-  - {fileID: 21300000, guid: 53e0d22d5969f144caa33dd925e43850, type: 3}
-  - {fileID: 21300000, guid: 26a83057df20dfd4692c0ead851b568c, type: 3}
-  - {fileID: 21300000, guid: 5244f8c3605835644b2d0e1a5d828bff, type: 3}
-  - {fileID: 21300000, guid: 2e2057e9db42b9341ba5e7ae0634a501, type: 3}
-  - {fileID: 21300000, guid: c3b5807a28dc25a418d9da6795035554, type: 3}
-  ShogunWalkFrames:
-  - {fileID: 21300000, guid: d03edd8fc33d0d942a1efc374d99546e, type: 3}
-  - {fileID: 21300000, guid: e51df634db213fe43b743117516cc2fb, type: 3}
-  - {fileID: 21300000, guid: 1ada104a93176c8439d9c5ef7e5dc42a, type: 3}
-  - {fileID: 21300000, guid: 10d209d6852f6b742af99a2d23db6f45, type: 3}
-  - {fileID: 21300000, guid: 66256fb4e8ae1eb479ebec13cba16300, type: 3}
-  - {fileID: 21300000, guid: 5812c7ea9667f3c429a1d0c71ec3598a, type: 3}
-  ShogunHitFrames:
-  - {fileID: 21300000, guid: e8e47838a24ccc84083b7a19899709da, type: 3}
-  - {fileID: 21300000, guid: 58af9bddf8e37b3479c5331501105cfc, type: 3}
-  - {fileID: 21300000, guid: 7b79bee0d4bef5a4d878beee2fc1df04, type: 3}
-  - {fileID: 21300000, guid: 2032c1f7c0253d74fb8d3362afa768f2, type: 3}
-  ShogunChargeLeftFrames:
-  - {fileID: 21300000, guid: fef2a1cda56778d4ca600b9c11ea2ae9, type: 3}
-  - {fileID: 21300000, guid: b6c59f429e28bf44993d9fdf7724e7d5, type: 3}
-  - {fileID: 21300000, guid: 920ec90742afb4f4db85bdbb00df6f73, type: 3}
-  ShogunChargeRightFrames:
-  - {fileID: 21300000, guid: cf48bcaeb4cdeaa4087d831313cc5df1, type: 3}
-  - {fileID: 21300000, guid: 6e15544b572a4fc459488c03e946285f, type: 3}
-  - {fileID: 21300000, guid: a2765b80e7504af48b8377f93ba08ab8, type: 3}
-  ShogunAttackLeftFrames:
-  - {fileID: 21300000, guid: 6500cca9e03d4e3488db9ffb6636a395, type: 3}
-  - {fileID: 21300000, guid: be9bb3eca0ec8bc46ad5c996b39808e4, type: 3}
-  - {fileID: 21300000, guid: 3614be160b89afa43b83b353543324f1, type: 3}
-  - {fileID: 21300000, guid: beb3ccb8476586c44ae6c92857f48ff1, type: 3}
-  ShogunAttackRightFrames:
-  - {fileID: 21300000, guid: 00e5d85bd1969fa4a9e66df793ae1976, type: 3}
-  - {fileID: 21300000, guid: 3bce533cfb0e2a247bcc6433d5718da0, type: 3}
-  - {fileID: 21300000, guid: 09f571d975141724e903e990c9311e7b, type: 3}
-  - {fileID: 21300000, guid: 609a725bfbf0646478b04d0845ca4d27, type: 3}
+  DragonHeadSprite: {fileID: 21300000, guid: e3663671526382c4f9be726a9666297b, type: 3}
+  DragonWingSprite: {fileID: 21300000, guid: 7dc1eafc2e5a19f40baf66e34a07492a, type: 3}
+  DragonBody1Sprite: {fileID: 21300000, guid: 35fe235bf54450b4d951d6dc6e137bc2, type: 3}
+  DragonBody2Sprite: {fileID: 21300000, guid: 535ee4cab4eb9c547b5b88df5d33d70b, type: 3}
+  DragonTailSprite: {fileID: 21300000, guid: 1a6cc3b977b29f147af2a0d532013b8a, type: 3}
   EnemyWalkAnims:
   - ArchetypeIndex: 1
     Walk:
@@ -678,6 +646,50 @@ MonoBehaviour:
       - {fileID: 21300000, guid: a3573e0f3093fc54381909e01e0cdf2e, type: 3}
       - {fileID: 21300000, guid: bffc6844fabcbf644a438f7e7b656d87, type: 3}
       - {fileID: 21300000, guid: fd99d002e73bfef4d83471be1ae06e5d, type: 3}
+  - ArchetypeIndex: 14
+    Walk:
+      Down:
+      - {fileID: 21300000, guid: f3ee15d4578cb1f4f97a5988ac3fbd57, type: 3}
+      - {fileID: 21300000, guid: 6d41462e8aa58c8488e7c429f5d74f7f, type: 3}
+      - {fileID: 21300000, guid: fe64ac0c3f71d1045896a1909b48d2a0, type: 3}
+      - {fileID: 21300000, guid: 10af92c2edf6a2e41a922900d8a01e13, type: 3}
+      Up:
+      - {fileID: 21300000, guid: 21f4045604344bd4fb86422c35e32154, type: 3}
+      - {fileID: 21300000, guid: c8bc97150db902c4585a526d4e4fe9f3, type: 3}
+      - {fileID: 21300000, guid: 325bfbdd2facc384d8be96dd1643bd5b, type: 3}
+      - {fileID: 21300000, guid: 60bbf0fd5ff79af4081e706bd0b42034, type: 3}
+      Left:
+      - {fileID: 21300000, guid: 943adcbec78293d43a58cc2780900c47, type: 3}
+      - {fileID: 21300000, guid: 44bc7527b340a3d4fb4c8621571aef5f, type: 3}
+      - {fileID: 21300000, guid: fb9933e35aa021e4bad7d07892bccc21, type: 3}
+      - {fileID: 21300000, guid: 7bf702a28eca18c4ea75650032fb545e, type: 3}
+      Right:
+      - {fileID: 21300000, guid: 2ea1bfea29d1ad24aa7da305455dad60, type: 3}
+      - {fileID: 21300000, guid: d175b40736d376446a352e2a183b001f, type: 3}
+      - {fileID: 21300000, guid: 3fe3d687c05bbf542b0ec497ba1e4395, type: 3}
+      - {fileID: 21300000, guid: 1d1582de15ad00c4fa07ebefe0a87d73, type: 3}
+  - ArchetypeIndex: 15
+    Walk:
+      Down:
+      - {fileID: 21300000, guid: ff1e5f4a179fdd447adfb84a82e3d628, type: 3}
+      - {fileID: 21300000, guid: c1179a4526ebdf74ba490745e3128673, type: 3}
+      - {fileID: 21300000, guid: add892e091c520d4a8e3a1dc5e5193cc, type: 3}
+      - {fileID: 21300000, guid: e0b3da7cde169064b8e883c75f5a8d9c, type: 3}
+      Up:
+      - {fileID: 21300000, guid: 21318314ceaafe9409b04d7f60668360, type: 3}
+      - {fileID: 21300000, guid: 557a4a456b3d02b47b64442c76a05c7e, type: 3}
+      - {fileID: 21300000, guid: e3887480b0e795142b5dbf50e45f39ed, type: 3}
+      - {fileID: 21300000, guid: a44a792de8ae71043a611bedee848774, type: 3}
+      Left:
+      - {fileID: 21300000, guid: a8b6027dd13a09649911178a7505488d, type: 3}
+      - {fileID: 21300000, guid: 03b466867f9189f45b27bb612ad7c1f1, type: 3}
+      - {fileID: 21300000, guid: 6b4b7bec3d409be45a7513f0657ebe32, type: 3}
+      - {fileID: 21300000, guid: 7df8942afdfee4c449f1bc437bb8f51b, type: 3}
+      Right:
+      - {fileID: 21300000, guid: 2def46e9c659e7d44a1523a8f601027c, type: 3}
+      - {fileID: 21300000, guid: 9a64fe3412c67354db5ad018d908d35d, type: 3}
+      - {fileID: 21300000, guid: 5bd83803a10f25d42a2d7b82f7fc3075, type: 3}
+      - {fileID: 21300000, guid: 9f9691d11dd84d640998be159ebb9a3d, type: 3}
   ItemIcons:
   - Key: Sword
     Sprite: {fileID: 712035800519618848, guid: 4e7e34db77bee5f4e915933bf21794d0, type: 3}

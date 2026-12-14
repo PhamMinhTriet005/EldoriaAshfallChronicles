@@ -44,7 +44,9 @@ namespace Eldoria.AI.Editor
             (ZoneEnemyArchetype.AzureOni, "azure_oni", @"Actor\Monster\Cyclope2\SpriteSheet.png", "AzureOni", 16, 16, 16f),
             (ZoneEnemyArchetype.StormTengu, "storm_tengu", @"Actor\Boss\TenguBlue\Idle.png", "StormTengu", 68, 68, 28f),
             (ZoneEnemyArchetype.BambooColossus, "bamboo_colossus", @"Actor\Boss\GiantBamboo\Idle.png", "BambooColossus", 62, 62, 26f),
-            (ZoneEnemyArchetype.CrimsonShogun, "crimson_shogun", @"Actor\Boss\GiantBlueSamurai\Idle.png", "CrimsonShogun", 96, 48, 28f)
+            (ZoneEnemyArchetype.CrimsonShogun, "crimson_shogun", @"Actor\Boss\DragonBlue\Head.png", "CrimsonShogun", 44, 46, 22f),
+            (ZoneEnemyArchetype.TempestDrake, "tempest_drake", @"Actor\Monster\Dragon\SpriteSheet.png", "TempestDrake", 16, 16, 16f),
+            (ZoneEnemyArchetype.StormWisp, "storm_wisp", @"Actor\Monster\Spirit\SpriteSheet.png", "StormWisp", 16, 16, 16f)
         };
 
         private static readonly (string srcRel, string dstRel)[] VfxAssets =
@@ -203,6 +205,13 @@ namespace Eldoria.AI.Editor
             File.Copy(src, dst, false);
         }
 
+        private static void CopyOverwrite(string src, string dst)
+        {
+            if (!File.Exists(src)) return;
+            Directory.CreateDirectory(IoPath.GetDirectoryName(dst));
+            File.Copy(src, dst, true);
+        }
+
         private static void BuildEnemyDefinitions(Dictionary<ZoneEnemyArchetype, Sprite> sprites)
         {
             EnsureFolder(M2DataBuilder.DataRoot + "/Enemies");
@@ -221,7 +230,9 @@ namespace Eldoria.AI.Editor
                 (ZoneEnemyArchetype.AzureOni, EnemyCatalogFactory.AzureOni()),
                 (ZoneEnemyArchetype.StormTengu, EnemyCatalogFactory.StormTengu()),
                 (ZoneEnemyArchetype.BambooColossus, EnemyCatalogFactory.BambooColossus()),
-                (ZoneEnemyArchetype.CrimsonShogun, EnemyCatalogFactory.CrimsonShogun())
+                (ZoneEnemyArchetype.CrimsonShogun, EnemyCatalogFactory.CrimsonShogun()),
+                (ZoneEnemyArchetype.TempestDrake, EnemyCatalogFactory.TempestDrake()),
+                (ZoneEnemyArchetype.StormWisp, EnemyCatalogFactory.StormWisp())
             };
 
             foreach (var entry in defs)
@@ -262,6 +273,8 @@ namespace Eldoria.AI.Editor
             CreateEnemyPrefab<StormTenguAI>("StormTengu_M2", ZoneEnemyArchetype.StormTengu, sprites);
             CreateEnemyPrefab<BambooColossusAI>("BambooColossus_M2", ZoneEnemyArchetype.BambooColossus, sprites);
             CreateEnemyPrefab<CrimsonShogunAI>("CrimsonShogun_M2", ZoneEnemyArchetype.CrimsonShogun, sprites);
+            CreateEnemyPrefab<TempestDrakeAI>("TempestDrake_M2", ZoneEnemyArchetype.TempestDrake, sprites);
+            CreateEnemyPrefab<StormWispAI>("StormWisp_M2", ZoneEnemyArchetype.StormWisp, sprites);
         }
 
         private static void CreateEnemyPrefab<T>(string prefabName, ZoneEnemyArchetype type, Dictionary<ZoneEnemyArchetype, Sprite> sprites) where T : EnemyBase
@@ -572,22 +585,23 @@ namespace Eldoria.AI.Editor
             var bamAtkPaths = SliceHorizontalStrip(LoadDiskTexture(bamAtkSrc), 5, 62, 62, $"{EnemyArtRoot}/BambooColossus/Frames/Attack", 26f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
             var bamHitPaths = SliceHorizontalStrip(LoadDiskTexture(bamHitSrc), 4, 62, 62, $"{EnemyArtRoot}/BambooColossus/Frames/Hit", 26f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
 
-            // Shogun Akuma (Convergence Boss) from Ninja Adventure GiantBlueSamurai (foot-aligned pivots)
-            string shoIdleSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\Idle.png");
-            string shoWalkSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\Walk.png");
-            string shoHitSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\Hit.png");
-            string shoChargeLSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\ChargeLeft.png");
-            string shoChargeRSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\ChargeRight.png");
-            string shoAtkLSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\AttackLeft.png");
-            string shoAtkRSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBlueSamurai\AttackRight.png");
-
-            var shoIdlePaths = SliceHorizontalStrip(LoadDiskTexture(shoIdleSrc), 6, 96, 48, $"{EnemyArtRoot}/CrimsonShogun/Frames/Idle", 28f, new Vector2(0.5f, 0.10f), projectRoot, pendingImports, overwrite: true);
-            var shoWalkPaths = SliceHorizontalStrip(LoadDiskTexture(shoWalkSrc), 6, 96, 48, $"{EnemyArtRoot}/CrimsonShogun/Frames/Walk", 28f, new Vector2(0.5f, 0.10f), projectRoot, pendingImports, overwrite: true);
-            var shoHitPaths = SliceHorizontalStrip(LoadDiskTexture(shoHitSrc), 4, 96, 48, $"{EnemyArtRoot}/CrimsonShogun/Frames/Hit", 28f, new Vector2(0.5f, 0.10f), projectRoot, pendingImports, overwrite: true);
-            var shoChargeLPaths = SliceHorizontalStrip(LoadDiskTexture(shoChargeLSrc), 3, 96, 96, $"{EnemyArtRoot}/CrimsonShogun/Frames/ChargeLeft", 28f, new Vector2(0.5f, 0.21f), projectRoot, pendingImports, overwrite: true);
-            var shoChargeRPaths = SliceHorizontalStrip(LoadDiskTexture(shoChargeRSrc), 3, 96, 96, $"{EnemyArtRoot}/CrimsonShogun/Frames/ChargeRight", 28f, new Vector2(0.5f, 0.21f), projectRoot, pendingImports, overwrite: true);
-            var shoAtkLPaths = SliceHorizontalStrip(LoadDiskTexture(shoAtkLSrc), 4, 96, 96, $"{EnemyArtRoot}/CrimsonShogun/Frames/AttackLeft", 28f, new Vector2(0.5f, 0.21f), projectRoot, pendingImports, overwrite: true);
-            var shoAtkRPaths = SliceHorizontalStrip(LoadDiskTexture(shoAtkRSrc), 4, 96, 96, $"{EnemyArtRoot}/CrimsonShogun/Frames/AttackRight", 28f, new Vector2(0.5f, 0.21f), projectRoot, pendingImports, overwrite: true);
+            // Ryujin, the Tempest Dragon modular sprite parts from Ninja Adventure DragonBlue
+            string dragRoot = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\DragonBlue");
+            string dragHeadPath = $"{EnemyArtRoot}/CrimsonShogun/Dragon/Head.png";
+            string dragWingPath = $"{EnemyArtRoot}/CrimsonShogun/Dragon/Wing.png";
+            string dragB1Path = $"{EnemyArtRoot}/CrimsonShogun/Dragon/Body1.png";
+            string dragB2Path = $"{EnemyArtRoot}/CrimsonShogun/Dragon/Body2.png";
+            string dragTailPath = $"{EnemyArtRoot}/CrimsonShogun/Dragon/BodyEnd.png";
+            CopyOverwrite(IoPath.Combine(dragRoot, "Head.png"), IoPath.Combine(projectRoot, dragHeadPath));
+            CopyOverwrite(IoPath.Combine(dragRoot, "Wing.png"), IoPath.Combine(projectRoot, dragWingPath));
+            CopyOverwrite(IoPath.Combine(dragRoot, "Body1.png"), IoPath.Combine(projectRoot, dragB1Path));
+            CopyOverwrite(IoPath.Combine(dragRoot, "Body2.png"), IoPath.Combine(projectRoot, dragB2Path));
+            CopyOverwrite(IoPath.Combine(dragRoot, "BodyEnd.png"), IoPath.Combine(projectRoot, dragTailPath));
+            pendingImports.Add((dragHeadPath, 22f, new Vector2(0.5f, 0.5f)));
+            pendingImports.Add((dragWingPath, 22f, new Vector2(0.12f, 0.22f)));
+            pendingImports.Add((dragB1Path, 22f, new Vector2(0.5f, 0.5f)));
+            pendingImports.Add((dragB2Path, 22f, new Vector2(0.5f, 0.5f)));
+            pendingImports.Add((dragTailPath, 22f, new Vector2(0.5f, 0.80f)));
 
             // 3. VFX strips
             var expPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Explosion.png")), 9, 40, 40, $"{VfxArtRoot}/Clips/Explosion", 20f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
@@ -758,13 +772,11 @@ namespace Eldoria.AI.Editor
             hub.BambooChargeFrames = LoadSprites(bamChargePaths);
             hub.BambooAttackFrames = LoadSprites(bamAtkPaths);
             hub.BambooHitFrames = LoadSprites(bamHitPaths);
-            hub.ShogunIdleFrames = LoadSprites(shoIdlePaths);
-            hub.ShogunWalkFrames = LoadSprites(shoWalkPaths);
-            hub.ShogunHitFrames = LoadSprites(shoHitPaths);
-            hub.ShogunChargeLeftFrames = LoadSprites(shoChargeLPaths);
-            hub.ShogunChargeRightFrames = LoadSprites(shoChargeRPaths);
-            hub.ShogunAttackLeftFrames = LoadSprites(shoAtkLPaths);
-            hub.ShogunAttackRightFrames = LoadSprites(shoAtkRPaths);
+            hub.DragonHeadSprite = AssetDatabase.LoadAssetAtPath<Sprite>(dragHeadPath);
+            hub.DragonWingSprite = AssetDatabase.LoadAssetAtPath<Sprite>(dragWingPath);
+            hub.DragonBody1Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(dragB1Path);
+            hub.DragonBody2Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(dragB2Path);
+            hub.DragonTailSprite = AssetDatabase.LoadAssetAtPath<Sprite>(dragTailPath);
 
             var walkSets = new List<M2VisualAssets.ArchetypeAnimSet>();
             foreach (var kvp in walkPathTable)

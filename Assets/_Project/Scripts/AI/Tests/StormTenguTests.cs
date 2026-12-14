@@ -131,7 +131,7 @@ namespace Eldoria.AI.Tests
             Assert.AreEqual(1, builder.BrokenSealsCount);
             Assert.IsNull(builder.ConvergenceBoss);
 
-            // Kill Boss 2 (Takekage) -> CrimsonTempest (2/2 seals) & Shogun Akuma descends on Central Island
+            // Kill Boss 2 (Takekage) -> CrimsonTempest (2/2 seals), Ryujin descends & environment mutates into Tempest Drakes + Storm Wisps
             builder.BambooBoss.ReceiveDamageServer(new DamagePayload
             {
                 AttackerLevel = 15,
@@ -146,10 +146,13 @@ namespace Eldoria.AI.Tests
             Assert.AreEqual(StormveilAtmosphereState.CrimsonTempest, builder.AtmosphereState);
             Assert.AreEqual(2, builder.BrokenSealsCount);
             Assert.IsNotNull(builder.ConvergenceBoss);
-            Assert.That(builder.ConvergenceBoss.BossName, Is.EqualTo("Shogun Akuma, the Crimson Tempest"));
+            Assert.That(builder.ConvergenceBoss.BossName, Is.EqualTo("Ryujin, the Tempest Dragon"));
+            Assert.IsNotNull(builder.ConvergenceBoss.GetComponent<DragonRig2D>());
             Assert.That(Vector2.Distance(builder.ConvergenceBoss.transform.position, new Vector2(0f, -1f)), Is.LessThan(2.5f));
+            Assert.GreaterOrEqual(Object.FindObjectsByType<TempestDrakeAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length, 4);
+            Assert.GreaterOrEqual(Object.FindObjectsByType<StormWispAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length, 2);
 
-            // Kill Shogun Akuma -> Atmosphere clears back to Calm
+            // Kill Ryujin -> Atmosphere clears back to Calm & mutated wildlife reverts
             builder.ConvergenceBoss.ReceiveDamageServer(new DamagePayload
             {
                 AttackerLevel = 15,
@@ -163,6 +166,9 @@ namespace Eldoria.AI.Tests
             Assert.AreEqual(StormveilAtmosphereState.Calm, builder.AtmosphereState);
             Assert.AreEqual(0, builder.BrokenSealsCount);
             Assert.IsNull(builder.ConvergenceBoss);
+            Assert.AreEqual(0, Object.FindObjectsByType<TempestDrakeAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length);
+            Assert.AreEqual(0, Object.FindObjectsByType<StormWispAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length);
+            Assert.GreaterOrEqual(Object.FindObjectsByType<JadeStalkerAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length, 4);
         }
     }
 }

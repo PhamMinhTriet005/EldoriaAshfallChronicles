@@ -22,7 +22,9 @@ namespace Eldoria.AI.Dungeon
         AzureOni,
         StormTengu,
         BambooColossus,
-        CrimsonShogun
+        CrimsonShogun,
+        TempestDrake,
+        StormWisp
     }
 
     [Serializable]
@@ -374,6 +376,16 @@ namespace Eldoria.AI.Dungeon
                     enemy = go.AddComponent<CrimsonShogunAI>();
                     enemy.Configure(EnemyCatalogFactory.CrimsonShogun(), zoneLevel);
                     ApplyEnemyVisual(sr, archetype, new Color(0.32f, 0.56f, 0.98f));
+                    break;
+                case ZoneEnemyArchetype.TempestDrake:
+                    enemy = go.AddComponent<TempestDrakeAI>();
+                    enemy.Configure(EnemyCatalogFactory.TempestDrake(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.40f, 0.85f, 0.55f));
+                    break;
+                case ZoneEnemyArchetype.StormWisp:
+                    enemy = go.AddComponent<StormWispAI>();
+                    enemy.Configure(EnemyCatalogFactory.StormWisp(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.55f, 0.90f, 1.0f));
                     break;
                 case ZoneEnemyArchetype.AshHusk:
                 default:

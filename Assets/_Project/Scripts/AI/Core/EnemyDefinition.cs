@@ -371,14 +371,14 @@ namespace Eldoria.AI
         public static EnemyData CrimsonShogun() => new EnemyData
         {
             Id = "crimson_shogun",
-            DisplayName = "Shogun Akuma, the Crimson Tempest",
+            DisplayName = "Ryujin, the Tempest Dragon",
             Tier = EnemyTier.Tier4Boss,
             Role = EnemyRole.Boss,
             BaseHP = 8500f,
             BaseATK = 62f,
             Armor = 70f,
             ElementalResistance = 50f,
-            MoveSpeed = 3.5f,
+            MoveSpeed = 3.8f,
             Mass = KinematicMotor2D.MassImmune,
             Tenacity = 1.0f,
             MaxPoise = 220f,
@@ -390,8 +390,57 @@ namespace Eldoria.AI
             PrimaryDamageType = DamageType.Arcane,
             ZoneLevel = 6,
             XpReward = 1800,
-            Scale = 2.65f,
+            Scale = 1.35f,
             LootTable = ItemCatalogFactory.CreateBossLootTable()
+        };
+
+        public static EnemyData TempestDrake() => new EnemyData
+        {
+            Id = "tempest_drake",
+            DisplayName = "Tempest Drake",
+            Tier = EnemyTier.Tier1Creep,
+            Role = EnemyRole.Flanker,
+            BaseHP = 145f,
+            BaseATK = 22f,
+            Armor = 14f,
+            ElementalResistance = 20f,
+            MoveSpeed = 5.3f,
+            Mass = KinematicMotor2D.MassStandard,
+            Tenacity = 0.1f,
+            AggroRange = 12.5f,
+            AttackRange = 1.85f,
+            AttackCooldown = 0.95f,
+            TelegraphTime = 0.35f,
+            KnockbackImpulse = 4.5f,
+            PrimaryDamageType = DamageType.Arcane,
+            ZoneLevel = 5,
+            XpReward = 52,
+            Scale = 1.18f,
+            LootTable = ItemCatalogFactory.CreateTier2LootTable()
+        };
+
+        public static EnemyData StormWisp() => new EnemyData
+        {
+            Id = "storm_wisp",
+            DisplayName = "Storm Wisp",
+            Tier = EnemyTier.Tier2Squad,
+            Role = EnemyRole.KiterDPS,
+            BaseHP = 175f,
+            BaseATK = 25f,
+            Armor = 12f,
+            ElementalResistance = 40f,
+            MoveSpeed = 4.1f,
+            Mass = KinematicMotor2D.MassStandard,
+            Tenacity = 0.15f,
+            AggroRange = 13.5f,
+            AttackRange = 8.5f,
+            AttackCooldown = 1.55f,
+            TelegraphTime = 0.42f,
+            PrimaryDamageType = DamageType.Arcane,
+            ZoneLevel = 5,
+            XpReward = 98,
+            Scale = 1.16f,
+            LootTable = ItemCatalogFactory.CreateTier2LootTable()
         };
     }
 }

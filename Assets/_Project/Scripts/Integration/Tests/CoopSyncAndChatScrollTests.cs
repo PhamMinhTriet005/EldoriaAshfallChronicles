@@ -1101,8 +1101,8 @@ namespace Eldoria.Integration.Tests
             Assert.AreEqual((byte)StormveilAtmosphereState.CrimsonTempest, sync.SyncedAtmosphereStateByte);
             Assert.AreEqual(2, sync.SyncedBrokenSealsByte);
 
-            // Verify Shogun Akuma proxy metadata
-            var shogunGo = new GameObject("ShogunProxy");
+            // Verify Ryujin Dragon proxy + DragonRig2D
+            var shogunGo = new GameObject("DragonProxy");
             shogunGo.transform.SetParent(rootGo.transform, false);
             var shogunProxy = shogunGo.AddComponent<NetworkEnemyProxy>();
             shogunProxy.Initialize(new NetworkEnemyState
@@ -1116,8 +1116,10 @@ namespace Eldoria.Integration.Tests
                 Phase = 1
             });
             Assert.IsTrue(shogunProxy.IsBoss);
-            Assert.That(shogunProxy.BossName, Is.EqualTo("Shogun Akuma, the Crimson Tempest"));
-            Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.CrimsonShogun, false), Is.EqualTo(2.65f).Within(0.01f));
+            Assert.That(shogunProxy.BossName, Is.EqualTo("Ryujin, the Tempest Dragon"));
+            Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.CrimsonShogun, false), Is.EqualTo(1.35f).Within(0.01f));
+            Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.TempestDrake, false), Is.EqualTo(1.18f).Within(0.01f));
+            Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.StormWisp, false), Is.EqualTo(1.16f).Within(0.01f));
 
             // Verify StormveilAtmosphereController applies -8% MoveSpeed / +10% Crit ONLY in CrimsonTempest in StormveilSanctum
             var playerGo = new GameObject("PlayerAtmTest",

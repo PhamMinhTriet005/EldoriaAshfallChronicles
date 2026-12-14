@@ -69,6 +69,7 @@ namespace Eldoria.AI.Dungeon
         private readonly List<CampTracker> campTrackers = new List<CampTracker>(4);
         private readonly List<(EnemyBase unit, Vector2 home, int level, float timer)> eliteTrackers =
             new List<(EnemyBase unit, Vector2 home, int level, float timer)>(3);
+        private readonly List<EnemyBase> tempestVanguard = new List<EnemyBase>(4);
         private float bossRespawnTimer = -1f;
         private float bambooBossRespawnTimer = -1f;
         private bool kurokazeSealBroken;
@@ -150,6 +151,7 @@ namespace Eldoria.AI.Dungeon
             packTrackers.Clear();
             campTrackers.Clear();
             eliteTrackers.Clear();
+            tempestVanguard.Clear();
             spawnedEnemies.Clear();
             BuildRealm();
         }
@@ -582,6 +584,7 @@ namespace Eldoria.AI.Dungeon
             packTrackers.Clear();
             campTrackers.Clear();
             eliteTrackers.Clear();
+            tempestVanguard.Clear();
             if (StormBoss != null) StormBoss.BossDefeated -= OnKurokazeDefeated;
             if (BambooBoss != null) BambooBoss.BossDefeated -= OnTakekageDefeated;
             if (ConvergenceBoss != null) ConvergenceBoss.BossDefeated -= OnShogunDefeated;
@@ -627,6 +630,9 @@ namespace Eldoria.AI.Dungeon
         private void SpawnPackInto(PackTracker tracker)
         {
             tracker.Units.Clear();
+            ZoneEnemyArchetype packType = AtmosphereState == StormveilAtmosphereState.CrimsonTempest
+                ? ZoneEnemyArchetype.TempestDrake
+                : ZoneEnemyArchetype.JadeStalker;
             Vector2[] offsets =
             {
                 new Vector2(-1.4f, -0.7f), new Vector2(0f, -1.0f),
@@ -634,7 +640,7 @@ namespace Eldoria.AI.Dungeon
             };
             for (int i = 0; i < offsets.Length; i++)
             {
-                EnemyBase e = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.JadeStalker, tracker.Center + offsets[i], tracker.ZoneLevel);
+                EnemyBase e = ZoneEncounterController.CreateEnemy(packType, tracker.Center + offsets[i], tracker.ZoneLevel);
                 if (e != null)
                 {
                     e.transform.SetParent(realmRoot.transform, true);
@@ -655,12 +661,14 @@ namespace Eldoria.AI.Dungeon
         {
             tracker.Units.Clear();
             var board = new SquadBlackboard(tracker.SquadId);
-            EnemyBase oni = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.AzureOni, tracker.Center + new Vector2(-1.6f, 0f), tracker.ZoneLevel);
-            EnemyBase lantern = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.CursedLantern, tracker.Center + new Vector2(1.6f, 1.2f), tracker.ZoneLevel);
-            EnemyBase s1 = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.JadeStalker, tracker.Center + new Vector2(1.6f, -1.2f), tracker.ZoneLevel);
-            EnemyBase s2 = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.JadeStalker, tracker.Center + new Vector2(0f, -1.8f), tracker.ZoneLevel);
+            bool mutated = AtmosphereState == StormveilAtmosphereState.CrimsonTempest;
+            EnemyBase lead = ZoneEncounterController.CreateEnemy(mutated ? ZoneEnemyArchetype.TempestDrake : ZoneEnemyArchetype.AzureOni, tracker.Center + new Vector2(-1.6f, 0f), tracker.ZoneLevel);
+            if (mutated && lead != null) CorruptedEliteDecorator.Promote(lead);
+            EnemyBase ranged = ZoneEncounterController.CreateEnemy(mutated ? ZoneEnemyArchetype.StormWisp : ZoneEnemyArchetype.CursedLantern, tracker.Center + new Vector2(1.6f, 1.2f), tracker.ZoneLevel);
+            EnemyBase s1 = ZoneEncounterController.CreateEnemy(mutated ? ZoneEnemyArchetype.TempestDrake : ZoneEnemyArchetype.JadeStalker, tracker.Center + new Vector2(1.6f, -1.2f), tracker.ZoneLevel);
+            EnemyBase s2 = ZoneEncounterController.CreateEnemy(mutated ? ZoneEnemyArchetype.TempestDrake : ZoneEnemyArchetype.JadeStalker, tracker.Center + new Vector2(0f, -1.8f), tracker.ZoneLevel);
 
-            EnemyBase[] quad = { oni, lantern, s1, s2 };
+            EnemyBase[] quad = { lead, ranged, s1, s2 };
             for (int i = 0; i < quad.Length; i++)
             {
                 if (quad[i] == null) continue;
@@ -759,8 +767,9 @@ namespace Eldoria.AI.Dungeon
                 bambooBossRespawnTimer = -1f;
                 convergenceTimer = ConvergenceTimeoutSeconds;
                 SetAtmosphereState(StormveilAtmosphereState.CrimsonTempest);
+                MutateEnvironmentForTempest();
                 SpawnConvergenceBossUnit();
-                CombatEvents.RaiseStatusBanner("THE SKY SHATTERS! Barometric Pressure spikes — Shogun Akuma, the Crimson Tempest descends upon the Central Island!");
+                CombatEvents.RaiseStatusBanner("THE SKY SHATTERS! Ryujin, the Tempest Dragon descends — Stormveil's wildlife mutates into Tempest Drakes & Storm Wisps!");
             }
             else
             {
@@ -789,10 +798,98 @@ namespace Eldoria.AI.Dungeon
             bossRespawnTimer = BossRespawnSeconds;
             bambooBossRespawnTimer = BossRespawnSeconds;
             SetAtmosphereState(StormveilAtmosphereState.Calm);
+            RevertEnvironmentFromTempest();
 
             CombatEvents.RaiseStatusBanner(timedOut
-                ? "The barometric tempest subsides as Shogun Akuma vanishes into the mist."
-                : "THE TEMPEST BREAKS! Shogun Akuma is vanquished — Stormveil's skies clear!");
+                ? "The barometric tempest subsides as Ryujin vanishes into the storm."
+                : "THE TEMPEST BREAKS! Ryujin is vanquished — Stormveil's skies and wildlife return to calm!");
+        }
+
+        private void MutateEnvironmentForTempest()
+        {
+            RefreshTrackersForAtmosphere(playMutationFx: true);
+            ClearTempestVanguard();
+
+            // 4 Dragonkin Vanguard guarding the 4 bridges of the Central Convergence Island
+            (ZoneEnemyArchetype type, Vector2 pos)[] guards =
+            {
+                (ZoneEnemyArchetype.TempestDrake, new Vector2(-14f, -1f)),
+                (ZoneEnemyArchetype.TempestDrake, new Vector2(14f, -1f)),
+                (ZoneEnemyArchetype.StormWisp, new Vector2(0f, -13f)),
+                (ZoneEnemyArchetype.StormWisp, new Vector2(0f, 11f))
+            };
+            for (int i = 0; i < guards.Length; i++)
+            {
+                EnemyBase guard = ZoneEncounterController.CreateEnemy(guards[i].type, guards[i].pos, 5);
+                if (guard != null)
+                {
+                    guard.transform.SetParent(realmRoot.transform, true);
+                    tempestVanguard.Add(guard);
+                    spawnedEnemies.Add(guard);
+                    M2VfxHelper.PlayIceNova(guards[i].pos, 1.1f);
+                }
+            }
+        }
+
+        private void RevertEnvironmentFromTempest()
+        {
+            ClearTempestVanguard();
+            RefreshTrackersForAtmosphere(playMutationFx: false);
+        }
+
+        private void RefreshTrackersForAtmosphere(bool playMutationFx)
+        {
+            if (realmRoot == null) return;
+
+            for (int i = 0; i < packTrackers.Count; i++)
+            {
+                PackTracker p = packTrackers[i];
+                if (AreAllDead(p.Units)) continue;
+                DestroyUnitsAndPrune(p.Units);
+                p.RespawnTimer = -1f;
+                SpawnPackInto(p);
+                if (playMutationFx)
+                    M2VfxHelper.PlayThunderStrike(p.Center, 1.2f);
+            }
+
+            for (int i = 0; i < campTrackers.Count; i++)
+            {
+                CampTracker c = campTrackers[i];
+                if (AreAllDead(c.Units)) continue;
+                DestroyUnitsAndPrune(c.Units);
+                c.RespawnTimer = -1f;
+                SpawnCampInto(c);
+                if (playMutationFx)
+                    M2VfxHelper.PlayIceNova(c.Center, 1.3f);
+            }
+        }
+
+        private void ClearTempestVanguard()
+        {
+            for (int i = 0; i < tempestVanguard.Count; i++)
+            {
+                EnemyBase u = tempestVanguard[i];
+                if (u != null)
+                {
+                    spawnedEnemies.Remove(u);
+                    Destroy(u.gameObject);
+                }
+            }
+            tempestVanguard.Clear();
+        }
+
+        private void DestroyUnitsAndPrune(List<EnemyBase> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                EnemyBase u = list[i];
+                if (u != null)
+                {
+                    spawnedEnemies.Remove(u);
+                    Destroy(u.gameObject);
+                }
+            }
+            list.Clear();
         }
 
         private void SetAtmosphereState(StormveilAtmosphereState nextState)

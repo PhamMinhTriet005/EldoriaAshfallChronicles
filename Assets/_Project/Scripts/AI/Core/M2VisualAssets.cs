@@ -142,13 +142,11 @@ namespace Eldoria.AI
         public Sprite[] BambooChargeFrames;
         public Sprite[] BambooAttackFrames;
         public Sprite[] BambooHitFrames;
-        public Sprite[] ShogunIdleFrames;
-        public Sprite[] ShogunWalkFrames;
-        public Sprite[] ShogunHitFrames;
-        public Sprite[] ShogunChargeLeftFrames;
-        public Sprite[] ShogunChargeRightFrames;
-        public Sprite[] ShogunAttackLeftFrames;
-        public Sprite[] ShogunAttackRightFrames;
+        public Sprite DragonHeadSprite;
+        public Sprite DragonWingSprite;
+        public Sprite DragonBody1Sprite;
+        public Sprite DragonBody2Sprite;
+        public Sprite DragonTailSprite;
 
         [Header("Tier 1 & Tier 2 Enemy Directional Walk Sheets")]
         public ArchetypeAnimSet[] EnemyWalkAnims;

@@ -189,7 +189,7 @@ namespace Eldoria.Integration
             if (currentState == StormveilAtmosphereState.RisingPressure)
                 return $"<color=#99D6FF><b>Stormveil Seals ({currentBrokenSeals}/2) — Air Pressure Rising</b></color>";
             if (currentState == StormveilAtmosphereState.CrimsonTempest)
-                return "<color=#FF5566><b>BAROMETRIC TEMPEST — Shogun Akuma at Center (-8% Spd / +10% Crit)</b></color>";
+                return "<color=#FF5566><b>BAROMETRIC TEMPEST — Ryujin at Central Island (-8% Spd / +10% Crit)</b></color>";
             return string.Empty;
         }
 

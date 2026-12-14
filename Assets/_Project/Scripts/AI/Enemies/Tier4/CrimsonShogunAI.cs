@@ -42,7 +42,7 @@ namespace Eldoria.AI
 
         private SquadBlackboard bossSquad;
         private GroundTelegraph2D activeSkillTelegraph;
-        private M2SpriteAnimator2D bossAnimator;
+        private DragonRig2D dragonRig;
         private int phase = 1;
         private float skillCooldownTimer = 0.9f;
         private float waveCooldownTimer = 3.0f;
@@ -52,14 +52,13 @@ namespace Eldoria.AI
         private float attackAnimTimer;
         private float chargeAnimTimer;
         private bool isExecutingSkill;
-        private bool facingLeft;
 
         protected override float FacingFlipThreshold => 0.25f;
 
         public int Phase => phase;
         public bool IsShieldActive => false;
         public string ActiveWarningText { get; private set; }
-        public string BossName => Data != null ? Data.DisplayName : "Shogun Akuma, the Crimson Tempest";
+        public string BossName => Data != null ? Data.DisplayName : "Ryujin, the Tempest Dragon";
         public Transform Transform => transform;
         public string StatusSubtitle => IsStaggered ? "STAGGERED (+30% DMG)" : (phase >= 2 ? "Eye of the Maelstrom" : "Crimson Tempest");
 
@@ -88,10 +87,8 @@ namespace Eldoria.AI
 
             if (spriteRenderer != null)
             {
-                bossAnimator = gameObject.AddComponent<M2SpriteAnimator2D>();
-                bossAnimator.Bind(spriteRenderer);
-                if (M2VisualAssets.Active != null && M2VisualAssets.Active.ShogunIdleFrames != null && M2VisualAssets.Active.ShogunIdleFrames.Length > 0)
-                    bossAnimator.PlayLoop(M2VisualAssets.Active.ShogunIdleFrames, 8f);
+                dragonRig = gameObject.AddComponent<DragonRig2D>();
+                dragonRig.Initialize(spriteRenderer, 10);
             }
 
             Damaged += OnBossDamaged;
@@ -138,9 +135,6 @@ namespace Eldoria.AI
             if (attackAnimTimer > 0f) attackAnimTimer -= dt;
             if (chargeAnimTimer > 0f) chargeAnimTimer -= dt;
 
-            if (Facing.x < -0.15f) facingLeft = true;
-            else if (Facing.x > 0.15f) facingLeft = false;
-
             TickPendingMaelstrom(dt);
             UpdateBossAnimation();
 
@@ -161,8 +155,8 @@ namespace Eldoria.AI
         {
             if (phase >= 2) return;
             phase = 2;
-            ActiveWarningText = "EYE OF THE MAELSTROM — SHOGUN AKUMA UNLEASHED!";
-            CombatEvents.RaiseStatusBanner("Shogun Akuma awakens the Eye of the Maelstrom!");
+            ActiveWarningText = "EYE OF THE MAELSTROM — RYUJIN UNLEASHED!";
+            CombatEvents.RaiseStatusBanner("Ryujin, the Tempest Dragon awakens the Eye of the Maelstrom!");
 
             Vector2 origin = motor != null ? motor.Position : (Vector2)transform.position;
             M2VfxHelper.PlayConvergenceRune(origin, 2.2f);
@@ -171,47 +165,21 @@ namespace Eldoria.AI
 
         private void UpdateBossAnimation()
         {
-            if (bossAnimator == null || M2VisualAssets.Active == null) return;
-            if (attackAnimTimer > 0f || chargeAnimTimer > 0f) return;
-
-            M2VisualAssets assets = M2VisualAssets.Active;
-            if ((hitAnimTimer > 0f || IsStaggered) && assets.ShogunHitFrames != null && assets.ShogunHitFrames.Length > 0)
-            {
-                bossAnimator.PlayLoop(assets.ShogunHitFrames, 12f);
-                return;
-            }
-
-            bool moving = motor != null && motor.Velocity.sqrMagnitude > 0.08f;
-            Sprite[] seq = moving ? assets.ShogunWalkFrames : assets.ShogunIdleFrames;
-            if (seq != null && seq.Length > 0)
-                bossAnimator.PlayLoop(seq, moving ? 11f : 8f);
+            if (dragonRig != null)
+                dragonRig.SetAnimState(CurrentAnimStateByte, phase >= 2);
         }
 
         private void PlayChargeAnim()
         {
             chargeAnimTimer = 0.80f;
-            if (bossAnimator == null || M2VisualAssets.Active == null) return;
-            Sprite[] frames = facingLeft ? M2VisualAssets.Active.ShogunChargeLeftFrames : M2VisualAssets.Active.ShogunChargeRightFrames;
-            if (frames == null || frames.Length == 0) frames = M2VisualAssets.Active.ShogunChargeRightFrames;
-            if (frames != null && frames.Length > 0)
-            {
-                if (spriteRenderer != null) spriteRenderer.flipX = false;
-                bossAnimator.PlayLoop(frames, 9f);
-            }
+            dragonRig?.SetAnimState(2, phase >= 2);
         }
 
         private void PlayAttackAnim()
         {
             attackAnimTimer = 0.58f;
             chargeAnimTimer = 0f;
-            if (bossAnimator == null || M2VisualAssets.Active == null) return;
-            Sprite[] frames = facingLeft ? M2VisualAssets.Active.ShogunAttackLeftFrames : M2VisualAssets.Active.ShogunAttackRightFrames;
-            if (frames == null || frames.Length == 0) frames = M2VisualAssets.Active.ShogunAttackRightFrames;
-            if (frames != null && frames.Length > 0)
-            {
-                if (spriteRenderer != null) spriteRenderer.flipX = false;
-                bossAnimator.PlayOnce(frames, 14f);
-            }
+            dragonRig?.SetAnimState(3, phase >= 2);
         }
 
         private ShogunSkillKind PickNextSkill(float dist)
@@ -235,14 +203,13 @@ namespace Eldoria.AI
             Vector2 targetPos = Target.position;
             Vector2 dir = (targetPos - origin).sqrMagnitude > 1e-4f ? (targetPos - origin).normalized : Vector2.right;
             UpdateFacing(dir);
-            facingLeft = dir.x < 0f;
 
             float speedScale = phase >= 2 ? 1.2f : 1.0f;
 
             switch (skill)
             {
                 case ShogunSkillKind.TwinCrescentCleave:
-                    ActiveWarningText = "TWIN CRESCENT CLEAVE!";
+                    ActiveWarningText = "TEMPEST WING CLEAVE!";
                     PlayChargeAnim();
                     activeSkillTelegraph = GroundTelegraph2D.SpawnCone(origin, dir, 6.8f, 130f, 0.75f / (AttackRateMultiplier * speedScale), GroundTelegraph2D.WarningRed, () =>
                     {
@@ -282,7 +249,7 @@ namespace Eldoria.AI
 
                 case ShogunSkillKind.IaijutsuGaleDash:
                     dashCooldownTimer = 6.5f / speedScale;
-                    ActiveWarningText = "IAIJUTSU GALE DASH — EVADE!";
+                    ActiveWarningText = "SKYBREAKER DIVE — EVADE!";
                     PlayChargeAnim();
                     float dashLen = Mathf.Clamp(Vector2.Distance(origin, targetPos) + 1.5f, 4.5f, 9.5f);
                     Vector2 dashEnd = origin + dir * dashLen;
@@ -304,7 +271,7 @@ namespace Eldoria.AI
 
                 case ShogunSkillKind.CrimsonMaelstrom:
                     maelstromCooldownTimer = 8.5f;
-                    ActiveWarningText = "CRIMSON MAELSTROM — CROSS BARRAGE!";
+                    ActiveWarningText = "STORM MAELSTROM — CROSS BARRAGE!";
                     PlayAttackAnim();
                     Vector2 center = Target != null ? (Vector2)Target.position : origin + dir * 3.5f;
                     pendingStrikes.Add(new PendingMaelstromStrike { Delay = 0.05f, Position = center + new Vector2(-3.0f, 0f) });

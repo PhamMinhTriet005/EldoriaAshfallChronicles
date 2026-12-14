@@ -14,14 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Eldoria.AI::Eldoria.AI.EnemyDefinition
   Data:
     Id: crimson_shogun
-    DisplayName: Shogun Akuma, the Crimson Tempest
+    DisplayName: Ryujin, the Tempest Dragon
     Tier: 3
     Role: 6
     BaseHP: 8500
     BaseATK: 62
     Armor: 70
     ElementalResistance: 50
-    MoveSpeed: 3.5
+    MoveSpeed: 3.8
     Mass: Infinity
     Tenacity: 1
     MaxPoise: 220
@@ -34,7 +34,7 @@ MonoBehaviour:
     PrimaryDamageType: 2
     ZoneLevel: 6
     XpReward: 1800
-    Scale: 2.65
+    Scale: 1.35
     LootTable:
       Id: loot_tier4_boss
       GearDropChance: 1
