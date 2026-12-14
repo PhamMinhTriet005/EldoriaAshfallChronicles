@@ -205,7 +205,7 @@ namespace Eldoria.Integration
             }
         }
 
-        public IBossHudSource FindBestBossProxy(Vector2 playerPos)
+        public IBossHudSource FindBestBossProxy(Vector2 playerPos, IBossHudSource currentlyTracked = null)
         {
             NetworkEnemyProxy best = null;
             float bestDist = float.MaxValue;
@@ -216,8 +216,8 @@ namespace Eldoria.Integration
                     continue;
 
                 float dist = Vector2.Distance(playerPos, proxy.transform.position);
-                bool engaged = proxy.CurrentHP < proxy.MaxHP;
-                if (proxy.BossName.StartsWith("Ignis") && !engaged && dist > 26f)
+                bool isTracked = ReferenceEquals(proxy, currentlyTracked);
+                if (!WorldHudBridge.IsWithinBossHudRange(dist, isTracked))
                     continue;
 
                 if (dist < bestDist)

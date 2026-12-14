@@ -35,7 +35,7 @@ namespace Eldoria.Network
                 return;
 
             string trimmed = rawText.Trim();
-            if (TryHandleMuteCommand(trimmed))
+            if (TryHandleMuteCommand(trimmed) || TryHandlePartyCommand(trimmed))
                 return;
 
             ChatChannel resolvedChannel = activeChannel;
@@ -116,6 +116,83 @@ namespace Eldoria.Network
             }
 
             return false;
+        }
+
+        private bool TryHandlePartyCommand(string trimmed)
+        {
+            if (trimmed.StartsWith("/invite ", StringComparison.OrdinalIgnoreCase))
+            {
+                string target = trimmed.Substring(8).Trim();
+                SendPartyInviteRequest(target);
+                return true;
+            }
+            if (trimmed.StartsWith("/party invite ", StringComparison.OrdinalIgnoreCase))
+            {
+                string target = trimmed.Substring(14).Trim();
+                SendPartyInviteRequest(target);
+                return true;
+            }
+            if (string.Equals(trimmed, "/accept", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(trimmed, "/party accept", StringComparison.OrdinalIgnoreCase))
+            {
+                if (NetworkPlayerAvatar.LocalInstance != null && NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+                    NetworkPlayerAvatar.LocalInstance.RespondToPendingPartyInvite(true);
+                else
+                    PushSystemNotice("Party accept is only available in multiplayer sessions.");
+                return true;
+            }
+            if (string.Equals(trimmed, "/decline", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(trimmed, "/party decline", StringComparison.OrdinalIgnoreCase))
+            {
+                if (NetworkPlayerAvatar.LocalInstance != null && NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+                    NetworkPlayerAvatar.LocalInstance.RespondToPendingPartyInvite(false);
+                else
+                    PushSystemNotice("Party decline is only available in multiplayer sessions.");
+                return true;
+            }
+            if (string.Equals(trimmed, "/leave", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(trimmed, "/party leave", StringComparison.OrdinalIgnoreCase))
+            {
+                if (NetworkPlayerAvatar.LocalInstance != null && NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+                    NetworkPlayerAvatar.LocalInstance.RequestLeaveParty();
+                else
+                    PushSystemNotice("Not currently in a networked party.");
+                return true;
+            }
+            if (trimmed.StartsWith("/kick ", StringComparison.OrdinalIgnoreCase))
+            {
+                string target = trimmed.Substring(6).Trim();
+                if (!string.IsNullOrEmpty(target) && NetworkPlayerAvatar.LocalInstance != null && NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+                    NetworkPlayerAvatar.LocalInstance.RequestKickPartyMember(target);
+                else
+                    PushSystemNotice("Usage: /kick <PlayerName>");
+                return true;
+            }
+            if (trimmed.StartsWith("/party kick ", StringComparison.OrdinalIgnoreCase))
+            {
+                string target = trimmed.Substring(12).Trim();
+                if (!string.IsNullOrEmpty(target) && NetworkPlayerAvatar.LocalInstance != null && NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+                    NetworkPlayerAvatar.LocalInstance.RequestKickPartyMember(target);
+                else
+                    PushSystemNotice("Usage: /party kick <PlayerName>");
+                return true;
+            }
+            return false;
+        }
+
+        private void SendPartyInviteRequest(string targetName)
+        {
+            if (string.IsNullOrWhiteSpace(targetName))
+            {
+                PushSystemNotice("Usage: /invite <PlayerName>");
+                return;
+            }
+            if (NetworkPlayerAvatar.LocalInstance == null || !NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+            {
+                PushSystemNotice("Party invites require a multiplayer session.");
+                return;
+            }
+            NetworkPlayerAvatar.LocalInstance.RequestPartyInvite(targetName);
         }
 
         private void PushSystemNotice(string text)

@@ -88,17 +88,19 @@ namespace Eldoria.AI.Sandbox
 
         private IBossHudSource FindBestActiveBoss()
         {
+            if (player == null) return null;
+
             EnemyBase[] enemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Exclude);
             IBossHudSource best = null;
             float bestDist = float.MaxValue;
-            Vector2 playerPos = player != null ? (Vector2)player.transform.position : Vector2.zero;
+            Vector2 playerPos = player.transform.position;
 
             for (int i = 0; i < enemies.Length; i++)
             {
                 if (!(enemies[i] is IBossHudSource hudBoss) || hudBoss.IsDead) continue;
-                float dist = player != null ? Vector2.Distance(playerPos, hudBoss.Transform.position) : 0f;
-                bool engaged = hudBoss.CurrentHP < hudBoss.MaxHP;
-                if (hudBoss is IgnisVahlAI && !engaged && dist > 26f) continue;
+                float dist = Vector2.Distance(playerPos, hudBoss.Transform.position);
+                float threshold = ReferenceEquals(hudBoss, activeBoss) ? 24.0f : 18.0f;
+                if (dist > threshold) continue;
 
                 if (dist < bestDist)
                 {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Eldoria.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -40,6 +41,25 @@ namespace Eldoria.Network
         public static event Action NetworkDungeonResetReceived;
         public static event Action NetworkDungeonCompletedReviveReceived;
         public static event Action<byte> NetworkNodeHarvestRequested;
+        public static event Action<ulong, string> PartyInviteReceived;
+        public static event Action<string> PartyNoticeReceived;
+
+        private struct PendingInviteEntry
+        {
+            public ulong InviterClientId;
+            public string InviterName;
+            public float ExpiresAt;
+        }
+
+        private static readonly Dictionary<ulong, PendingInviteEntry> PendingPartyInvites = new Dictionary<ulong, PendingInviteEntry>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetPartyStatics()
+        {
+            PendingPartyInvites.Clear();
+            PartyInviteReceived = null;
+            PartyNoticeReceived = null;
+        }
 
         public static void DispatchEnemiesSynced(NetworkEnemySnapshotBatch batch) => NetworkEnemiesSynced?.Invoke(batch);
         public static void DispatchEnemyKilledSynced(NetworkEnemyKillEvent evt) => NetworkEnemyKilledSynced?.Invoke(evt);
@@ -70,6 +90,7 @@ namespace Eldoria.Network
         [SerializeField] private int unbankedEmber = 350;
         [SerializeField] private int emberSparks;
         [SerializeField] private bool facingLeft;
+        [SerializeField] private ulong partyId;
 
         private Vector3 lastSentPos;
         private bool lastSentFacingLeft;
@@ -96,6 +117,7 @@ namespace Eldoria.Network
         private readonly NetworkVariable<bool> netFacingLeft = new NetworkVariable<bool>(false);
         private readonly NetworkVariable<float> netShield = new NetworkVariable<float>(0f);
         private readonly NetworkVariable<bool> netIsDead = new NetworkVariable<bool>(false);
+        private readonly NetworkVariable<ulong> netPartyId = new NetworkVariable<ulong>(0UL);
 
         public override void OnNetworkSpawn()
         {
@@ -119,6 +141,7 @@ namespace Eldoria.Network
                 netFacingLeft.Value = facingLeft;
                 netShield.Value = shield;
                 netIsDead.Value = isDead;
+                netPartyId.Value = partyId;
             }
             else
             {
@@ -209,6 +232,15 @@ namespace Eldoria.Network
 #else
             facingLeft;
 #endif
+
+        public ulong PartyId =>
+#if ELDORIA_NGO
+            IsSpawned ? netPartyId.Value : partyId;
+#else
+            partyId;
+#endif
+
+        public void SetPartyIdForTest(ulong id) => partyId = id;
 
         public float Shield =>
 #if ELDORIA_NGO
@@ -709,6 +741,38 @@ namespace Eldoria.Network
 #endif
         }
 
+        public void RequestPartyInvite(string targetPlayerName)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsOwner && !string.IsNullOrWhiteSpace(targetPlayerName))
+                RequestPartyInviteServerRpc(targetPlayerName.Trim());
+#endif
+        }
+
+        public void RespondToPendingPartyInvite(bool accept)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsOwner)
+                RespondPartyInviteServerRpc(accept);
+#endif
+        }
+
+        public void RequestLeaveParty()
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsOwner)
+                LeavePartyServerRpc();
+#endif
+        }
+
+        public void RequestKickPartyMember(string targetPlayerName)
+        {
+#if ELDORIA_NGO
+            if (IsSpawned && IsOwner && !string.IsNullOrWhiteSpace(targetPlayerName))
+                KickPartyMemberServerRpc(targetPlayerName.Trim());
+#endif
+        }
+
         public void PublishSnapshotIfLocal()
         {
             if (!suppressLocalHudPublish && IsLocalAuthority())
@@ -890,6 +954,205 @@ namespace Eldoria.Network
         private void SubmitNodeHarvestedServerRpc(byte nodeIndex)
         {
             NetworkNodeHarvestRequested?.Invoke(nodeIndex);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void RequestPartyInviteServerRpc(FixedString64Bytes targetNameRaw)
+        {
+            string targetName = targetNameRaw.ToString().Trim();
+            NetworkPlayerAvatar target = FindAvatarByDisplayName(targetName, excludeClientId: OwnerClientId);
+            if (target == null)
+            {
+                NotifyPartyNoticeClientRpc(OwnerClientId, $"Player '{targetName}' was not found.");
+                return;
+            }
+
+            if (target.PartyId != 0UL)
+            {
+                NotifyPartyNoticeClientRpc(OwnerClientId, $"{target.DisplayName} is already in a party.");
+                return;
+            }
+
+            ulong currentPid = PartyId;
+            if (currentPid != 0UL)
+            {
+                if (currentPid != OwnerClientId + 1UL)
+                {
+                    NotifyPartyNoticeClientRpc(OwnerClientId, "Only the party leader can invite players.");
+                    return;
+                }
+                if (CountMembersInParty(currentPid) >= OptionalPartyManager.MaxPartySize)
+                {
+                    NotifyPartyNoticeClientRpc(OwnerClientId, "Your party is already full (4/4).");
+                    return;
+                }
+            }
+
+            PendingPartyInvites[target.OwnerClientId] = new PendingInviteEntry
+            {
+                InviterClientId = OwnerClientId,
+                InviterName = DisplayName,
+                ExpiresAt = Time.realtimeSinceStartup + 30f
+            };
+            NotifyPartyInviteClientRpc(target.OwnerClientId, OwnerClientId, DisplayName);
+            NotifyPartyNoticeClientRpc(OwnerClientId, $"Party invite sent to {target.DisplayName}.");
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void RespondPartyInviteServerRpc(bool accept)
+        {
+            if (!PendingPartyInvites.TryGetValue(OwnerClientId, out PendingInviteEntry pending))
+            {
+                NotifyPartyNoticeClientRpc(OwnerClientId, "No pending party invite.");
+                return;
+            }
+
+            PendingPartyInvites.Remove(OwnerClientId);
+            if (Time.realtimeSinceStartup > pending.ExpiresAt)
+            {
+                NotifyPartyNoticeClientRpc(OwnerClientId, "Party invite has expired.");
+                return;
+            }
+
+            NetworkPlayerAvatar inviter = FindAvatarByClientId(pending.InviterClientId);
+            if (!accept)
+            {
+                if (inviter != null)
+                    NotifyPartyNoticeClientRpc(inviter.OwnerClientId, $"{DisplayName} declined your party invite.");
+                NotifyPartyNoticeClientRpc(OwnerClientId, "Declined party invite.");
+                return;
+            }
+
+            if (inviter == null || !inviter.IsSpawned)
+            {
+                NotifyPartyNoticeClientRpc(OwnerClientId, "Inviter is no longer online.");
+                return;
+            }
+
+            ulong groupId = inviter.PartyId != 0UL ? inviter.PartyId : (inviter.OwnerClientId + 1UL);
+            if (CountMembersInParty(groupId) >= OptionalPartyManager.MaxPartySize)
+            {
+                NotifyPartyNoticeClientRpc(OwnerClientId, "Party is already full.");
+                return;
+            }
+
+            inviter.netPartyId.Value = groupId;
+            netPartyId.Value = groupId;
+            NotifyPartyNoticeClientRpc(inviter.OwnerClientId, $"{DisplayName} joined the party.");
+            NotifyPartyNoticeClientRpc(OwnerClientId, $"Joined {inviter.DisplayName}'s party.");
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void LeavePartyServerRpc()
+        {
+            ulong oldPid = netPartyId.Value;
+            if (oldPid == 0UL)
+            {
+                NotifyPartyNoticeClientRpc(OwnerClientId, "You are not in a party.");
+                return;
+            }
+
+            netPartyId.Value = 0UL;
+            NotifyPartyNoticeClientRpc(OwnerClientId, "Left the party.");
+            CleanupSingleMemberParty(oldPid);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void KickPartyMemberServerRpc(FixedString64Bytes targetNameRaw)
+        {
+            ulong pid = netPartyId.Value;
+            if (pid == 0UL || pid != OwnerClientId + 1UL)
+            {
+                NotifyPartyNoticeClientRpc(OwnerClientId, "Only the party leader can kick members.");
+                return;
+            }
+
+            string targetName = targetNameRaw.ToString().Trim();
+            NetworkPlayerAvatar target = FindAvatarByDisplayName(targetName, excludeClientId: OwnerClientId);
+            if (target == null || target.netPartyId.Value != pid)
+            {
+                NotifyPartyNoticeClientRpc(OwnerClientId, $"{targetName} is not in your party.");
+                return;
+            }
+
+            target.netPartyId.Value = 0UL;
+            NotifyPartyNoticeClientRpc(target.OwnerClientId, "You were removed from the party.");
+            NotifyPartyNoticeClientRpc(OwnerClientId, $"Removed {target.DisplayName} from the party.");
+            CleanupSingleMemberParty(pid);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void NotifyPartyInviteClientRpc(ulong targetClientId, ulong inviterClientId, FixedString64Bytes inviterName)
+        {
+            if (NetworkManager.Singleton == null || NetworkManager.Singleton.LocalClientId != targetClientId)
+                return;
+            PartyInviteReceived?.Invoke(inviterClientId, inviterName.ToString());
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void NotifyPartyNoticeClientRpc(ulong targetClientId, FixedString128Bytes noticeText)
+        {
+            if (NetworkManager.Singleton == null || NetworkManager.Singleton.LocalClientId != targetClientId)
+                return;
+            PartyNoticeReceived?.Invoke(noticeText.ToString());
+        }
+
+        private static void CleanupSingleMemberParty(ulong partyId)
+        {
+            if (partyId == 0UL) return;
+            NetworkPlayerAvatar[] all = FindObjectsByType<NetworkPlayerAvatar>(FindObjectsInactive.Exclude);
+            NetworkPlayerAvatar sole = null;
+            int count = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                NetworkPlayerAvatar av = all[i];
+                if (av == null || !av.IsSpawned || av.netPartyId.Value != partyId) continue;
+                sole = av;
+                count++;
+            }
+            if (count == 1 && sole != null)
+            {
+                sole.netPartyId.Value = 0UL;
+                sole.NotifyPartyNoticeClientRpc(sole.OwnerClientId, "Party disbanded.");
+            }
+        }
+
+        private static int CountMembersInParty(ulong partyId)
+        {
+            if (partyId == 0UL) return 0;
+            NetworkPlayerAvatar[] all = FindObjectsByType<NetworkPlayerAvatar>(FindObjectsInactive.Exclude);
+            int c = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].IsSpawned && all[i].netPartyId.Value == partyId)
+                    c++;
+            }
+            return c;
+        }
+
+        private static NetworkPlayerAvatar FindAvatarByDisplayName(string name, ulong excludeClientId)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            NetworkPlayerAvatar[] all = FindObjectsByType<NetworkPlayerAvatar>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < all.Length; i++)
+            {
+                NetworkPlayerAvatar av = all[i];
+                if (av == null || !av.IsSpawned || av.OwnerClientId == excludeClientId) continue;
+                if (string.Equals(av.DisplayName, name, StringComparison.OrdinalIgnoreCase))
+                    return av;
+            }
+            return null;
+        }
+
+        private static NetworkPlayerAvatar FindAvatarByClientId(ulong clientId)
+        {
+            NetworkPlayerAvatar[] all = FindObjectsByType<NetworkPlayerAvatar>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].IsSpawned && all[i].OwnerClientId == clientId)
+                    return all[i];
+            }
+            return null;
         }
 
         private void ApplyServerRuntimeState(Vector3 worldPos, bool isFacingLeft, int newLevel, int hp, int hpMax, float emberCur, float shieldCur, bool dead)

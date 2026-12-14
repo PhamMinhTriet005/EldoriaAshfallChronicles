@@ -37,6 +37,9 @@ namespace Eldoria.Integration
         private bool userPrefersDockVisible = true;
         private string bannerText = string.Empty;
         private float bannerTimer;
+        private string pendingInviteName = string.Empty;
+        private float pendingInviteTimer;
+        private OptionalPartyManager cachedPartyManager;
         private Vector2 lootScroll;
         private int hoveredLootIndex = -1;
         private static Texture2D darkPanelTex;
@@ -116,6 +119,8 @@ namespace Eldoria.Integration
         private void OnEnable()
         {
             CombatEvents.StatusBanner += OnStatusBanner;
+            NetworkPlayerAvatar.PartyInviteReceived += OnPartyInviteReceived;
+            NetworkPlayerAvatar.PartyNoticeReceived += OnPartyNoticeReceived;
             WorldLootDrop.OnInteractIntercept = OnWorldLootInteract;
             NetworkLootProxy.OnInteractIntercept = OnNetworkLootInteract;
             EnsureBagOverlay();
@@ -135,6 +140,8 @@ namespace Eldoria.Integration
         private void OnDisable()
         {
             CombatEvents.StatusBanner -= OnStatusBanner;
+            NetworkPlayerAvatar.PartyInviteReceived -= OnPartyInviteReceived;
+            NetworkPlayerAvatar.PartyNoticeReceived -= OnPartyNoticeReceived;
             if (WorldLootDrop.OnInteractIntercept == OnWorldLootInteract)
                 WorldLootDrop.OnInteractIntercept = null;
             if (NetworkLootProxy.OnInteractIntercept == OnNetworkLootInteract)
@@ -192,9 +199,28 @@ namespace Eldoria.Integration
             bannerTimer = 4.0f;
         }
 
+        private void OnPartyInviteReceived(ulong _, string inviterName)
+        {
+            pendingInviteName = string.IsNullOrWhiteSpace(inviterName) ? "Player" : inviterName;
+            pendingInviteTimer = 25.0f;
+            OnStatusBanner($"{pendingInviteName} invited you to a Party!");
+        }
+
+        private void OnPartyNoticeReceived(string msg)
+        {
+            if (!string.IsNullOrWhiteSpace(msg))
+                OnStatusBanner(msg);
+        }
+
         private void Update()
         {
             if (bannerTimer > 0f) bannerTimer -= Time.deltaTime;
+            if (pendingInviteTimer > 0f)
+            {
+                pendingInviteTimer -= Time.deltaTime;
+                if (pendingInviteTimer <= 0f)
+                    pendingInviteName = string.Empty;
+            }
 
             bool inCombat = screenFlow == null || screenFlow.CurrentScreen == GameScreenId.Combat;
             if (!inCombat)
@@ -296,6 +322,7 @@ namespace Eldoria.Integration
             DrawEliteAffixTags();
             DrawInteractPrompt();
             DrawShortcutStrip();
+            DrawPartyInviteAndControls();
             DrawDungeonFallenPrompt();
 
             if (M2LootPopupState.IsOpen && (lootPopupOverlay == null || !lootPopupOverlay.IsUiBuilt))
@@ -399,6 +426,42 @@ namespace Eldoria.Integration
                 new Rect(strip.x + 8f, strip.y + 4f, strip.width - 16f, strip.height - 8f),
                 "<color=#D6C8AC><size=10>[F1-F3] Class · [F4] Dock · [F5] Reset\n[F8] LvUp · [F9] Realm · [F10] +Bot · [G] Interact</size></color>",
                 smallStyle);
+        }
+
+        private void DrawPartyInviteAndControls()
+        {
+            if (pendingInviteTimer > 0f && !string.IsNullOrEmpty(pendingInviteName))
+            {
+                Rect box = new Rect(Screen.width - 310f, 52f, 294f, 64f);
+                DrawObsidianBox(box, null, goldBorder: true);
+                GUI.Label(new Rect(box.x + 10f, box.y + 6f, box.width - 20f, 22f),
+                    $"<color=#F4C430><b>{pendingInviteName}</b></color> invited you to a Party ({Mathf.CeilToInt(pendingInviteTimer)}s)",
+                    smallStyle);
+
+                if (GUI.Button(new Rect(box.x + 12f, box.y + 32f, 128f, 24f), "<color=#72E894>Accept</color>", darkButtonStyle))
+                {
+                    NetworkPlayerAvatar.LocalInstance?.RespondToPendingPartyInvite(true);
+                    pendingInviteTimer = 0f;
+                    pendingInviteName = string.Empty;
+                }
+                if (GUI.Button(new Rect(box.x + 154f, box.y + 32f, 128f, 24f), "<color=#FF7766>Decline</color>", darkButtonStyle))
+                {
+                    NetworkPlayerAvatar.LocalInstance?.RespondToPendingPartyInvite(false);
+                    pendingInviteTimer = 0f;
+                    pendingInviteName = string.Empty;
+                }
+            }
+
+            if (cachedPartyManager == null)
+                cachedPartyManager = FindFirstObjectByType<OptionalPartyManager>(FindObjectsInactive.Exclude);
+
+            if (cachedPartyManager != null && cachedPartyManager.IsInParty &&
+                NetworkPlayerAvatar.LocalInstance != null && NetworkPlayerAvatar.LocalInstance.IsNetworkSpawned)
+            {
+                Rect leaveRect = new Rect(Screen.width - 134f, pendingInviteTimer > 0f ? 122f : 52f, 118f, 24f);
+                if (GUI.Button(leaveRect, "<color=#FF9977>Leave Party</color>", darkButtonStyle))
+                    NetworkPlayerAvatar.LocalInstance.RequestLeaveParty();
+            }
         }
 
         private bool IsOpenMapAllowed()

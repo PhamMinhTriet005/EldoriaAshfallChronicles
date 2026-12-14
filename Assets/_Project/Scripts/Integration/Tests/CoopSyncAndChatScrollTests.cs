@@ -971,5 +971,97 @@ namespace Eldoria.Integration.Tests
             Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.StormTengu, false), Is.EqualTo(2.30f).Within(0.01f));
             Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.AzureOni, false), Is.EqualTo(1.25f).Within(0.01f));
         }
+
+        [Test]
+        public void WorldHudBridge_BossHudProximity_EnforcesEnterExitHysteresisWithoutRemoteBypass()
+        {
+            Assert.IsTrue(WorldHudBridge.IsWithinBossHudRange(0f, isCurrentlyTracked: false));
+            Assert.IsTrue(WorldHudBridge.IsWithinBossHudRange(18f, isCurrentlyTracked: false));
+            Assert.IsFalse(WorldHudBridge.IsWithinBossHudRange(18.5f, isCurrentlyTracked: false));
+            Assert.IsTrue(WorldHudBridge.IsWithinBossHudRange(21f, isCurrentlyTracked: true));
+            Assert.IsTrue(WorldHudBridge.IsWithinBossHudRange(24f, isCurrentlyTracked: true));
+            Assert.IsFalse(WorldHudBridge.IsWithinBossHudRange(24.5f, isCurrentlyTracked: true));
+            Assert.IsFalse(WorldHudBridge.IsWithinBossHudRange(80f, isCurrentlyTracked: false));
+
+            var router = rootGo.AddComponent<ZoneRouter>();
+            router.TravelToZone(ZoneId.StormveilSanctum);
+            var sync = rootGo.AddComponent<NetworkEnemySyncController>();
+            sync.Configure(router);
+
+            // Damaged boss 50m away must NOT appear on player's Boss HUD
+            sync.ApplySnapshotBatch(new NetworkEnemySnapshotBatch
+            {
+                Enemies = new[]
+                {
+                    new NetworkEnemyState
+                    {
+                        EnemyId = 701,
+                        ArchetypeByte = (byte)ZoneEnemyArchetype.StormTengu,
+                        ZoneByte = (byte)ZoneId.StormveilSanctum,
+                        Position = new Vector2(50f, 0f),
+                        CurrentHp = 1200,
+                        MaxHp = 6500,
+                        Phase = 2
+                    }
+                }
+            });
+
+            Assert.IsNull(sync.FindBestBossProxy(Vector2.zero));
+
+            // Boss within 15m appears and tracks smoothly out to 22m
+            sync.ApplySnapshotBatch(new NetworkEnemySnapshotBatch
+            {
+                Enemies = new[]
+                {
+                    new NetworkEnemyState
+                    {
+                        EnemyId = 702,
+                        ArchetypeByte = (byte)ZoneEnemyArchetype.WardenMalakor,
+                        ZoneByte = (byte)ZoneId.StormveilSanctum,
+                        Position = new Vector2(15f, 0f),
+                        CurrentHp = 2800,
+                        MaxHp = 2800,
+                        Phase = 1
+                    }
+                }
+            });
+
+            IBossHudSource closeBoss = sync.FindBestBossProxy(Vector2.zero);
+            Assert.IsNotNull(closeBoss);
+            Assert.IsNotNull(sync.FindBestBossProxy(new Vector2(-7f, 0f), closeBoss), "Tracked boss stays visible inside 24m exit hysteresis");
+            Assert.IsNull(sync.FindBestBossProxy(new Vector2(-10f, 0f), closeBoss), "Tracked boss hides beyond 24m exit radius");
+        }
+
+        [Test]
+        public void RemoteAllyVisualController_SyncPartyRoster_DoesNotAutoJoinSoloPlayers_AndRespectsPartyId()
+        {
+            var party = rootGo.AddComponent<OptionalPartyManager>();
+
+            var a1Go = new GameObject("Avatar1", typeof(NetworkPlayerAvatar));
+            a1Go.transform.SetParent(rootGo.transform, false);
+            RemoteAllyVisualController.SetPartyIdOnAvatarGoForTest(a1Go, 0UL);
+
+            var a2Go = new GameObject("Avatar2", typeof(NetworkPlayerAvatar));
+            a2Go.transform.SetParent(rootGo.transform, false);
+            RemoteAllyVisualController.SetPartyIdOnAvatarGoForTest(a2Go, 0UL);
+
+            var a3Go = new GameObject("Avatar3", typeof(NetworkPlayerAvatar));
+            a3Go.transform.SetParent(rootGo.transform, false);
+            RemoteAllyVisualController.SetPartyIdOnAvatarGoForTest(a3Go, 0UL);
+
+            var avatars = new[] { a1Go, a2Go, a3Go };
+
+            // Solo players (PartyId == 0) must NOT auto-join a party when connecting
+            RemoteAllyVisualController.SyncPartyRosterFromAvatarGameObjectsForTest(party, avatars, a1Go);
+            Assert.AreEqual(0, party.Members.Count);
+            Assert.IsFalse(party.IsInParty);
+
+            // Explicit opt-in party (PartyId = 1 on a1 & a2, while a3 remains Solo)
+            RemoteAllyVisualController.SetPartyIdOnAvatarGoForTest(a1Go, 1UL);
+            RemoteAllyVisualController.SetPartyIdOnAvatarGoForTest(a2Go, 1UL);
+            RemoteAllyVisualController.SyncPartyRosterFromAvatarGameObjectsForTest(party, avatars, a1Go);
+            Assert.AreEqual(2, party.Members.Count);
+            Assert.IsTrue(party.IsInParty);
+        }
     }
 }

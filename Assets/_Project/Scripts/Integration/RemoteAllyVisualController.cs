@@ -144,29 +144,9 @@ namespace Eldoria.Integration
                 return;
             }
 
-            if (partyManager != null)
-            {
-                desiredRoster.Clear();
-                for (int i = 0; i < spawnedAvatars.Count && desiredRoster.Count < OptionalPartyManager.MaxPartySize; i++)
-                {
-                    NetworkPlayerAvatar av = spawnedAvatars[i];
-                    desiredRoster.Add(new PartyMemberInfo
-                    {
-                        ClientId = av.NetworkOwnerClientId,
-                        DisplayName = av.DisplayName,
-                        ClassType = av.ClassType,
-                        Faction = av.Faction,
-                        CurrentHP = av.CurrentHP,
-                        MaxHP = av.MaxHP,
-                        IsLeader = i == 0,
-                        Zone = av.CurrentZone
-                    });
-                }
-
-                if (!RosterEquals(partyManager.Members, desiredRoster))
-                    partyManager.SyncRoster(desiredRoster);
-                wasNetworkPartySynced = true;
-            }
+            // Players join Solo by default (PartyId == 0) and only share a party after accepting an explicit invite.
+            SyncPartyRosterFromAvatars(partyManager, spawnedAvatars, NetworkPlayerAvatar.LocalInstance, desiredRoster);
+            wasNetworkPartySynced = true;
 
             ZoneId activeZone = zoneRouter != null ? zoneRouter.CurrentZone : ZoneId.SanctuaryOfCinders;
             int sameZoneCount = 0;
@@ -181,6 +161,91 @@ namespace Eldoria.Integration
             // RemoteAllyHitboxProxy colliders live on PlayerLayer, so DifficultyScaler's 25m OverlapCircle
             // already counts nearby remote teammates accurately without SimulatedExtraOpenWorldPlayers.
             ApplyPlayerCountScaling(Mathf.Clamp(sameZoneCount, 1, 4), 0);
+        }
+
+        public static void SyncPartyRosterFromAvatars(
+            OptionalPartyManager partyManager,
+            IReadOnlyList<NetworkPlayerAvatar> avatars,
+            NetworkPlayerAvatar localAvatar,
+            List<PartyMemberInfo> scratchRoster = null)
+        {
+            if (partyManager == null)
+                return;
+
+            ulong localPartyId = localAvatar != null ? localAvatar.PartyId : 0UL;
+            if (localPartyId == 0UL || avatars == null || avatars.Count < 2)
+            {
+                if (partyManager.Members.Count > 0)
+                    partyManager.ClearParty();
+                return;
+            }
+
+            List<PartyMemberInfo> roster = scratchRoster ?? new List<PartyMemberInfo>(OptionalPartyManager.MaxPartySize);
+            roster.Clear();
+            bool hasLeader = false;
+            for (int i = 0; i < avatars.Count && roster.Count < OptionalPartyManager.MaxPartySize; i++)
+            {
+                NetworkPlayerAvatar av = avatars[i];
+                if (av == null || av.PartyId != localPartyId)
+                    continue;
+
+                bool isLeader = av.NetworkOwnerClientId + 1UL == localPartyId;
+                if (isLeader)
+                    hasLeader = true;
+
+                roster.Add(new PartyMemberInfo
+                {
+                    ClientId = av.NetworkOwnerClientId,
+                    DisplayName = av.DisplayName,
+                    ClassType = av.ClassType,
+                    Faction = av.Faction,
+                    CurrentHP = av.CurrentHP,
+                    MaxHP = av.MaxHP,
+                    IsLeader = isLeader,
+                    Zone = av.CurrentZone
+                });
+            }
+
+            if (roster.Count < 2)
+            {
+                if (partyManager.Members.Count > 0)
+                    partyManager.ClearParty();
+                return;
+            }
+
+            if (!hasLeader && roster.Count > 0)
+            {
+                PartyMemberInfo first = roster[0];
+                first.IsLeader = true;
+                roster[0] = first;
+            }
+
+            if (!RosterEquals(partyManager.Members, roster))
+                partyManager.SyncRoster(roster);
+        }
+
+        public static void SetPartyIdOnAvatarGoForTest(GameObject avatarGo, ulong partyId)
+        {
+            if (avatarGo != null && avatarGo.TryGetComponent<NetworkPlayerAvatar>(out var av))
+                av.SetPartyIdForTest(partyId);
+        }
+
+        public static void SyncPartyRosterFromAvatarGameObjectsForTest(
+            OptionalPartyManager partyManager,
+            GameObject[] avatarObjects,
+            GameObject localAvatarGo)
+        {
+            var avatars = new List<NetworkPlayerAvatar>(avatarObjects != null ? avatarObjects.Length : 0);
+            if (avatarObjects != null)
+            {
+                for (int i = 0; i < avatarObjects.Length; i++)
+                {
+                    if (avatarObjects[i] != null && avatarObjects[i].TryGetComponent<NetworkPlayerAvatar>(out var av))
+                        avatars.Add(av);
+                }
+            }
+            NetworkPlayerAvatar local = localAvatarGo != null ? localAvatarGo.GetComponent<NetworkPlayerAvatar>() : null;
+            SyncPartyRosterFromAvatars(partyManager, avatars, local);
         }
 
         public void ApplyPlayerCountScalingForTest(int sameZoneCount, bool resetAsDisconnected = false)

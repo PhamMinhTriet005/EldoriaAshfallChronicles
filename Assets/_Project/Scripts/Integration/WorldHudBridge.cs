@@ -61,6 +61,9 @@ namespace Eldoria.Integration
         private static readonly FieldInfo CombatantFactionField =
             typeof(PlayerCombatant).GetField("faction", BindingFlags.Instance | BindingFlags.NonPublic);
 
+        public const float BossHudEnterDistance = 18.0f;
+        public const float BossHudExitDistance = 24.0f;
+
         private bool bound;
         private bool wasCombatScreen;
         private bool wasHubScreen;
@@ -70,6 +73,7 @@ namespace Eldoria.Integration
         private bool wasBossActive;
         private bool wasBossStaggered;
         private string lastBossWarning = string.Empty;
+        private IBossHudSource trackedBossSource;
 
         private ZoneId lastSyncedZone = ZoneId.SanctuaryOfCinders;
         private SandboxMapMode lastSyncedMapMode = SandboxMapMode.EntranceHub;
@@ -1174,11 +1178,18 @@ namespace Eldoria.Integration
             M3EventBus.RaisePlayerVitals(snap);
         }
 
+        public static bool IsWithinBossHudRange(float distance, bool isCurrentlyTracked)
+        {
+            float threshold = isCurrentlyTracked ? BossHudExitDistance : BossHudEnterDistance;
+            return distance <= threshold;
+        }
+
         private void PushActiveBossStatus()
         {
             IBossHudSource activeBoss = FindBestActiveBoss();
             if (activeBoss == null || activeBoss.IsDead)
             {
+                trackedBossSource = null;
                 if (wasBossActive)
                 {
                     wasBossActive = false;
@@ -1189,6 +1200,7 @@ namespace Eldoria.Integration
                 return;
             }
 
+            trackedBossSource = activeBoss;
             string warning = activeBoss.ActiveWarningText ?? string.Empty;
             if (!string.IsNullOrEmpty(warning) && !string.Equals(warning, lastBossWarning, StringComparison.Ordinal))
                 M3EventBus.RaiseBossAlert(warning);
@@ -1231,19 +1243,22 @@ namespace Eldoria.Integration
 
         private IBossHudSource FindBestActiveBoss()
         {
+            if (combatant == null)
+                return null;
+
             EnemyBase[] enemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Exclude);
             IBossHudSource best = null;
             float bestDist = float.MaxValue;
-            Vector2 playerPos = combatant != null ? (Vector2)combatant.transform.position : Vector2.zero;
+            Vector2 playerPos = combatant.transform.position;
 
             for (int i = 0; i < enemies.Length; i++)
             {
                 if (!(enemies[i] is IBossHudSource hudBoss) || hudBoss.IsDead)
                     continue;
 
-                float dist = combatant != null ? Vector2.Distance(playerPos, hudBoss.Transform.position) : 0f;
-                bool engaged = hudBoss.CurrentHP < hudBoss.MaxHP;
-                if (hudBoss is IgnisVahlAI && !engaged && dist > 26f)
+                float dist = Vector2.Distance(playerPos, hudBoss.Transform.position);
+                bool isTracked = ReferenceEquals(hudBoss, trackedBossSource);
+                if (!IsWithinBossHudRange(dist, isTracked))
                     continue;
 
                 if (dist < bestDist)
@@ -1254,7 +1269,7 @@ namespace Eldoria.Integration
             }
 
             if (best == null && enemySync != null)
-                best = enemySync.FindBestBossProxy(playerPos);
+                best = enemySync.FindBestBossProxy(playerPos, trackedBossSource);
 
             return best;
         }
