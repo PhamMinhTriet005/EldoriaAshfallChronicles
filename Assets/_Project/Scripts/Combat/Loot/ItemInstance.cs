@@ -9,10 +9,14 @@ namespace Eldoria.Combat.Loot
     [Serializable]
     public class ItemInstance
     {
+        public const int MaxEnhancementLevel = 10;
+        public const float EnhancementBonusPerLevel = 0.08f;
+
         public string InstanceId;
         public ItemBaseData BaseData;
         public ItemRarity Rarity;
         public int ItemLevel;
+        public int EnhancementLevel;
         public bool IsIdentified;
 
         public float RolledBaseDamage;
@@ -30,6 +34,7 @@ namespace Eldoria.Combat.Loot
 
         [NonSerialized] public Sprite CachedIcon;
 
+        public float EnhancementMultiplier => 1f + Mathf.Clamp(EnhancementLevel, 0, MaxEnhancementLevel) * EnhancementBonusPerLevel;
         public ItemSlotType Slot => BaseData != null ? BaseData.Slot : ItemSlotType.Weapon;
         public bool RequiresDestructiveConfirmation =>
             Rarity == ItemRarity.Rare || Rarity == ItemRarity.EmberForged || Rarity == ItemRarity.Prismatic;
@@ -40,24 +45,27 @@ namespace Eldoria.Combat.Loot
             {
                 if (BaseData == null) return "Unknown Item";
                 if (!IsIdentified) return $"[Unidentified {Rarity}] {BaseData.BaseName}";
-                if (Rarity == ItemRarity.Prismatic || Rarity == ItemRarity.EmberForged || Rarity == ItemRarity.Common) return BaseData.BaseName;
+                string enhSuffix = EnhancementLevel > 0 ? $" +{EnhancementLevel}" : string.Empty;
+                if (Rarity == ItemRarity.Prismatic || Rarity == ItemRarity.EmberForged || Rarity == ItemRarity.Common)
+                    return BaseData.BaseName + enhSuffix;
 
                 string pre = Prefixes.Count > 0 ? Prefixes[0].AffixName + " " : string.Empty;
                 string suf = Suffixes.Count > 0 ? " " + Suffixes[0].AffixName : string.Empty;
-                return $"{pre}{BaseData.BaseName}{suf}";
+                return $"{pre}{BaseData.BaseName}{suf}{enhSuffix}";
             }
         }
 
         public int GetSalvageAshShardValue()
         {
+            int enhBonus = Mathf.Max(0, EnhancementLevel) * 8;
             switch (Rarity)
             {
-                case ItemRarity.Common: return 5 + ItemLevel;
-                case ItemRarity.Magic: return 12 + ItemLevel * 2;
-                case ItemRarity.Rare: return 28 + ItemLevel * 3;
-                case ItemRarity.EmberForged: return 65 + ItemLevel * 5;
-                case ItemRarity.Prismatic: return 160 + ItemLevel * 10;
-                default: return 5;
+                case ItemRarity.Common: return 5 + ItemLevel + enhBonus;
+                case ItemRarity.Magic: return 12 + ItemLevel * 2 + enhBonus;
+                case ItemRarity.Rare: return 28 + ItemLevel * 3 + enhBonus;
+                case ItemRarity.EmberForged: return 65 + ItemLevel * 5 + enhBonus;
+                case ItemRarity.Prismatic: return 160 + ItemLevel * 10 + enhBonus;
+                default: return 5 + enhBonus;
             }
         }
 
@@ -117,6 +125,8 @@ namespace Eldoria.Combat.Loot
         {
             var sb = new StringBuilder();
             sb.AppendLine($"{DisplayName} ({Rarity}, iLv {ItemLevel}, {Slot})");
+            if (EnhancementLevel > 0)
+                sb.AppendLine($"  Enhancement: +{EnhancementLevel} (+{EnhancementLevel * 8}% Base Stats)");
 
             if (RolledBaseDamage > 0f)
                 sb.AppendLine($"  Base Damage: {RolledBaseDamage:0.#} ({RolledAttackSpeed:0.##} hits/s)");

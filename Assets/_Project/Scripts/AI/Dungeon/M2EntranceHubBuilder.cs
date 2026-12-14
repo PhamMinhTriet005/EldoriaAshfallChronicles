@@ -28,6 +28,11 @@ namespace Eldoria.AI.Dungeon
         public static readonly Vector2 RightPortalPosition = new Vector2(9.5f, 3.0f);
         public static readonly Vector2 NorthPortalPosition = new Vector2(0f, 8.5f);
 
+        public static readonly Vector2 BlacksmithNpcPosition = new Vector2(-3.6f, -4.5f);
+        public static readonly Vector2 BrokerNpcPosition = new Vector2(3.6f, -4.5f);
+        public static readonly Vector2 SkillMentorNpcPosition = new Vector2(-9.5f, -4.5f);
+        public static readonly Vector2 FusionOracleNpcPosition = new Vector2(9.5f, -4.5f);
+
         public static Action OnForgottenCryptPortalActivated;
         public static Action OnContestedFrontierPortalActivated;
         public static Action OnStormveilSanctumPortalActivated;
@@ -131,6 +136,59 @@ namespace Eldoria.AI.Dungeon
                 anvilSr.color = new Color(0.55f, 0.42f, 0.30f, 1f);
             M2VisualHelper.AttachYSort(anvilGo, anvilSr, isStatic: true, footOffsetY: -0.20f);
             AddSolidBoxCollider(anvilGo, new Vector2(0.85f, 0.65f), new Vector2(0f, -0.05f));
+
+            // 5. Four Sanctuary Service NPCs (Blacksmith, Material Broker, Skill Mentor, Fusion Oracle)
+            SpawnSanctuaryNpc(
+                "HubNpc_Blacksmith",
+                BlacksmithNpcPosition,
+                SanctuaryNpcKind.Blacksmith,
+                "Goro, Ember Forgemaster",
+                "Equipment Upgrade +0..+10 & Forge",
+                assets != null ? assets.HubBlacksmithSprite : null,
+                new Color(1.00f, 0.68f, 0.25f, 1f));
+
+            SpawnSanctuaryNpc(
+                "HubNpc_Broker",
+                BrokerNpcPosition,
+                SanctuaryNpcKind.MaterialBroker,
+                "Elder Ren, Ash Alchemist",
+                "Material Exchange (Ash <-> Ember <-> Sparks)",
+                assets != null ? assets.HubBrokerSprite : null,
+                new Color(0.42f, 0.90f, 0.86f, 1f));
+
+            SpawnSanctuaryNpc(
+                "HubNpc_SkillMentor",
+                SkillMentorNpcPosition,
+                SanctuaryNpcKind.SkillMentor,
+                "Master Kuro, Mastery Sage",
+                "3-Branch Skill Tree [K]",
+                assets != null ? assets.HubSkillMentorSprite : null,
+                new Color(0.55f, 0.95f, 0.58f, 1f));
+
+            SpawnSanctuaryNpc(
+                "HubNpc_FusionOracle",
+                FusionOracleNpcPosition,
+                SanctuaryNpcKind.FusionOracle,
+                "Archon Soryu, Fusion Oracle",
+                "Lv.15+ Class Fusion (Optional)",
+                assets != null ? assets.HubFusionOracleSprite : null,
+                new Color(0.88f, 0.54f, 1.00f, 1f));
+        }
+
+        private void SpawnSanctuaryNpc(
+            string goName,
+            Vector2 pos,
+            SanctuaryNpcKind kind,
+            string title,
+            string subtitle,
+            Sprite sprite,
+            Color fallbackTint)
+        {
+            var npcGo = new GameObject(goName);
+            npcGo.transform.SetParent(hubRoot.transform, false);
+            npcGo.transform.position = pos;
+            var npc = npcGo.AddComponent<SanctuaryNpcInteractable>();
+            npc.Configure(kind, title, subtitle, sprite, fallbackTint);
         }
 
         private void BuildTilemapSanctuary(M2VisualAssets assets)

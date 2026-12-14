@@ -44,6 +44,48 @@ namespace Eldoria.Combat.Inventory
             return item != null && item.IsIdentified && item.Rarity == ItemRarity.EmberForged;
         }
 
+        public static bool CanEnhance(ItemInstance item)
+        {
+            return item != null && item.IsIdentified && item.EnhancementLevel < ItemInstance.MaxEnhancementLevel;
+        }
+
+        public static void GetEnhanceCost(int currentLevel, out int ashShards, out int unstableEmber)
+        {
+            int next = UnityEngine.Mathf.Clamp(currentLevel + 1, 1, ItemInstance.MaxEnhancementLevel);
+            if (next <= 5)
+            {
+                ashShards = 20 * next;
+                unstableEmber = 0;
+            }
+            else
+            {
+                ashShards = 30 * next;
+                unstableEmber = 4 * (next - 5);
+            }
+        }
+
+        public static bool TryEnhanceEquipment(ItemInstance item, PlayerWallet wallet)
+        {
+            if (!CanEnhance(item) || wallet == null) return false;
+            GetEnhanceCost(item.EnhancementLevel, out int ashCost, out int emberCost);
+            if (wallet.AshShards < ashCost || wallet.UnstableEmber < emberCost) return false;
+            if (!wallet.TrySpend(CurrencyType.AshShards, ashCost)) return false;
+            if (!wallet.TrySpend(CurrencyType.UnstableEmber, emberCost)) return false;
+            item.EnhancementLevel++;
+            return true;
+        }
+
+        public static bool TryEnhanceEquipment(ItemInstance item, WalletData wallet)
+        {
+            if (!CanEnhance(item) || wallet == null) return false;
+            GetEnhanceCost(item.EnhancementLevel, out int ashCost, out int emberCost);
+            if (wallet.AshShards < ashCost || wallet.UnstableEmber < emberCost) return false;
+            if (!wallet.TrySpend(CurrencyType.AshShards, ashCost)) return false;
+            if (!wallet.TrySpend(CurrencyType.UnstableEmber, emberCost)) return false;
+            item.EnhancementLevel++;
+            return true;
+        }
+
         public static bool TryRerollAffixes(ItemInstance item, PlayerWallet wallet, LootGenerator generator)
         {
             if (!CanReroll(item) || wallet == null || generator == null) return false;

@@ -30,6 +30,7 @@ namespace Eldoria.Integration
         [SerializeField] private M2MapModeController mapModeController;
         [SerializeField] private InventoryBagOverlayUI bagOverlay;
         [SerializeField] private LootPopupOverlayUI lootPopupOverlay;
+        [SerializeField] private SanctuaryNpcOverlayUI npcOverlay;
         [SerializeField] private NetworkLootSyncController lootSync;
 
         private static LootPopupOverlayUI activeLootPopup;
@@ -70,6 +71,7 @@ namespace Eldoria.Integration
 
         public bool IsBlockingCombatInput =>
             (bagOverlay != null && bagOverlay.IsOpen) ||
+            (npcOverlay != null && npcOverlay.IsOpen) ||
             M2LootPopupState.IsOpen ||
             (lootPopupOverlay != null && lootPopupOverlay.IsClientLootOpen) ||
             (DungeonRunManager.Active != null && DungeonRunManager.Active.ExtractionModalOpen);
@@ -113,6 +115,8 @@ namespace Eldoria.Integration
             M2LootPopupState.Close();
             if (bagOverlay != null && bagOverlay.IsOpen)
                 bagOverlay.SetOpen(false);
+            if (npcOverlay != null && npcOverlay.IsOpen)
+                npcOverlay.Close();
             if (lootPopupOverlay != null && lootPopupOverlay.IsClientLootOpen)
                 lootPopupOverlay.CloseClientLoot();
             bannerText = string.Empty;
@@ -124,6 +128,7 @@ namespace Eldoria.Integration
             CombatEvents.StatusBanner += OnStatusBanner;
             NetworkPlayerAvatar.PartyInviteReceived += OnPartyInviteReceived;
             NetworkPlayerAvatar.PartyNoticeReceived += OnPartyNoticeReceived;
+            SanctuaryNpcInteractable.NpcInteracted += OnSanctuaryNpcInteracted;
             WorldLootDrop.OnInteractIntercept = OnWorldLootInteract;
             NetworkLootProxy.OnInteractIntercept = OnNetworkLootInteract;
             EnsureBagOverlay();
@@ -132,6 +137,7 @@ namespace Eldoria.Integration
                 bagOverlay.VisibilityChanged += OnBagVisibilityChanged;
                 bagOverlay.Configure(screenFlow);
             }
+            EnsureNpcOverlay();
             EnsureLootPopupOverlay();
             if (lootPopupOverlay != null)
             {
@@ -146,6 +152,7 @@ namespace Eldoria.Integration
             CombatEvents.StatusBanner -= OnStatusBanner;
             NetworkPlayerAvatar.PartyInviteReceived -= OnPartyInviteReceived;
             NetworkPlayerAvatar.PartyNoticeReceived -= OnPartyNoticeReceived;
+            SanctuaryNpcInteractable.NpcInteracted -= OnSanctuaryNpcInteracted;
             if (WorldLootDrop.OnInteractIntercept == OnWorldLootInteract)
                 WorldLootDrop.OnInteractIntercept = null;
             if (NetworkLootProxy.OnInteractIntercept == OnNetworkLootInteract)
@@ -154,6 +161,34 @@ namespace Eldoria.Integration
                 activeLootPopup = null;
             if (bagOverlay != null)
                 bagOverlay.VisibilityChanged -= OnBagVisibilityChanged;
+        }
+
+        private void OnSanctuaryNpcInteracted(SanctuaryNpcKind kind)
+        {
+            RefreshPlayerRefs();
+            if (bagOverlay != null && bagOverlay.IsOpen)
+                bagOverlay.SetOpen(false);
+            EnsureNpcOverlay()?.Open(kind);
+            SyncDockVisibility();
+        }
+
+        public void OpenSkillTreeFromBag()
+        {
+            RefreshPlayerRefs();
+            if (bagOverlay != null && bagOverlay.IsOpen)
+                bagOverlay.SetOpen(false);
+            EnsureNpcOverlay()?.Open(SanctuaryNpcKind.SkillMentor);
+            SyncDockVisibility();
+        }
+
+        private SanctuaryNpcOverlayUI EnsureNpcOverlay()
+        {
+            if (npcOverlay != null)
+                return npcOverlay;
+            npcOverlay = GetComponent<SanctuaryNpcOverlayUI>();
+            if (npcOverlay == null)
+                npcOverlay = gameObject.AddComponent<SanctuaryNpcOverlayUI>();
+            return npcOverlay;
         }
 
         private void OnBagVisibilityChanged(bool open) => SyncDockVisibility();
@@ -242,6 +277,7 @@ namespace Eldoria.Integration
             if (!inCombat)
             {
                 bagOverlay?.SetOpen(false);
+                npcOverlay?.Close();
                 M2LootPopupState.Close();
                 lootPopupOverlay?.TickSync();
                 return;
@@ -289,7 +325,20 @@ namespace Eldoria.Integration
 
             if (kb.iKey.wasPressedThisFrame)
             {
+                npcOverlay?.Close();
                 EnsureBagOverlay()?.Toggle();
+                SyncDockVisibility();
+            }
+            else if (kb.kKey.wasPressedThisFrame)
+            {
+                if (bagOverlay != null && bagOverlay.IsOpen)
+                    bagOverlay.SetOpen(false);
+                EnsureNpcOverlay()?.ToggleSkillTree();
+                SyncDockVisibility();
+            }
+            else if (kb.escapeKey.wasPressedThisFrame && npcOverlay != null && npcOverlay.IsOpen)
+            {
+                npcOverlay.Close();
                 SyncDockVisibility();
             }
         }
@@ -297,8 +346,8 @@ namespace Eldoria.Integration
         private void SyncDockVisibility()
         {
             if (quickTestDock == null) return;
-            bool bagOpen = bagOverlay != null && bagOverlay.IsOpen;
-            bool shouldShow = userPrefersDockVisible && !bagOpen;
+            bool modalOpen = (bagOverlay != null && bagOverlay.IsOpen) || (npcOverlay != null && npcOverlay.IsOpen);
+            bool shouldShow = userPrefersDockVisible && !modalOpen;
             if (quickTestDock.activeSelf != shouldShow)
                 quickTestDock.SetActive(shouldShow);
         }
@@ -317,6 +366,7 @@ namespace Eldoria.Integration
                 wallet = player.GetComponent<PlayerWallet>();
                 statBridge = player.GetComponent<EquipmentStatBridge>();
                 EnsureBagOverlay()?.BindPlayer(player, inventory, wallet, progression, statBridge);
+                EnsureNpcOverlay()?.BindPlayer(player, inventory, wallet, progression, statBridge);
                 EnsureLootPopupOverlay()?.BindPlayer(player, inventory, wallet);
                 EnsureAtmosphereController()?.BindPlayer(player);
             }
@@ -333,7 +383,7 @@ namespace Eldoria.Integration
 
             DrawBanner();
             DrawAtmosphereStatusPill();
-            if (bagOverlay != null && bagOverlay.IsOpen)
+            if ((bagOverlay != null && bagOverlay.IsOpen) || (npcOverlay != null && npcOverlay.IsOpen))
                 return;
 
             DrawHubPortalLabels();
@@ -606,6 +656,15 @@ namespace Eldoria.Integration
                 $"<color=#66D9FF><b>CONTESTED FRONTIER</b></color>\n{rightSub}");
             DrawWorldPortalLabel(cam, M2EntranceHubBuilder.NorthPortalPosition + new Vector2(0f, 1.55f),
                 "<color=#3EE68A><b>STORMVEIL SANCTUM</b></color>\n<color=#E8DFD0>(140×120 · Twin Boss & Ryujin)</color>");
+
+            DrawWorldPortalLabel(cam, M2EntranceHubBuilder.BlacksmithNpcPosition + new Vector2(0f, 1.25f),
+                "<color=#FFAD42><b>GORO · BLACKSMITH</b></color>\n<color=#E8DFD0>([G] Upgrade +0..+10)</color>");
+            DrawWorldPortalLabel(cam, M2EntranceHubBuilder.BrokerNpcPosition + new Vector2(0f, 1.25f),
+                "<color=#6BE6DC><b>ELDER REN · ALCHEMIST</b></color>\n<color=#E8DFD0>([G] Material Exchange)</color>");
+            DrawWorldPortalLabel(cam, M2EntranceHubBuilder.SkillMentorNpcPosition + new Vector2(0f, 1.25f),
+                "<color=#72E894><b>MASTER KURO · SAGE</b></color>\n<color=#E8DFD0>([G] Skill Tree [K])</color>");
+            DrawWorldPortalLabel(cam, M2EntranceHubBuilder.FusionOracleNpcPosition + new Vector2(0f, 1.25f),
+                "<color=#E08AFF><b>ARCHON SORYU · ORACLE</b></color>\n<color=#E8DFD0>([G] Lv.15+ Class Fusion)</color>");
         }
 
         private void DrawWorldPortalLabel(Camera cam, Vector2 worldPos, string labelText)

@@ -1815,7 +1815,15 @@ namespace Eldoria.UI
         public void SelectClass(int classIndex)
         {
             if (Enum.IsDefined(typeof(CharacterClassType), classIndex))
-                pendingClass = (CharacterClassType)classIndex;
+            {
+                CharacterClassType chosen = (CharacterClassType)classIndex;
+                if (chosen == CharacterClassType.Hellblade)
+                {
+                    SetCharacterSelectStatus("Hellblade is a Fusion Class — reach Lv.15+ on Ash-Warden or Flame-Weaver and visit Archon Soryu in Sanctuary!");
+                    return;
+                }
+                pendingClass = chosen;
+            }
             UpdateSelectionLabel();
         }
 

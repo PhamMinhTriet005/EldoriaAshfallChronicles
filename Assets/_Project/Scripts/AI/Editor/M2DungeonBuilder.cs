@@ -425,6 +425,26 @@ namespace Eldoria.AI.Editor
             var hubRedFlagPaths = SliceHorizontalStrip(hubRedFlagTex, 4, 16, 16, $"{DungeonArtRoot}/Hub/RedFlag", 16f, new Vector2(0.5f, 0.15f), projectRoot, pendingImports);
             var hubBlueFlagPaths = SliceHorizontalStrip(hubBlueFlagTex, 4, 16, 16, $"{DungeonArtRoot}/Hub/BlueFlag", 16f, new Vector2(0.5f, 0.15f), projectRoot, pendingImports);
 
+            // Sanctuary Hub NPCs from Ninja Adventure Character Idle sheets (front-facing frame 0)
+            EnsureFolder($"{DungeonArtRoot}/Hub/NPCs");
+            string ImportHubNpc(string charFolder, string outName)
+            {
+                string src = IoPath.Combine(NinjaPackRoot, $@"Actor\Character\{charFolder}\SeparateAnim\Idle.png");
+                string ap = $"{DungeonArtRoot}/Hub/NPCs/{outName}.png";
+                Texture2D npcTex = LoadDiskTexture(src);
+                if (npcTex != null)
+                {
+                    SaveSubTextureTopDown(npcTex, 0, 0, 16, 16, IoPath.Combine(projectRoot, ap), overwrite: true);
+                    pendingImports.Add((ap, 16f, new Vector2(0.5f, 0.15f)));
+                    Object.DestroyImmediate(npcTex);
+                }
+                return ap;
+            }
+            string npcBlacksmithPath = ImportHubNpc("KnightGold", "Npc_Blacksmith");
+            string npcBrokerPath = ImportHubNpc("OldMan", "Npc_Broker");
+            string npcSkillMentorPath = ImportHubNpc("Master", "Npc_SkillMentor");
+            string npcFusionOraclePath = ImportHubNpc("Monk", "Npc_FusionOracle");
+
             // Stormveil Sanctum tiles & decorations from Ninja Adventure Backgrounds
             var svTempleTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetTemple.png"));
             var svWaterTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetWater.png"));
@@ -711,6 +731,10 @@ namespace Eldoria.AI.Editor
             hub.HubBluePedestalSprite = AssetDatabase.LoadAssetAtPath<Sprite>(hubBluePedestalPath);
             hub.HubRedFlagFrames = LoadSprites(hubRedFlagPaths);
             hub.HubBlueFlagFrames = LoadSprites(hubBlueFlagPaths);
+            hub.HubBlacksmithSprite = AssetDatabase.LoadAssetAtPath<Sprite>(npcBlacksmithPath);
+            hub.HubBrokerSprite = AssetDatabase.LoadAssetAtPath<Sprite>(npcBrokerPath);
+            hub.HubSkillMentorSprite = AssetDatabase.LoadAssetAtPath<Sprite>(npcSkillMentorPath);
+            hub.HubFusionOracleSprite = AssetDatabase.LoadAssetAtPath<Sprite>(npcFusionOraclePath);
 
             hub.StormveilFloorSprite = AssetDatabase.LoadAssetAtPath<Sprite>(svFloorPath);
             hub.StormveilTempleFloorSprite = AssetDatabase.LoadAssetAtPath<Sprite>(svTempleFloorPath);

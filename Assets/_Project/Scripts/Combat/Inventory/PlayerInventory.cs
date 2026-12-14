@@ -168,6 +168,12 @@ namespace Eldoria.Combat.Inventory
             container.ComputeTotals(cachedTotals);
         }
 
+        public void NotifyItemsMutated()
+        {
+            Recompute();
+            Changed?.Invoke();
+        }
+
         public bool AddItem(ItemInstance item) => container.AddToBag(item);
         public bool IdentifyItem(ItemInstance item) => container.Identify(item);
         public bool EquipItem(ItemInstance item) => container.Equip(item);

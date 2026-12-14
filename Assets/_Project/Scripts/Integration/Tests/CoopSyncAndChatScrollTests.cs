@@ -1478,5 +1478,123 @@ namespace Eldoria.Integration.Tests
             string iconPath = System.IO.Path.Combine(Application.dataPath, "_Project/Art/UI/Eldoria_App_Icon.png");
             Assert.IsTrue(System.IO.File.Exists(iconPath), $"Expected app icon at {iconPath}");
         }
+
+        [Test]
+        public void ClassEvolutionService_RequiresLv15_PreservesLevelUpTo20_AllowsOptionalStayAndRevert()
+        {
+            var pc = rootGo.AddComponent<PlayerCombatant>();
+            pc.ApplyClass(CharacterClassType.AshWarden, 14);
+            Assert.IsFalse(ClassEvolutionService.CanEvolveToFusion(pc.ClassType, pc.Level, out _), "Lv.14 cannot evolve");
+            Assert.IsFalse(ClassEvolutionService.TryEvolveToHellblade(pc, out _));
+            Assert.AreEqual(CharacterClassType.AshWarden, pc.ClassType);
+
+            // At Lv.18 base class can either stay AshWarden up to Lv.20 or optionally fuse into Hellblade at Lv.18
+            pc.ApplyClass(CharacterClassType.AshWarden, 18);
+            Assert.IsTrue(ClassEvolutionService.CanEvolveToFusion(pc.ClassType, pc.Level, out _));
+            Assert.IsTrue(ClassEvolutionService.TryEvolveToHellblade(pc, out _));
+            Assert.AreEqual(CharacterClassType.Hellblade, pc.ClassType);
+            Assert.AreEqual(18, pc.Level, "Fusion preserves current level");
+
+            // Reverting to FlameWeaver costs 100 Ash Shards and preserves level (capped at 20)
+            var wallet = new WalletData();
+            wallet.Add(CurrencyType.AshShards, 150);
+            Assert.IsTrue(ClassEvolutionService.TryRevertToBaseClass(pc, CharacterClassType.FlameWeaver, wallet, out _));
+            Assert.AreEqual(CharacterClassType.FlameWeaver, pc.ClassType);
+            Assert.AreEqual(18, pc.Level);
+            Assert.AreEqual(50, wallet.AshShards);
+
+            // Base class can level up to MaxLevel 20 cleanly
+            pc.ApplyClass(CharacterClassType.FlameWeaver, CombatFormulas.MaxLevel);
+            Assert.AreEqual(20, pc.Level);
+            Assert.IsFalse(pc.LevelUp(), "Max level is strictly 20");
+        }
+
+        [Test]
+        public void SanctuaryHub_SpawnsFourInteractableNpcs_WithSolidCollidersAndYSort()
+        {
+            var hubGo = new GameObject("HubNpcTest");
+            hubGo.transform.SetParent(rootGo.transform, false);
+            var builder = hubGo.AddComponent<M2EntranceHubBuilder>();
+            builder.SetHubActive(true);
+
+            GameObject spawnedRoot = GameObject.Find("M2_EntranceHub");
+            Assert.IsNotNull(spawnedRoot);
+            try
+            {
+                string[] npcNames = { "HubNpc_Blacksmith", "HubNpc_Broker", "HubNpc_SkillMentor", "HubNpc_FusionOracle" };
+                for (int i = 0; i < npcNames.Length; i++)
+                {
+                    GameObject npc = GameObject.Find(npcNames[i]);
+                    Assert.IsNotNull(npc, $"Missing {npcNames[i]}");
+                    Assert.IsNotNull(npc.GetComponent<SanctuaryNpcInteractable>(), $"{npcNames[i]} missing interactable");
+                    Assert.IsNotNull(npc.GetComponent<YSortRenderer2D>(), $"{npcNames[i]} missing YSortRenderer2D");
+                    Transform foot = npc.transform.Find("SolidFootCollider");
+                    Assert.IsNotNull(foot, $"{npcNames[i]} missing SolidFootCollider");
+                    Assert.IsFalse(foot.GetComponent<Collider2D>().isTrigger, $"{npcNames[i]} foot collider must block movement");
+                }
+            }
+            finally
+            {
+                if (spawnedRoot != null)
+                    Object.DestroyImmediate(spawnedRoot);
+            }
+        }
+
+        [Test]
+        public void PlayerProgressSync_PersistsEnhancementLevel_AndMasterySkillTreeRanks()
+        {
+            var pc = rootGo.AddComponent<PlayerCombatant>();
+            var prog = rootGo.AddComponent<PlayerProgression>();
+            var wlt = rootGo.AddComponent<PlayerWallet>();
+            var inv = rootGo.AddComponent<PlayerInventory>();
+            var bridge = rootGo.AddComponent<EquipmentStatBridge>();
+
+            pc.ApplyClass(CharacterClassType.AshWarden, 16);
+            wlt.Add(CurrencyType.AshShards, 500);
+            wlt.Add(CurrencyType.UnstableEmber, 50);
+
+            var gen = new LootGenerator(seed: 31);
+            ItemInstance lance = gen.GenerateByBaseId("stormveil_sky_lance", 15, ItemRarity.Rare, identifiedOverride: true);
+            Assert.IsTrue(EmberForgeService.TryEnhanceEquipment(lance, wlt));
+            Assert.IsTrue(EmberForgeService.TryEnhanceEquipment(lance, wlt));
+            Assert.AreEqual(2, lance.EnhancementLevel);
+            inv.AddItem(lance);
+            inv.EquipItem(lance);
+
+            Assert.IsTrue(bridge.LegacyState.TryUpgradeNode(MasteryNodeId.EmberEdge, 16));
+            Assert.IsTrue(bridge.LegacyState.TryUpgradeNode(MasteryNodeId.EmberEdge, 16));
+            Assert.IsTrue(bridge.LegacyState.TryUpgradeNode(MasteryNodeId.CrimsonPrecision, 16));
+            bridge.ApplyEquipmentToPlayer();
+
+            var profile = new PlayerSaveProfile();
+            PlayerProgressSyncController.CaptureFromPlayer(profile, pc, prog, wlt, inv);
+            Assert.AreEqual(2, profile.Equipped[0].Gear.EnhancementLevel);
+            Assert.AreEqual(2, profile.SkillTreeRanks[(int)MasteryNodeId.EmberEdge]);
+            Assert.AreEqual(1, profile.SkillTreeRanks[(int)MasteryNodeId.CrimsonPrecision]);
+
+            // Restore onto fresh components
+            var dstRoot = new GameObject("RestoreDst");
+            try
+            {
+                var dPc = dstRoot.AddComponent<PlayerCombatant>();
+                var dProg = dstRoot.AddComponent<PlayerProgression>();
+                var dWlt = dstRoot.AddComponent<PlayerWallet>();
+                var dInv = dstRoot.AddComponent<PlayerInventory>();
+                var dBridge = dstRoot.AddComponent<EquipmentStatBridge>();
+                var sync = dstRoot.AddComponent<PlayerProgressSyncController>();
+
+                sync.RestoreIntoPlayer(profile, dPc, dProg, dWlt, dInv);
+
+                ItemInstance restoredWeapon = dInv.Container.GetEquipped(ItemSlotType.Weapon);
+                Assert.IsNotNull(restoredWeapon);
+                Assert.AreEqual(2, restoredWeapon.EnhancementLevel);
+                Assert.AreEqual(2, dBridge.LegacyState.GetNodeRank(MasteryNodeId.EmberEdge));
+                Assert.AreEqual(1, dBridge.LegacyState.GetNodeRank(MasteryNodeId.CrimsonPrecision));
+            }
+            finally
+            {
+                Object.DestroyImmediate(dstRoot);
+            }
+        }
     }
 }

@@ -34,6 +34,7 @@ namespace Eldoria.Network
         public string BaseId = string.Empty;
         public int Rarity;
         public int ItemLevel = 1;
+        public int EnhancementLevel;
         public bool IsIdentified;
         public float RolledBaseDamage;
         public float RolledAttackSpeed;
@@ -75,6 +76,8 @@ namespace Eldoria.Network
         public int SeasonNumber = 1;
         public int MoveSpeedPerkRanks;
         public int ExtraStashTabRanks;
+        public int LegacyBonusMasteryPoints;
+        public int[] SkillTreeRanks = new int[9];
         public List<SavedEquippedSlot> Equipped = new List<SavedEquippedSlot>();
         public List<SavedGearData> Bag = new List<SavedGearData>();
     }

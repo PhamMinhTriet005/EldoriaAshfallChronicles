@@ -23,6 +23,7 @@ namespace Eldoria.Integration
         private PlayerProgression progression;
         private PlayerWallet wallet;
         private PlayerInventory inventory;
+        private EquipmentStatBridge statBridge;
         private NetworkPlayerAvatar boundAvatar;
         private SeasonalResetManager seasonalResetManager;
 
@@ -52,6 +53,7 @@ namespace Eldoria.Integration
             progression = prog;
             wallet = wlt;
             inventory = inv;
+            statBridge = pc != null ? pc.GetComponent<EquipmentStatBridge>() : null;
             boundAvatar = avatar;
             if (seasonalResetManager == null)
                 seasonalResetManager = FindFirstObjectByType<SeasonalResetManager>(FindObjectsInactive.Include);
@@ -174,6 +176,8 @@ namespace Eldoria.Integration
                 inventory.Changed += HandleProgressChanged;
             if (wallet != null)
                 wallet.Changed += HandleProgressChanged;
+            if (statBridge != null)
+                statBridge.LegacyChanged += HandleProgressChanged;
             if (progression != null)
                 progression.XpChanged += HandleXpChanged;
             if (combatant != null)
@@ -191,6 +195,8 @@ namespace Eldoria.Integration
                 inventory.Changed -= HandleProgressChanged;
             if (wallet != null)
                 wallet.Changed -= HandleProgressChanged;
+            if (statBridge != null)
+                statBridge.LegacyChanged -= HandleProgressChanged;
             if (progression != null)
                 progression.XpChanged -= HandleXpChanged;
             if (combatant != null)
@@ -266,6 +272,16 @@ namespace Eldoria.Integration
 
             if (seasonal != null)
                 profile.SeasonNumber = Mathf.Max(1, seasonal.SeasonNumber);
+
+            EquipmentStatBridge bridge = combatant.GetComponent<EquipmentStatBridge>();
+            if (bridge != null)
+            {
+                bridge.LegacyState.EnsureSkillTreeArray();
+                profile.MoveSpeedPerkRanks = bridge.LegacyState.MoveSpeedPerkRanks;
+                profile.ExtraStashTabRanks = bridge.LegacyState.ExtraStashTabRanks;
+                profile.LegacyBonusMasteryPoints = bridge.LegacyState.LegacyBonusMasteryPoints;
+                profile.SkillTreeRanks = (int[])bridge.LegacyState.SkillTreeRanks.Clone();
+            }
 
             profile.Equipped ??= new List<SavedEquippedSlot>();
             profile.Equipped.Clear();
@@ -370,6 +386,18 @@ namespace Eldoria.Integration
                     }
                 }
 
+                EquipmentStatBridge bridge = pc.GetComponent<EquipmentStatBridge>();
+                if (bridge != null)
+                {
+                    bridge.LegacyState.CopyFrom(
+                        profile.MoveSpeedPerkRanks,
+                        profile.ExtraStashTabRanks,
+                        profile.LegacyBonusMasteryPoints,
+                        profile.SkillTreeRanks,
+                        profile.SeasonNumber);
+                    bridge.ApplyEquipmentToPlayer();
+                }
+
                 if (avatar != null)
                 {
                     string display = !string.IsNullOrWhiteSpace(profile.DisplayName)
@@ -404,6 +432,7 @@ namespace Eldoria.Integration
                 BaseId = item.BaseData != null ? item.BaseData.Id : string.Empty,
                 Rarity = (int)item.Rarity,
                 ItemLevel = Mathf.Max(1, item.ItemLevel),
+                EnhancementLevel = Mathf.Clamp(item.EnhancementLevel, 0, ItemInstance.MaxEnhancementLevel),
                 IsIdentified = item.IsIdentified,
                 RolledBaseDamage = item.RolledBaseDamage,
                 RolledAttackSpeed = item.RolledAttackSpeed,
@@ -441,6 +470,7 @@ namespace Eldoria.Integration
                 BaseData = baseData,
                 Rarity = (ItemRarity)Mathf.Clamp(data.Rarity, 0, (int)ItemRarity.Prismatic),
                 ItemLevel = Mathf.Max(1, data.ItemLevel),
+                EnhancementLevel = Mathf.Clamp(data.EnhancementLevel, 0, ItemInstance.MaxEnhancementLevel),
                 IsIdentified = data.IsIdentified,
                 RolledBaseDamage = data.RolledBaseDamage,
                 RolledAttackSpeed = data.RolledAttackSpeed,

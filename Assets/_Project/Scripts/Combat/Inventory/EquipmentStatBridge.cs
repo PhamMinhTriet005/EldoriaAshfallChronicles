@@ -37,6 +37,13 @@ namespace Eldoria.Combat.Inventory
         private float nextPrismBurstAllowedTime;
 
         public LegacyAccountState LegacyState { get; } = new LegacyAccountState();
+        public event System.Action LegacyChanged;
+
+        public void NotifyLegacyChanged()
+        {
+            ApplyEquipmentToPlayer();
+            LegacyChanged?.Invoke();
+        }
 
         private void Awake()
         {
@@ -56,6 +63,7 @@ namespace Eldoria.Combat.Inventory
             }
             if (inventory != null) inventory.Changed += ApplyEquipmentToPlayer;
             if (caster != null) caster.SkillHit += OnPlayerSkillHit;
+            CombatEvents.EnemyKilled += OnEnemyKilledForMastery;
 
             SnapshotCurrentClass();
             ApplyEquipmentToPlayer();
@@ -70,6 +78,33 @@ namespace Eldoria.Combat.Inventory
             }
             if (inventory != null) inventory.Changed -= ApplyEquipmentToPlayer;
             if (caster != null) caster.SkillHit -= OnPlayerSkillHit;
+            CombatEvents.EnemyKilled -= OnEnemyKilledForMastery;
+        }
+
+        private void OnEnemyKilledForMastery(EnemyKilledInfo info)
+        {
+            if (combatant == null || combatant.IsDead) return;
+
+            float lifeOnKill = LegacyState.LifeOnKillPercent;
+            if (lifeOnKill > 0f)
+                combatant.Heal(Mathf.Max(1f, combatant.MaxHP * lifeOnKill * 0.01f));
+
+            float bonusPct = LegacyState.XpAndAshBonusPercent;
+            if (bonusPct > 0f)
+            {
+                if (info.XpReward > 0 && TryGetComponent(out PlayerProgression prog))
+                {
+                    int bonusXp = Mathf.Max(1, Mathf.RoundToInt(info.XpReward * bonusPct * 0.01f));
+                    prog.GrantXP(bonusXp);
+                }
+
+                if (TryGetComponent(out PlayerWallet wallet))
+                {
+                    int baseAsh = info.IsBoss ? 12 : 3;
+                    int bonusAsh = Mathf.Max(1, Mathf.RoundToInt(baseAsh * bonusPct * 0.01f));
+                    wallet.Add(CurrencyType.AshShards, bonusAsh);
+                }
+            }
         }
 
         private void OnClassChanged()
@@ -110,21 +145,22 @@ namespace Eldoria.Combat.Inventory
             ClassDefinition cls = combatant.Class;
             EquipmentStatTotals t = inventory.Totals;
 
-            // Weapon & flat/percent attack bonuses (+ Mythic Prismatic passive modifiers)
+            // Weapon & flat/percent attack bonuses (+ Mythic Prismatic & Mastery Skill Tree modifiers)
             float mythicDmgMult = t.ActiveUniques.Contains(UniqueModifierId.OuroborosPrismaticEcho) ? 1.15f : 1.0f;
             float mythicCritBonus = t.ActiveUniques.Contains(UniqueModifierId.OuroborosPrismaticEcho) ? 10f : 0f;
             float mythicSpeedBonus = t.ActiveUniques.Contains(UniqueModifierId.SeiryuGaleFury) ? 18f : 0f;
 
-            float fireScale = 1f + Mathf.Max(0f, t.FireDamagePercent) * 0.01f;
+            float fireScale = 1f + Mathf.Max(0f, t.FireDamagePercent + LegacyState.FireDamagePercentBonus) * 0.01f;
             float attrScale = 1f + Mathf.Max(0f, t.PrimaryAttribute) * CombatFormulas.AttributeScalePerPoint;
+            float treeAtkMult = 1f + Mathf.Max(0f, LegacyState.AttackPercentBonus) * 0.01f;
             float addedWeaponAtk = (t.FlatPhysicalDamage + t.FlatFireDamage) * fireScale;
 
-            cls.BaseHP = baseHP + t.MaxHP;
-            cls.BaseATK = (baseATK + addedWeaponAtk) * attrScale * mythicDmgMult;
-            cls.BaseArmor = baseArmor + t.Armor;
-            cls.CritChance = Mathf.Clamp01(baseCritChance + (t.CritChancePercent + mythicCritBonus) * 0.01f);
-            cls.CritDamageBonus = baseCritDamageBonus + t.CritDamagePercent * 0.01f;
-            cls.Tenacity = Mathf.Clamp01(baseTenacity + t.TenacityPercent * 0.01f);
+            cls.BaseHP = baseHP + t.MaxHP + LegacyState.MaxHpFlatBonus;
+            cls.BaseATK = (baseATK + addedWeaponAtk) * attrScale * mythicDmgMult * treeAtkMult;
+            cls.BaseArmor = baseArmor + t.Armor + LegacyState.ArmorFlatBonus;
+            cls.CritChance = Mathf.Clamp01(baseCritChance + (t.CritChancePercent + mythicCritBonus + LegacyState.CritChancePercentBonus) * 0.01f);
+            cls.CritDamageBonus = baseCritDamageBonus + (t.CritDamagePercent + LegacyState.CritDamagePercentBonus) * 0.01f;
+            cls.Tenacity = Mathf.Clamp01(baseTenacity + (t.TenacityPercent + LegacyState.TenacityPercentBonus) * 0.01f);
 
             float moveBonus = (t.MoveSpeedPercent + LegacyState.HubMoveSpeedBonusPercent) * 0.01f;
             cls.MoveSpeed = baseMoveSpeed * (1f + Mathf.Max(-0.5f, moveBonus));
@@ -137,8 +173,8 @@ namespace Eldoria.Combat.Inventory
             // Apply attack speed (cooldown reduction) & poise bonus onto runtime skill clones
             if (cls.Skills != null && baseSkillCooldowns != null)
             {
-                float speedScale = 1f + Mathf.Max(0f, t.AttackSpeedPercent + mythicSpeedBonus) * 0.01f;
-                float poiseScale = 1f + Mathf.Max(0f, t.PoiseDamagePercent) * 0.01f;
+                float speedScale = 1f + Mathf.Max(0f, t.AttackSpeedPercent + mythicSpeedBonus + LegacyState.AttackSpeedPercentBonus) * 0.01f;
+                float poiseScale = 1f + Mathf.Max(0f, t.PoiseDamagePercent + LegacyState.PoisePercentBonus) * 0.01f;
                 for (int i = 0; i < cls.Skills.Length && i < baseSkillCooldowns.Length; i++)
                 {
                     if (cls.Skills[i] == null) continue;

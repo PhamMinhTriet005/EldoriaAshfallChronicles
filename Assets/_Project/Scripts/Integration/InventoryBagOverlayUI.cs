@@ -475,7 +475,7 @@ namespace Eldoria.Integration
             CreateDivider(card, -304f, 756f, BronzeTrim);
 
             btnLegacySpeed = CreateActionButton(
-                card, "Btn_LegacySpeed", $"Legacy +5% Speed ({LegacyAccountState.MoveSpeedPerkCostSparks} Spark)", BtnSecondary,
+                card, "Btn_LegacySpeed", "Skill Tree [K]", BtnSecondary,
                 new Vector2(-246f, -338f), new Vector2(252f, 38f), OnLegacySpeedClicked);
 
             Button btnAshfall = CreateActionButton(
@@ -512,7 +512,7 @@ namespace Eldoria.Integration
             }
 
             if (btnLegacySpeed != null)
-                btnLegacySpeed.interactable = statBridge != null && sparks >= LegacyAccountState.MoveSpeedPerkCostSparks;
+                btnLegacySpeed.interactable = true;
         }
 
         private void RefreshEquippedSlots()
@@ -750,7 +750,7 @@ namespace Eldoria.Integration
             int cost = EmberForgeService.GetRerollCostAshShards(selectedItem.Rarity);
             if (EmberForgeService.TryRerollAffixes(selectedItem, wallet, forgeGenerator))
             {
-                inventory.Recompute();
+                inventory.NotifyItemsMutated();
                 statusMessage = $"Rerolled affixes (-{cost} Ash Shards).";
             }
             else
@@ -799,19 +799,13 @@ namespace Eldoria.Integration
 
         private void OnLegacySpeedClicked()
         {
-            if (statBridge == null || wallet == null)
+            WorldOverlayUI overlay = FindFirstObjectByType<WorldOverlayUI>(FindObjectsInactive.Include);
+            if (overlay != null)
+            {
+                overlay.OpenSkillTreeFromBag();
                 return;
-
-            if (statBridge.LegacyState.TryUnlockMoveSpeedPerk(wallet))
-            {
-                statBridge.ApplyEquipmentToPlayer();
-                statusMessage = $"Unlocked +5% Legacy Speed (Rank {statBridge.LegacyState.MoveSpeedPerkRanks}).";
             }
-            else
-            {
-                statusMessage = "Need 1 Ember Spark.";
-            }
-            Refresh();
+            SetOpen(false);
         }
 
         private void OnAshfallClicked()
@@ -937,18 +931,20 @@ namespace Eldoria.Integration
 
             var sb = new System.Text.StringBuilder();
 
+            if (item.EnhancementLevel > 0)
+                sb.AppendLine($"<color=#68FF9E><b>Enhancement: +{item.EnhancementLevel}/{ItemInstance.MaxEnhancementLevel} (+{item.EnhancementLevel * 8}% Base Stats)</b></color>");
             if (item.RolledBaseDamage > 0f)
-                sb.AppendLine($"Base Damage: <b>{item.RolledBaseDamage:0.#}</b>");
+                sb.AppendLine($"Base Damage: <b>{item.RolledBaseDamage * item.EnhancementMultiplier:0.#}</b>");
             if (item.RolledBaseArmor > 0f)
-                sb.AppendLine($"Base Armor: <b>+{item.RolledBaseArmor:0.#}</b>");
+                sb.AppendLine($"Base Armor: <b>+{item.RolledBaseArmor * item.EnhancementMultiplier:0.#}</b>");
             if (item.RolledBaseHP > 0f)
-                sb.AppendLine($"Base Max HP: <b>+{item.RolledBaseHP:0.#}</b>");
+                sb.AppendLine($"Base Max HP: <b>+{item.RolledBaseHP * item.EnhancementMultiplier:0.#}</b>");
             if (item.RolledBaseFireDamagePercent > 0f)
-                sb.AppendLine($"Base Fire DMG: <b>+{item.RolledBaseFireDamagePercent:0.#}%</b>");
+                sb.AppendLine($"Base Fire DMG: <b>+{item.RolledBaseFireDamagePercent * item.EnhancementMultiplier:0.#}%</b>");
             if (item.RolledBaseCritChancePercent > 0f)
-                sb.AppendLine($"Base Crit Chance: <b>+{item.RolledBaseCritChancePercent:0.#}%</b>");
+                sb.AppendLine($"Base Crit Chance: <b>+{item.RolledBaseCritChancePercent * item.EnhancementMultiplier:0.#}%</b>");
             if (item.RolledBasePoiseBonusPercent > 0f)
-                sb.AppendLine($"Base Poise DMG: <b>+{item.RolledBasePoiseBonusPercent:0.#}%</b>");
+                sb.AppendLine($"Base Poise DMG: <b>+{item.RolledBasePoiseBonusPercent * item.EnhancementMultiplier:0.#}%</b>");
 
             if (!item.IsIdentified)
             {

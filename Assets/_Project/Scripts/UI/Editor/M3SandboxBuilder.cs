@@ -456,8 +456,8 @@ namespace Eldoria.UI.Editor
                 (1, "Btn_FlameWeaver", "FLAME-WEAVER", "MAGE · RANGED & IGNITE",
                     "Master of ember sorcery.\nCasts bouncing cinders, Flame Lance & Fireballs.",
                     new Color(1.00f, 0.62f, 0.28f, 1f), 4),
-                (3, "Btn_Hellblade", "HELLBLADE", "SLAYER · LV.15 SOUL-BOUND",
-                    "Relentless molten-steel vanguard.\nUnlocks Soulfire Cataclysm [R] at Lv.15.",
+                (3, "Btn_Hellblade", "HELLBLADE", "LOCKED · LV.15+ FUSION",
+                    "Evolve at Lv.15+ via Archon Soryu in Sanctuary.\nAll Base & Fusion classes cap at Lv.20 MAX.",
                     new Color(0.96f, 0.42f, 0.36f, 1f), 5)
             };
 
@@ -469,9 +469,12 @@ namespace Eldoria.UI.Editor
             {
                 var spec = classSpecs[i];
                 float cx = -286f + i * 286f;
-                GameObject cGo = CreateRectPanel(createPanel, spec.btnName, new Color(0.08f, 0.09f, 0.13f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(cx, 66f), new Vector2(268f, 268f));
+                bool isLockedFusion = spec.id == (int)Eldoria.Core.CharacterClassType.Hellblade;
+                Color cardColor = isLockedFusion ? new Color(0.06f, 0.06f, 0.08f, 0.88f) : new Color(0.08f, 0.09f, 0.13f, 0.96f);
+                GameObject cGo = CreateRectPanel(createPanel, spec.btnName, cardColor, null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(cx, 66f), new Vector2(268f, 268f));
                 Button cBtn = cGo.AddComponent<Button>();
-                ConfigureButtonColors(cBtn, new Color(0.08f, 0.09f, 0.13f, 0.96f));
+                ConfigureButtonColors(cBtn, cardColor);
+                cBtn.interactable = !isLockedFusion;
                 UnityEventTools.AddIntPersistentListener(cBtn.onClick, flow.SelectClass, spec.id);
 
                 classOutlines[i] = AddFrameOutline(cGo, BronzeTrim, 1.4f);

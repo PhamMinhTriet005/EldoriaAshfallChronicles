@@ -103,6 +103,12 @@ namespace Eldoria.AI
         public Sprite[] StormveilWaterfallBotFrames;
         public Sprite[] StormveilWaterRippleFrames;
 
+        [Header("Sanctuary Hub NPCs (Ninja Adventure)")]
+        public Sprite HubBlacksmithSprite;
+        public Sprite HubBrokerSprite;
+        public Sprite HubSkillMentorSprite;
+        public Sprite HubFusionOracleSprite;
+
         [Header("Skill & Impact VFX Clips")]
         public VfxClip ExplosionClip;
         public VfxClip FlameBurstClip;

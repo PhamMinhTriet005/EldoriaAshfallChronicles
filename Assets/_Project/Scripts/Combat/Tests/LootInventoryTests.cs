@@ -177,5 +177,113 @@ namespace Eldoria.Combat.Tests
             Assert.IsTrue(EmberForgeService.TryRerollAffixes(blade, wallet, gen));
             Assert.AreEqual(300 - EmberForgeService.PrismaticRerollAshShards, wallet.AshShards);
         }
+
+        [Test]
+        public void EquipmentEnhancement_ScalesBaseStatsUpToPlus10_AndSpendsAtomicCurrency()
+        {
+            var gen = new LootGenerator(seed: 77);
+            var wallet = new WalletData();
+            wallet.Add(CurrencyType.AshShards, 2000);
+            wallet.Add(CurrencyType.UnstableEmber, 100);
+
+            ItemInstance weapon = gen.GenerateByBaseId("stormveil_sky_lance", 15, ItemRarity.Rare, identifiedOverride: true);
+            float rawBaseDmg = weapon.RolledBaseDamage;
+            Assert.Greater(rawBaseDmg, 0f);
+            Assert.AreEqual(0, weapon.EnhancementLevel);
+
+            var totals = new EquipmentStatTotals();
+            totals.Reset();
+            totals.Accumulate(weapon);
+            float baseStatDmg = totals.FlatPhysicalDamage;
+
+            for (int i = 0; i < ItemInstance.MaxEnhancementLevel; i++)
+                Assert.IsTrue(EmberForgeService.TryEnhanceEquipment(weapon, wallet), $"Step +{i + 1} should succeed");
+
+            Assert.AreEqual(ItemInstance.MaxEnhancementLevel, weapon.EnhancementLevel);
+            Assert.IsFalse(EmberForgeService.CanEnhance(weapon));
+            Assert.IsFalse(EmberForgeService.TryEnhanceEquipment(weapon, wallet), "Cannot exceed +10");
+            StringAssert.EndsWith("+10", weapon.DisplayName);
+
+            totals.Reset();
+            totals.Accumulate(weapon);
+            Assert.AreEqual(baseStatDmg + rawBaseDmg * 0.80f, totals.FlatPhysicalDamage, 0.05f, "+10 grants +80% base damage");
+
+            // Atomic failure check: cannot spend Ash Shards if Unstable Ember is missing at +6
+            ItemInstance armor = gen.GenerateByBaseId("stormveil_azure_domaru", 15, ItemRarity.Rare, identifiedOverride: true);
+            var partialWallet = new WalletData();
+            partialWallet.Add(CurrencyType.AshShards, 500);
+            partialWallet.Add(CurrencyType.UnstableEmber, 0);
+            for (int i = 0; i < 5; i++)
+                Assert.IsTrue(EmberForgeService.TryEnhanceEquipment(armor, partialWallet));
+            int ashBeforeFail = partialWallet.AshShards;
+            Assert.IsFalse(EmberForgeService.TryEnhanceEquipment(armor, partialWallet));
+            Assert.AreEqual(ashBeforeFail, partialWallet.AshShards, "Failed +6 must not deduct partial Ash Shards");
+        }
+
+        [Test]
+        public void CurrencyExchangeService_ConvertsAllFourPairs_AndRejectsInsufficientFunds()
+        {
+            var wallet = new WalletData();
+            wallet.Add(CurrencyType.AshShards, 100);
+
+            Assert.IsTrue(CurrencyExchangeService.TryExchange(CurrencyExchangeKind.AshToEmber, wallet, 2));
+            Assert.AreEqual(0, wallet.AshShards);
+            Assert.AreEqual(10, wallet.UnstableEmber);
+
+            Assert.IsTrue(CurrencyExchangeService.TryExchange(CurrencyExchangeKind.EmberToAsh, wallet, 1));
+            Assert.AreEqual(5, wallet.UnstableEmber);
+            Assert.AreEqual(40, wallet.AshShards);
+
+            wallet.Add(CurrencyType.UnstableEmber, 95); // 100 total
+            Assert.IsTrue(CurrencyExchangeService.TryExchange(CurrencyExchangeKind.EmberToSparks, wallet, 1));
+            Assert.AreEqual(0, wallet.UnstableEmber);
+            Assert.AreEqual(1, wallet.EmberSparks);
+
+            Assert.IsTrue(CurrencyExchangeService.TryExchange(CurrencyExchangeKind.SparksToEmber, wallet, 1));
+            Assert.AreEqual(0, wallet.EmberSparks);
+            Assert.AreEqual(80, wallet.UnstableEmber);
+
+            Assert.IsFalse(CurrencyExchangeService.TryExchange(CurrencyExchangeKind.EmberToSparks, wallet, 1));
+            Assert.AreEqual(80, wallet.UnstableEmber, "Failed exchange must leave wallet untouched");
+        }
+
+        [Test]
+        public void MasterySkillTree_EnforcesPrerequisites_Level20Cap_SparkBonus_AndRespec()
+        {
+            var legacy = new LegacyAccountState();
+            var wallet = new WalletData();
+            wallet.Add(CurrencyType.EmberSparks, 2);
+            wallet.Add(CurrencyType.AshShards, 100);
+
+            Assert.AreEqual(0, legacy.GetTotalEarnedPoints(1));
+            Assert.AreEqual(19, legacy.GetTotalEarnedPoints(20));
+
+            // Tier 2 requires Tier 1 rank 2
+            Assert.IsFalse(legacy.CanUpgradeNode(MasteryNodeId.CrimsonPrecision, 20, out _));
+            Assert.IsTrue(legacy.TryUpgradeNode(MasteryNodeId.EmberEdge, 20));
+            Assert.IsFalse(legacy.CanUpgradeNode(MasteryNodeId.CrimsonPrecision, 20, out _));
+            Assert.IsTrue(legacy.TryUpgradeNode(MasteryNodeId.EmberEdge, 20));
+            Assert.IsTrue(legacy.CanUpgradeNode(MasteryNodeId.CrimsonPrecision, 20, out _));
+            Assert.IsTrue(legacy.TryUpgradeNode(MasteryNodeId.CrimsonPrecision, 20));
+
+            Assert.AreEqual(10f, legacy.AttackPercentBonus, 0.001f);
+            Assert.AreEqual(3f, legacy.CritChancePercentBonus, 0.001f);
+            Assert.AreEqual(16, legacy.GetAvailablePoints(20));
+
+            // Windstrider syncs with HubMoveSpeedBonusPercent
+            Assert.IsTrue(legacy.TryUpgradeNode(MasteryNodeId.Windstrider, 20));
+            Assert.AreEqual(5f, legacy.HubMoveSpeedBonusPercent, 0.001f);
+
+            // Bonus Mastery Point via Ember Spark
+            Assert.IsTrue(legacy.TryBuyBonusMasteryPoint(wallet));
+            Assert.AreEqual(1, legacy.LegacyBonusMasteryPoints);
+            Assert.AreEqual(20, legacy.GetTotalEarnedPoints(20));
+
+            // Respec refunds spent points and deducts 50 Ash Shards
+            Assert.IsTrue(legacy.TryRespecTree(wallet));
+            Assert.AreEqual(0, legacy.GetSpentPoints());
+            Assert.AreEqual(20, legacy.GetAvailablePoints(20));
+            Assert.AreEqual(50, wallet.AshShards);
+        }
     }
 }

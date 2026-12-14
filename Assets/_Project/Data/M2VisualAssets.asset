@@ -159,6 +159,10 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 6e9fe48abcf05424fb92fdfc971d5632, type: 3}
   - {fileID: 21300000, guid: 0e4edfbd51d53df4583da22b368943a9, type: 3}
   - {fileID: 21300000, guid: 5026698ef7722684f8d3c177154935c6, type: 3}
+  HubBlacksmithSprite: {fileID: 21300000, guid: 201ef7ec15a34fc4385586d788461a0d, type: 3}
+  HubBrokerSprite: {fileID: 21300000, guid: 1b5251a452308da4db4a786bf799d50d, type: 3}
+  HubSkillMentorSprite: {fileID: 21300000, guid: f5ee5f06aa0103c49afd6f8e23b96c4e, type: 3}
+  HubFusionOracleSprite: {fileID: 21300000, guid: 72d1dbc5bc128d64392004df83eff8d2, type: 3}
   ExplosionClip:
     Frames:
     - {fileID: 21300000, guid: 664ca072866544b4796da150016621f0, type: 3}

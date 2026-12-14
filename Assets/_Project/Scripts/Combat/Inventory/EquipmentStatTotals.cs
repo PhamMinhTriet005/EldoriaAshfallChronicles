@@ -43,12 +43,13 @@ namespace Eldoria.Combat.Inventory
         {
             if (item == null || item.BaseData == null) return;
 
-            FlatPhysicalDamage += item.RolledBaseDamage;
-            Armor += item.RolledBaseArmor;
-            MaxHP += item.RolledBaseHP;
-            FireDamagePercent += item.RolledBaseFireDamagePercent;
-            CritChancePercent += item.RolledBaseCritChancePercent;
-            PoiseDamagePercent += item.RolledBasePoiseBonusPercent;
+            float enh = item.EnhancementMultiplier;
+            FlatPhysicalDamage += item.RolledBaseDamage * enh;
+            Armor += item.RolledBaseArmor * enh;
+            MaxHP += item.RolledBaseHP * enh;
+            FireDamagePercent += item.RolledBaseFireDamagePercent * enh;
+            CritChancePercent += item.RolledBaseCritChancePercent * enh;
+            PoiseDamagePercent += item.RolledBasePoiseBonusPercent * enh;
 
             if (!item.IsIdentified) return;
 
