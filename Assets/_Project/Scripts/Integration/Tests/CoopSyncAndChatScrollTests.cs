@@ -970,6 +970,24 @@ namespace Eldoria.Integration.Tests
             Assert.That(proxy.BossName, Is.EqualTo("Kurokaze, the Storm Tengu"));
             Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.StormTengu, false), Is.EqualTo(2.30f).Within(0.01f));
             Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.AzureOni, false), Is.EqualTo(1.25f).Within(0.01f));
+
+            var bambooGo = new GameObject("BambooProxy");
+            bambooGo.transform.SetParent(rootGo.transform, false);
+            var bambooProxy = bambooGo.AddComponent<NetworkEnemyProxy>();
+            bambooProxy.Initialize(new NetworkEnemyState
+            {
+                EnemyId = 1000,
+                ArchetypeByte = (byte)ZoneEnemyArchetype.BambooColossus,
+                ZoneByte = (byte)ZoneId.StormveilSanctum,
+                Position = new Vector2(48f, -22f),
+                CurrentHp = 3600,
+                MaxHp = 3600,
+                Phase = 1
+            });
+
+            Assert.IsTrue(bambooProxy.IsBoss);
+            Assert.That(bambooProxy.BossName, Is.EqualTo("Takekage, the Bamboo Colossus"));
+            Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.BambooColossus, false), Is.EqualTo(2.45f).Within(0.01f));
         }
 
         [Test]

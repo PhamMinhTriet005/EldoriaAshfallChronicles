@@ -1,0 +1,1107 @@
+fileFormatVersion: 2
+guid: f20201898fd3b7143a78851fedff0f68
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 4006003791991473683
+    second: RockSpike_0
+  - first:
+      213: -4420147028327418358
+    second: RockSpike_1
+  - first:
+      213: -3686869426997631576
+    second: RockSpike_2
+  - first:
+      213: 2690492094638299510
+    second: RockSpike_3
+  - first:
+      213: -4245149997138280934
+    second: RockSpike_4
+  - first:
+      213: 6930084433995047791
+    second: RockSpike_5
+  - first:
+      213: -4403229697726392284
+    second: RockSpike_6
+  - first:
+      213: -6794412149078667490
+    second: RockSpike_7
+  - first:
+      213: 2194053421727515181
+    second: RockSpike_8
+  - first:
+      213: 4273697800584214625
+    second: RockSpike_9
+  - first:
+      213: -4418940703572354517
+    second: RockSpike_10
+  - first:
+      213: -3996038157026369560
+    second: RockSpike_11
+  - first:
+      213: 6229212421155895924
+    second: RockSpike_12
+  - first:
+      213: -350775440659419836
+    second: RockSpike_13
+  - first:
+      213: 2055441410996177904
+    second: RockSpike_14
+  - first:
+      213: -2778534075519024890
+    second: RockSpike_15
+  - first:
+      213: -870843842232684766
+    second: RockSpike_16
+  - first:
+      213: 1072981860522290073
+    second: RockSpike_17
+  - first:
+      213: -1668174174418219560
+    second: RockSpike_18
+  - first:
+      213: -7664154529955262643
+    second: RockSpike_19
+  - first:
+      213: 7127907025637131156
+    second: RockSpike_20
+  - first:
+      213: 1323539563700915272
+    second: RockSpike_21
+  - first:
+      213: 3250121847029541523
+    second: RockSpike_22
+  - first:
+      213: 2720052469487333170
+    second: RockSpike_23
+  - first:
+      213: 4951714823374633689
+    second: RockSpike_24
+  - first:
+      213: -7360347439975874469
+    second: RockSpike_25
+  - first:
+      213: -1531635835814837078
+    second: RockSpike_26
+  - first:
+      213: -4432513448885887297
+    second: RockSpike_27
+  - first:
+      213: -7743581991210722073
+    second: RockSpike_28
+  - first:
+      213: -4581186192592004189
+    second: RockSpike_29
+  - first:
+      213: -5422739633091261454
+    second: RockSpike_30
+  - first:
+      213: 5372745026201529331
+    second: RockSpike_31
+  - first:
+      213: 5153866465322421842
+    second: RockSpike_32
+  - first:
+      213: 7700054549253728643
+    second: RockSpike_33
+  - first:
+      213: 2230149309268250908
+    second: RockSpike_34
+  - first:
+      213: -4281345268111994352
+    second: RockSpike_35
+  - first:
+      213: 3169859959692686459
+    second: RockSpike_36
+  - first:
+      213: -8440423585135635705
+    second: RockSpike_37
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: RockSpike_0
+      rect:
+        serializedVersion: 2
+        x: 54
+        y: 0
+        width: 31
+        height: 48
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 316058e593f289730800000000000000
+      internalID: 4006003791991473683
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_1
+      rect:
+        serializedVersion: 2
+        x: 84
+        y: 11
+        width: 23
+        height: 28
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a06bb8952bb78a2c0800000000000000
+      internalID: -4420147028327418358
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_2
+      rect:
+        serializedVersion: 2
+        x: 108
+        y: 0
+        width: 30
+        height: 47
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8a5ee8e3acb95dcc0800000000000000
+      internalID: -3686869426997631576
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_3
+      rect:
+        serializedVersion: 2
+        x: 131
+        y: 25
+        width: 12
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 67999e32e4c865520800000000000000
+      internalID: 2690492094638299510
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_4
+      rect:
+        serializedVersion: 2
+        x: 136
+        y: 11
+        width: 27
+        height: 29
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a1e7252c1923615c0800000000000000
+      internalID: -4245149997138280934
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_5
+      rect:
+        serializedVersion: 2
+        x: 162
+        y: 0
+        width: 29
+        height: 47
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f632db7531b9c2060800000000000000
+      internalID: 6930084433995047791
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_6
+      rect:
+        serializedVersion: 2
+        x: 183
+        y: 21
+        width: 14
+        height: 25
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 42851925be594e2c0800000000000000
+      internalID: -4403229697726392284
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_7
+      rect:
+        serializedVersion: 2
+        x: 190
+        y: 11
+        width: 25
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e1f4194162665b1a0800000000000000
+      internalID: -6794412149078667490
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_8
+      rect:
+        serializedVersion: 2
+        x: 215
+        y: 3
+        width: 31
+        height: 44
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d228c4466f7d27e10800000000000000
+      internalID: 2194053421727515181
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_9
+      rect:
+        serializedVersion: 2
+        x: 237
+        y: 25
+        width: 15
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 168b031b1893f4b30800000000000000
+      internalID: 4273697800584214625
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_10
+      rect:
+        serializedVersion: 2
+        x: 244
+        y: 11
+        width: 25
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b2a1e08b7d4cca2c0800000000000000
+      internalID: -4418940703572354517
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_11
+      rect:
+        serializedVersion: 2
+        x: 272
+        y: 3
+        width: 27
+        height: 44
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8ef5985d7783b88c0800000000000000
+      internalID: -3996038157026369560
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_12
+      rect:
+        serializedVersion: 2
+        x: 291
+        y: 25
+        width: 14
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 47ab27971bb927650800000000000000
+      internalID: 6229212421155895924
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_13
+      rect:
+        serializedVersion: 2
+        x: 298
+        y: 11
+        width: 24
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 44d609f589bc12bf0800000000000000
+      internalID: -350775440659419836
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_14
+      rect:
+        serializedVersion: 2
+        x: 326
+        y: 3
+        width: 27
+        height: 44
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0fb0e07b215668c10800000000000000
+      internalID: 2055441410996177904
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_15
+      rect:
+        serializedVersion: 2
+        x: 345
+        y: 25
+        width: 14
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 601ce58caf9a079d0800000000000000
+      internalID: -2778534075519024890
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_16
+      rect:
+        serializedVersion: 2
+        x: 352
+        y: 11
+        width: 24
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 22f62e0b3242ae3f0800000000000000
+      internalID: -870843842232684766
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_17
+      rect:
+        serializedVersion: 2
+        x: 381
+        y: 3
+        width: 26
+        height: 43
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 99b6ed6315ff3ee00800000000000000
+      internalID: 1072981860522290073
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_18
+      rect:
+        serializedVersion: 2
+        x: 399
+        y: 24
+        width: 14
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8dd425e3d6479d8e0800000000000000
+      internalID: -1668174174418219560
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_19
+      rect:
+        serializedVersion: 2
+        x: 406
+        y: 11
+        width: 24
+        height: 26
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d4fc05abf0473a590800000000000000
+      internalID: -7664154529955262643
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_20
+      rect:
+        serializedVersion: 2
+        x: 437
+        y: 3
+        width: 24
+        height: 34
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 493cc1faca96be260800000000000000
+      internalID: 7127907025637131156
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_21
+      rect:
+        serializedVersion: 2
+        x: 439
+        y: 35
+        width: 8
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 84c819488382e5210800000000000000
+      internalID: 1323539563700915272
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_22
+      rect:
+        serializedVersion: 2
+        x: 456
+        y: 33
+        width: 7
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 39aaee89990ca1d20800000000000000
+      internalID: 3250121847029541523
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_23
+      rect:
+        serializedVersion: 2
+        x: 476
+        y: 26
+        width: 8
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 23f673e3f419fb520800000000000000
+      internalID: 2720052469487333170
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_24
+      rect:
+        serializedVersion: 2
+        x: 493
+        y: 16
+        width: 15
+        height: 24
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9daf744856608b440800000000000000
+      internalID: 4951714823374633689
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_25
+      rect:
+        serializedVersion: 2
+        x: 510
+        y: 33
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b5048c8000bcad990800000000000000
+      internalID: -7360347439975874469
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_26
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 2
+        width: 29
+        height: 32
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: aa48ff082598ebae0800000000000000
+      internalID: -1531635835814837078
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_27
+      rect:
+        serializedVersion: 2
+        x: 109
+        y: 24
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fbed301b08c8c72c0800000000000000
+      internalID: -4432513448885887297
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_28
+      rect:
+        serializedVersion: 2
+        x: 453
+        y: 24
+        width: 14
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7ecd5ccc435498490800000000000000
+      internalID: -7743581991210722073
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_29
+      rect:
+        serializedVersion: 2
+        x: 460
+        y: 11
+        width: 21
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3ab11a41e6b5c60c0800000000000000
+      internalID: -4581186192592004189
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_30
+      rect:
+        serializedVersion: 2
+        x: 507
+        y: 24
+        width: 13
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2fbc92cd80f8eb4b0800000000000000
+      internalID: -5422739633091261454
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_31
+      rect:
+        serializedVersion: 2
+        x: 515
+        y: 11
+        width: 20
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3fb2d73a223df8a40800000000000000
+      internalID: 5372745026201529331
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_32
+      rect:
+        serializedVersion: 2
+        x: 530
+        y: 26
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 25e475d6e36368740800000000000000
+      internalID: 5153866465322421842
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_33
+      rect:
+        serializedVersion: 2
+        x: 492
+        y: 13
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 389266fd0d61cda60800000000000000
+      internalID: 7700054549253728643
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_34
+      rect:
+        serializedVersion: 2
+        x: 499
+        y: 3
+        width: 13
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c11540f1bf413fe10800000000000000
+      internalID: 2230149309268250908
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_35
+      rect:
+        serializedVersion: 2
+        x: 504
+        y: 14
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0129265892b9594c0800000000000000
+      internalID: -4281345268111994352
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_36
+      rect:
+        serializedVersion: 2
+        x: 109
+        y: 3
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b747735b6da9dfb20800000000000000
+      internalID: 3169859959692686459
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RockSpike_37
+      rect:
+        serializedVersion: 2
+        x: 493
+        y: 6
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 7035926f7779dda80800000000000000
+      internalID: -8440423585135635705
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      RockSpike_0: 4006003791991473683
+      RockSpike_1: -4420147028327418358
+      RockSpike_10: -4418940703572354517
+      RockSpike_11: -3996038157026369560
+      RockSpike_12: 6229212421155895924
+      RockSpike_13: -350775440659419836
+      RockSpike_14: 2055441410996177904
+      RockSpike_15: -2778534075519024890
+      RockSpike_16: -870843842232684766
+      RockSpike_17: 1072981860522290073
+      RockSpike_18: -1668174174418219560
+      RockSpike_19: -7664154529955262643
+      RockSpike_2: -3686869426997631576
+      RockSpike_20: 7127907025637131156
+      RockSpike_21: 1323539563700915272
+      RockSpike_22: 3250121847029541523
+      RockSpike_23: 2720052469487333170
+      RockSpike_24: 4951714823374633689
+      RockSpike_25: -7360347439975874469
+      RockSpike_26: -1531635835814837078
+      RockSpike_27: -4432513448885887297
+      RockSpike_28: -7743581991210722073
+      RockSpike_29: -4581186192592004189
+      RockSpike_3: 2690492094638299510
+      RockSpike_30: -5422739633091261454
+      RockSpike_31: 5372745026201529331
+      RockSpike_32: 5153866465322421842
+      RockSpike_33: 7700054549253728643
+      RockSpike_34: 2230149309268250908
+      RockSpike_35: -4281345268111994352
+      RockSpike_36: 3169859959692686459
+      RockSpike_37: -8440423585135635705
+      RockSpike_4: -4245149997138280934
+      RockSpike_5: 6930084433995047791
+      RockSpike_6: -4403229697726392284
+      RockSpike_7: -6794412149078667490
+      RockSpike_8: 2194053421727515181
+      RockSpike_9: 4273697800584214625
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

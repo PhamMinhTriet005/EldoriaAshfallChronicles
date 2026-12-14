@@ -277,6 +277,10 @@ namespace Eldoria.Integration
                 {
                     animState = tengu.CurrentAnimStateByte;
                 }
+                else if (enemy is BambooColossusAI bamboo)
+                {
+                    animState = bamboo.CurrentAnimStateByte;
+                }
 
                 hostBuffer.Add(new NetworkEnemyState
                 {
@@ -1535,6 +1539,7 @@ namespace Eldoria.Integration
             if (enemy is CursedLanternAI) return ZoneEnemyArchetype.CursedLantern;
             if (enemy is AzureOniAI) return ZoneEnemyArchetype.AzureOni;
             if (enemy is StormTenguAI) return ZoneEnemyArchetype.StormTengu;
+            if (enemy is BambooColossusAI) return ZoneEnemyArchetype.BambooColossus;
             return ZoneEnemyArchetype.AshHusk;
         }
     }

@@ -42,7 +42,8 @@ namespace Eldoria.AI.Editor
             (ZoneEnemyArchetype.JadeStalker, "jade_stalker", @"Actor\Monster\Bamboo\SpriteSheet.png", "JadeStalker", 16, 16, 16f),
             (ZoneEnemyArchetype.CursedLantern, "cursed_lantern", @"Actor\Monster\LanternRed\SpriteSheet.png", "CursedLantern", 16, 16, 16f),
             (ZoneEnemyArchetype.AzureOni, "azure_oni", @"Actor\Monster\Cyclope2\SpriteSheet.png", "AzureOni", 16, 16, 16f),
-            (ZoneEnemyArchetype.StormTengu, "storm_tengu", @"Actor\Boss\TenguBlue\Idle.png", "StormTengu", 68, 68, 28f)
+            (ZoneEnemyArchetype.StormTengu, "storm_tengu", @"Actor\Boss\TenguBlue\Idle.png", "StormTengu", 68, 68, 28f),
+            (ZoneEnemyArchetype.BambooColossus, "bamboo_colossus", @"Actor\Boss\GiantBamboo\Idle.png", "BambooColossus", 62, 62, 26f)
         };
 
         private static readonly (string srcRel, string dstRel)[] VfxAssets =
@@ -56,7 +57,9 @@ namespace Eldoria.AI.Editor
             (@"FX\Elemental\Explosion\SpriteSheet.png", "Explosion.png"),
             (@"FX\Elemental\Flam\SpriteSheet.png", "Flame.png"),
             (@"FX\Elemental\Thunder\SpriteSheet.png", "Thunder.png"),
-            (@"FX\Elemental\Ice\SpriteSheet.png", "Ice.png")
+            (@"FX\Elemental\Ice\SpriteSheet.png", "Ice.png"),
+            (@"FX\Elemental\Plant\SpriteSheet.png", "Plant.png"),
+            (@"FX\Elemental\RockSpike\SpriteSheet.png", "RockSpike.png")
         };
 
         private static readonly (string srcRel, string dstFile)[] EnemySfx =
@@ -211,7 +214,8 @@ namespace Eldoria.AI.Editor
                 (ZoneEnemyArchetype.JadeStalker, EnemyCatalogFactory.JadeStalker()),
                 (ZoneEnemyArchetype.CursedLantern, EnemyCatalogFactory.CursedLantern()),
                 (ZoneEnemyArchetype.AzureOni, EnemyCatalogFactory.AzureOni()),
-                (ZoneEnemyArchetype.StormTengu, EnemyCatalogFactory.StormTengu())
+                (ZoneEnemyArchetype.StormTengu, EnemyCatalogFactory.StormTengu()),
+                (ZoneEnemyArchetype.BambooColossus, EnemyCatalogFactory.BambooColossus())
             };
 
             foreach (var entry in defs)
@@ -250,6 +254,7 @@ namespace Eldoria.AI.Editor
             CreateEnemyPrefab<CursedLanternAI>("CursedLantern_M2", ZoneEnemyArchetype.CursedLantern, sprites);
             CreateEnemyPrefab<AzureOniAI>("AzureOni_M2", ZoneEnemyArchetype.AzureOni, sprites);
             CreateEnemyPrefab<StormTenguAI>("StormTengu_M2", ZoneEnemyArchetype.StormTengu, sprites);
+            CreateEnemyPrefab<BambooColossusAI>("BambooColossus_M2", ZoneEnemyArchetype.BambooColossus, sprites);
         }
 
         private static void CreateEnemyPrefab<T>(string prefabName, ZoneEnemyArchetype type, Dictionary<ZoneEnemyArchetype, Sprite> sprites) where T : EnemyBase
@@ -258,10 +263,11 @@ namespace Eldoria.AI.Editor
             var go = new GameObject(prefabName);
             bool isIgnis = typeof(T) == typeof(IgnisVahlAI);
             bool isTengu = typeof(T) == typeof(StormTenguAI);
+            bool isBamboo = typeof(T) == typeof(BambooColossusAI);
             bool isMalakor = typeof(T) == typeof(WardenMalakorAI);
-            go.AddComponent<CircleCollider2D>().radius = isIgnis ? 0.85f : (isTengu ? 0.78f : (isMalakor ? 0.7f : 0.38f));
+            go.AddComponent<CircleCollider2D>().radius = isIgnis ? 0.85f : ((isTengu || isBamboo) ? 0.80f : (isMalakor ? 0.7f : 0.38f));
             var sr = go.AddComponent<SpriteRenderer>();
-            M2VisualHelper.ApplySpriteSorting(sr, (isIgnis || isTengu) ? 10 : (isMalakor ? 9 : 6));
+            M2VisualHelper.ApplySpriteSorting(sr, (isIgnis || isTengu || isBamboo) ? 10 : (isMalakor ? 9 : 6));
             if (sprites.TryGetValue(type, out Sprite sp) && sp != null) sr.sprite = sp;
             go.AddComponent<KinematicMotor2D>();
             go.AddComponent<Seeker>();
@@ -545,6 +551,19 @@ namespace Eldoria.AI.Editor
             var tenguHitPaths = SliceHorizontalStrip(LoadDiskTexture(tenguHitSrc), 8, 68, 68, $"{EnemyArtRoot}/StormTengu/Frames/Hit", 28f, new Vector2(0.5f, 0.45f), projectRoot, pendingImports, overwrite: true);
             var tenguTransPaths = SliceHorizontalStrip(LoadDiskTexture(tenguTransSrc), 11, 68, 68, $"{EnemyArtRoot}/StormTengu/Frames/Trans", 28f, new Vector2(0.5f, 0.45f), projectRoot, pendingImports, overwrite: true);
 
+            // Bamboo Colossus (Takekage) animation sheets from Ninja Adventure GiantBamboo (62x62 per frame)
+            string bamIdleSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBamboo\Idle.png");
+            string bamWalkSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBamboo\Walk.png");
+            string bamChargeSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBamboo\Charge.png");
+            string bamAtkSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBamboo\Attack.png");
+            string bamHitSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\GiantBamboo\Hit.png");
+
+            var bamIdlePaths = SliceHorizontalStrip(LoadDiskTexture(bamIdleSrc), 6, 62, 62, $"{EnemyArtRoot}/BambooColossus/Frames/Idle", 26f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+            var bamWalkPaths = SliceHorizontalStrip(LoadDiskTexture(bamWalkSrc), 12, 62, 62, $"{EnemyArtRoot}/BambooColossus/Frames/Walk", 26f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+            var bamChargePaths = SliceHorizontalStrip(LoadDiskTexture(bamChargeSrc), 3, 62, 62, $"{EnemyArtRoot}/BambooColossus/Frames/Charge", 26f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+            var bamAtkPaths = SliceHorizontalStrip(LoadDiskTexture(bamAtkSrc), 5, 62, 62, $"{EnemyArtRoot}/BambooColossus/Frames/Attack", 26f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+            var bamHitPaths = SliceHorizontalStrip(LoadDiskTexture(bamHitSrc), 4, 62, 62, $"{EnemyArtRoot}/BambooColossus/Frames/Hit", 26f, new Vector2(0.5f, 0.25f), projectRoot, pendingImports, overwrite: true);
+
             // 3. VFX strips
             var expPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Explosion.png")), 9, 40, 40, $"{VfxArtRoot}/Clips/Explosion", 20f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
             var flamePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Flame.png")), 8, 25, 30, $"{VfxArtRoot}/Clips/Flame", 16f, new Vector2(0.5f, 0.35f), projectRoot, pendingImports);
@@ -555,6 +574,8 @@ namespace Eldoria.AI.Editor
             var energyBallPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/EnergyBall.png")), 4, 16, 16, $"{VfxArtRoot}/Clips/EnergyBall", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
             var thunderPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Thunder.png")), 8, 20, 28, $"{VfxArtRoot}/Clips/Thunder", 16f, new Vector2(0.5f, 0.35f), projectRoot, pendingImports);
             var icePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Ice.png")), 10, 32, 32, $"{VfxArtRoot}/Clips/Ice", 16f, new Vector2(0.5f, 0.45f), projectRoot, pendingImports);
+            var plantPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Plant.png")), 8, 30, 28, $"{VfxArtRoot}/Clips/Plant", 22f, new Vector2(0.5f, 0.35f), projectRoot, pendingImports, overwrite: true);
+            var rockSpikePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/RockSpike.png")), 9, 60, 48, $"{VfxArtRoot}/Clips/RockSpike", 26f, new Vector2(0.5f, 0.30f), projectRoot, pendingImports, overwrite: true);
 
             // Existing Skill Effect sheets (read raw PNG from disk without modifying M1 metas!)
             var fireSkillTex = LoadDiskTexture(IoPath.Combine(projectRoot, "Assets/_Project/Art/VFX/Skills/Shared/Fire Effect and Bullet 16x16.png"));
@@ -668,6 +689,8 @@ namespace Eldoria.AI.Editor
             hub.GreenHealClip = new VfxClip { Frames = LoadSprites(greenHealPaths), FrameRate = 14f, Scale = 1.4f };
             hub.ThunderStrikeClip = new VfxClip { Frames = LoadSprites(thunderPaths), FrameRate = 16f, Scale = 1.65f };
             hub.IceNovaClip = new VfxClip { Frames = LoadSprites(icePaths), FrameRate = 16f, Scale = 1.45f };
+            hub.RootBurstClip = new VfxClip { Frames = LoadSprites(plantPaths), FrameRate = 12f, Scale = 1.45f };
+            hub.RockSpikeClip = new VfxClip { Frames = LoadSprites(rockSpikePaths), FrameRate = 14f, Scale = 1.35f };
             hub.ArrowSprite = AssetDatabase.LoadAssetAtPath<Sprite>(arrowAssetPath);
             hub.FireballFrames = LoadSprites(fireballPaths);
             hub.EnergyBallFrames = LoadSprites(energyBallPaths);
@@ -684,6 +707,11 @@ namespace Eldoria.AI.Editor
             hub.TenguAttackFrames = LoadSprites(tenguAtkPaths);
             hub.TenguHitFrames = LoadSprites(tenguHitPaths);
             hub.TenguTransFrames = LoadSprites(tenguTransPaths);
+            hub.BambooIdleFrames = LoadSprites(bamIdlePaths);
+            hub.BambooWalkFrames = LoadSprites(bamWalkPaths);
+            hub.BambooChargeFrames = LoadSprites(bamChargePaths);
+            hub.BambooAttackFrames = LoadSprites(bamAtkPaths);
+            hub.BambooHitFrames = LoadSprites(bamHitPaths);
 
             var walkSets = new List<M2VisualAssets.ArchetypeAnimSet>();
             foreach (var kvp in walkPathTable)

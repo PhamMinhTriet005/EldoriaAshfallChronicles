@@ -14,7 +14,9 @@ namespace Eldoria.AI
         PurpleSlam = 5,
         GreenHeal = 6,
         ThunderStrike = 7,
-        IceNova = 8
+        IceNova = 8,
+        RootBurst = 9,
+        RockSpike = 10
     }
 
     /// <summary>
@@ -40,6 +42,8 @@ namespace Eldoria.AI
         public static void PlayGreenHeal(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.GreenHeal, pos, Vector2.right, scaleMult, broadcast: true);
         public static void PlayThunderStrike(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.ThunderStrike, pos, Vector2.right, scaleMult, broadcast: true);
         public static void PlayIceNova(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.IceNova, pos, Vector2.right, scaleMult, broadcast: true);
+        public static void PlayRootBurst(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.RootBurst, pos, Vector2.right, scaleMult, broadcast: true);
+        public static void PlayRockSpike(Vector2 pos, float scaleMult = 1f) => PlayByKind(M2VfxKind.RockSpike, pos, Vector2.right, scaleMult, broadcast: true);
 
         public static void PlayByKind(M2VfxKind kind, Vector2 pos, Vector2 dir, float scaleMult = 1f, bool broadcast = false)
         {
@@ -61,6 +65,8 @@ namespace Eldoria.AI
                 case M2VfxKind.GreenHeal: clip = M2VisualAssets.Active.GreenHealClip; break;
                 case M2VfxKind.ThunderStrike: clip = M2VisualAssets.Active.ThunderStrikeClip; break;
                 case M2VfxKind.IceNova: clip = M2VisualAssets.Active.IceNovaClip; break;
+                case M2VfxKind.RootBurst: clip = M2VisualAssets.Active.RootBurstClip; break;
+                case M2VfxKind.RockSpike: clip = M2VisualAssets.Active.RockSpikeClip; break;
                 default: clip = default; break;
             }
 

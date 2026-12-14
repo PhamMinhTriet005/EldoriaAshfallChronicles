@@ -341,5 +341,31 @@ namespace Eldoria.AI
             Scale = 2.30f,
             LootTable = ItemCatalogFactory.CreateBossLootTable()
         };
+
+        public static EnemyData BambooColossus() => new EnemyData
+        {
+            Id = "bamboo_colossus",
+            DisplayName = "Takekage, the Bamboo Colossus",
+            Tier = EnemyTier.Tier4Boss,
+            Role = EnemyRole.Boss,
+            BaseHP = 3600f,
+            BaseATK = 48f,
+            Armor = 55f,
+            ElementalResistance = 35f,
+            MoveSpeed = 2.9f,
+            Mass = KinematicMotor2D.MassImmune,
+            Tenacity = 1.0f,
+            MaxPoise = 150f,
+            AggroRange = 16f,
+            AttackRange = 3.4f,
+            AttackCooldown = 1.9f,
+            TelegraphTime = 0.85f,
+            KnockbackImpulse = 12f,
+            PrimaryDamageType = DamageType.Physical,
+            ZoneLevel = 5,
+            XpReward = 850,
+            Scale = 2.45f,
+            LootTable = ItemCatalogFactory.CreateBossLootTable()
+        };
     }
 }

@@ -20,7 +20,8 @@ namespace Eldoria.AI.Dungeon
         JadeStalker,
         CursedLantern,
         AzureOni,
-        StormTengu
+        StormTengu,
+        BambooColossus
     }
 
     [Serializable]
@@ -362,6 +363,11 @@ namespace Eldoria.AI.Dungeon
                     enemy = go.AddComponent<StormTenguAI>();
                     enemy.Configure(EnemyCatalogFactory.StormTengu(), zoneLevel);
                     ApplyEnemyVisual(sr, archetype, new Color(0.45f, 0.85f, 1f));
+                    break;
+                case ZoneEnemyArchetype.BambooColossus:
+                    enemy = go.AddComponent<BambooColossusAI>();
+                    enemy.Configure(EnemyCatalogFactory.BambooColossus(), zoneLevel);
+                    ApplyEnemyVisual(sr, archetype, new Color(0.42f, 0.82f, 0.34f));
                     break;
                 case ZoneEnemyArchetype.AshHusk:
                 default:

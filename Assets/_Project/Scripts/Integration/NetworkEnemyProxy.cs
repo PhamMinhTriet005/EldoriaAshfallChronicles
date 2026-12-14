@@ -51,13 +51,15 @@ namespace Eldoria.Integration
         public bool IsBoss =>
             archetype == ZoneEnemyArchetype.WardenMalakor
             || archetype == ZoneEnemyArchetype.IgnisVahl
-            || archetype == ZoneEnemyArchetype.StormTengu;
+            || archetype == ZoneEnemyArchetype.StormTengu
+            || archetype == ZoneEnemyArchetype.BambooColossus;
         public byte AnimStateByte => animStateByte;
         public bool IsShieldActive => isShieldActive;
         public string BossName => archetype switch
         {
             ZoneEnemyArchetype.IgnisVahl => "Ignis-Vahl, Primordial Behemoth",
             ZoneEnemyArchetype.StormTengu => "Kurokaze, the Storm Tengu",
+            ZoneEnemyArchetype.BambooColossus => "Takekage, the Bamboo Colossus",
             _ => "Warden Malakor"
         };
         public int Phase { get; private set; } = 1;
@@ -84,20 +86,22 @@ namespace Eldoria.Integration
                 case ZoneEnemyArchetype.WardenMalakor: baseScale = 2.45f; break;
                 case ZoneEnemyArchetype.IgnisVahl: baseScale = 2.25f; break;
                 case ZoneEnemyArchetype.StormTengu: baseScale = 2.30f; break;
+                case ZoneEnemyArchetype.BambooColossus: baseScale = 2.45f; break;
                 case ZoneEnemyArchetype.AzureOni: baseScale = 1.25f; break;
                 case ZoneEnemyArchetype.IronBoundSentinel: baseScale = 1.15f; break;
                 default: baseScale = 1.0f; break;
             }
             bool isBoss = archetype == ZoneEnemyArchetype.WardenMalakor
                 || archetype == ZoneEnemyArchetype.IgnisVahl
-                || archetype == ZoneEnemyArchetype.StormTengu;
+                || archetype == ZoneEnemyArchetype.StormTengu
+                || archetype == ZoneEnemyArchetype.BambooColossus;
             return (!isBoss && isElite) ? baseScale * 1.3f : baseScale;
         }
 
         public void Initialize(NetworkEnemyState state, Sprite archetypeSprite = null)
         {
             EnemyId = state.EnemyId;
-            archetype = (ZoneEnemyArchetype)Mathf.Clamp(state.ArchetypeByte, 0, (int)ZoneEnemyArchetype.StormTengu);
+            archetype = (ZoneEnemyArchetype)Mathf.Clamp(state.ArchetypeByte, 0, (int)ZoneEnemyArchetype.BambooColossus);
             ZoneByte = state.ZoneByte;
             IsElite = state.IsElite;
 
@@ -116,14 +120,14 @@ namespace Eldoria.Integration
             if (hurtbox == null)
                 hurtbox = gameObject.AddComponent<CircleCollider2D>();
             hurtbox.isTrigger = false;
-            hurtbox.radius = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu)
+            hurtbox.radius = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu || archetype == ZoneEnemyArchetype.BambooColossus)
                 ? 0.82f
                 : (archetype == ZoneEnemyArchetype.WardenMalakor ? 0.7f : 0.38f);
 
             spriteRenderer = GetComponent<SpriteRenderer>();
             if (spriteRenderer == null)
                 spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
-            int order = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu)
+            int order = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu || archetype == ZoneEnemyArchetype.BambooColossus)
                 ? 10
                 : (archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6);
             M2VisualHelper.ApplySpriteSorting(spriteRenderer, order);
@@ -390,6 +394,40 @@ namespace Eldoria.Integration
                 return;
             }
 
+            if (archetype == ZoneEnemyArchetype.BambooColossus)
+            {
+                Sprite[] seq;
+                float fps = 8f;
+                switch (animStateByte)
+                {
+                    case 4:
+                        seq = HasFrames(assets.BambooHitFrames) ? assets.BambooHitFrames : assets.BambooIdleFrames;
+                        fps = 11f;
+                        break;
+                    case 3:
+                        seq = HasFrames(assets.BambooAttackFrames) ? assets.BambooAttackFrames : assets.BambooWalkFrames;
+                        fps = 14f;
+                        break;
+                    case 2:
+                        seq = HasFrames(assets.BambooChargeFrames) ? assets.BambooChargeFrames : assets.BambooAttackFrames;
+                        fps = 9f;
+                        break;
+                    default:
+                        seq = (animStateByte == 1 || moving) && HasFrames(assets.BambooWalkFrames) ? assets.BambooWalkFrames : assets.BambooIdleFrames;
+                        fps = (animStateByte == 1 || moving) ? 11f : 8f;
+                        break;
+                }
+
+                if (HasFrames(seq))
+                {
+                    walkAnimTimer += Time.deltaTime * fps;
+                    Sprite frame = seq[(int)walkAnimTimer % seq.Length];
+                    if (frame != null)
+                        spriteRenderer.sprite = frame;
+                }
+                return;
+            }
+
             if (!hasWalkFrames)
                 return;
 
@@ -469,6 +507,14 @@ namespace Eldoria.Integration
                 if (archetype == ZoneEnemyArchetype.StormTengu && assets.TenguIdleFrames != null && assets.TenguIdleFrames.Length > 0)
                 {
                     spriteRenderer.sprite = assets.TenguIdleFrames[0];
+                    baseColor = Color.white;
+                    spriteRenderer.color = baseColor;
+                    return;
+                }
+
+                if (archetype == ZoneEnemyArchetype.BambooColossus && assets.BambooIdleFrames != null && assets.BambooIdleFrames.Length > 0)
+                {
+                    spriteRenderer.sprite = assets.BambooIdleFrames[0];
                     baseColor = Color.white;
                     spriteRenderer.color = baseColor;
                     return;

@@ -61,9 +61,11 @@ namespace Eldoria.AI.Dungeon
         private readonly List<(EnemyBase unit, Vector2 home, int level, float timer)> eliteTrackers =
             new List<(EnemyBase unit, Vector2 home, int level, float timer)>(3);
         private float bossRespawnTimer = -1f;
+        private float bambooBossRespawnTimer = -1f;
 
         public Grid StormveilGrid { get; private set; }
         public StormTenguAI StormBoss { get; private set; }
+        public BambooColossusAI BambooBoss { get; private set; }
         public bool IsRealmActive => realmRoot != null && realmRoot.activeSelf;
         public bool RespawnEnabled { get; set; } = true;
         public IReadOnlyList<EnemyBase> SpawnedEnemies => spawnedEnemies;
@@ -109,7 +111,9 @@ namespace Eldoria.AI.Dungeon
             realmRoot = null;
             StormveilGrid = null;
             StormBoss = null;
+            BambooBoss = null;
             bossRespawnTimer = -1f;
+            bambooBossRespawnTimer = -1f;
             packTrackers.Clear();
             campTrackers.Clear();
             eliteTrackers.Clear();
@@ -192,6 +196,8 @@ namespace Eldoria.AI.Dungeon
             // NW & NE Ancient Ruin Sanctuaries (14x14 plazas)
             FillRect(bossMask, -55, 33, -41, 47, true);
             FillRect(bossMask, 41, 33, 55, 47, true);
+            // East Bamboo Sanctuary Arena (10x10 central temple stone court at (48, -22))
+            FillRect(bossMask, 43, -27, 53, -17, true);
 
             // C) Road Network (4..6m wide connecting all 6 zones)
             // Grand Central North-South Avenue (6m wide from South Portal -52 to North Temple +26)
@@ -432,6 +438,21 @@ namespace Eldoria.AI.Dungeon
 
             PlaceLandmark("East_FrogStatue", new Vector2(40f, 5f), assets?.StormveilMossyFrogStatue, 5, new Vector2(1.3f, 1.0f), 1.35f);
             PlaceLandmark("East_SamuraiStatue", new Vector2(40f, -5f), assets?.StormveilMossySamuraiStatue, 5, new Vector2(1.3f, 1.0f), 1.35f);
+
+            // Dedicated 22m x 20m East Bamboo Sanctuary Arena at (48, -22) for Takekage
+            PlaceLandmark("BambooArena_Medallion", new Vector2(48f, -22f), assets?.StormveilTempleMedallion, 2, Vector2.zero, 1.8f);
+            Vector2[] bambooBorder =
+            {
+                new Vector2(38f, -13f), new Vector2(44f, -13f), new Vector2(52f, -13f), new Vector2(58f, -13f),
+                new Vector2(38f, -22f), new Vector2(58f, -22f),
+                new Vector2(38f, -31f), new Vector2(58f, -31f)
+            };
+            for (int i = 0; i < bambooBorder.Length; i++)
+                PlaceLandmark($"BambooArena_Stalk_{i}", bambooBorder[i], assets?.StormveilBambooStalk, 6, new Vector2(1.2f, 0.9f), 1.5f);
+            PlaceLandmark("BambooArena_Guardian_NW", new Vector2(41.5f, -15.5f), assets?.StormveilMossySamuraiStatue, 6, new Vector2(1.2f, 0.9f), 1.35f);
+            PlaceLandmark("BambooArena_Guardian_NE", new Vector2(54.5f, -15.5f), assets?.StormveilMossyFrogStatue, 6, new Vector2(1.2f, 0.9f), 1.35f);
+            PlaceBrazier("BambooArena_Brazier_SW", new Vector2(41.5f, -28.5f), assets);
+            PlaceBrazier("BambooArena_Brazier_SE", new Vector2(54.5f, -28.5f), assets);
         }
 
         private void BuildNorthernPillarRuins(M2VisualAssets assets)
@@ -514,12 +535,13 @@ namespace Eldoria.AI.Dungeon
             campTrackers.Clear();
             eliteTrackers.Clear();
             StormBoss = null;
+            BambooBoss = null;
 
             // 8 Roaming Tier-1 Packs (32 monsters) across the 140x120 world
             AddPackTracker(new Vector2(-24f, -30f), 3); // SW Meadow
             AddPackTracker(new Vector2(24f, -30f), 3);  // SE Meadow
             AddPackTracker(new Vector2(-52f, -26f), 3); // West Koi Pond
-            AddPackTracker(new Vector2(52f, -26f), 3);  // East Bamboo South
+            AddPackTracker(new Vector2(54f, -42f), 3);  // East Bamboo South (south of Takekage arena)
             AddPackTracker(new Vector2(-22f, 14f), 4);  // North-West Riverbank
             AddPackTracker(new Vector2(22f, 14f), 4);   // North-East Riverbank
             AddPackTracker(new Vector2(-56f, 16f), 4);  // Deep Sakura Woods
@@ -536,8 +558,11 @@ namespace Eldoria.AI.Dungeon
             SpawnEliteUnit(new Vector2(34f, 18f), 4);
             SpawnEliteUnit(new Vector2(0f, 18f), 5);
 
-            // World Boss: Kurokaze, the Storm Tengu in the 38x28 Grand Temple Arena
+            // World Boss #1: Kurokaze, the Storm Tengu in the 38x28 Grand Temple Arena
             SpawnStormBossUnit();
+
+            // World Boss #2: Takekage, the Bamboo Colossus in the 22x20 East Bamboo Sanctuary Arena
+            SpawnBambooBossUnit();
         }
 
         private void AddPackTracker(Vector2 center, int level)
@@ -615,6 +640,18 @@ namespace Eldoria.AI.Dungeon
                 boss.transform.SetParent(realmRoot.transform, true);
                 if (boss is StormTenguAI tengu)
                     StormBoss = tengu;
+                spawnedEnemies.Add(boss);
+            }
+        }
+
+        private void SpawnBambooBossUnit()
+        {
+            EnemyBase boss = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.BambooColossus, new Vector2(48f, -22f), 5);
+            if (boss != null)
+            {
+                boss.transform.SetParent(realmRoot.transform, true);
+                if (boss is BambooColossusAI bamboo)
+                    BambooBoss = bamboo;
                 spawnedEnemies.Add(boss);
             }
         }
@@ -697,6 +734,21 @@ namespace Eldoria.AI.Dungeon
                 }
             }
             else bossRespawnTimer = -1f;
+
+            if (BambooBoss == null || BambooBoss.IsDead)
+            {
+                if (bambooBossRespawnTimer < 0f) bambooBossRespawnTimer = BossRespawnSeconds;
+                else
+                {
+                    bambooBossRespawnTimer -= dt;
+                    if (bambooBossRespawnTimer <= 0f)
+                    {
+                        bambooBossRespawnTimer = -1f;
+                        SpawnBambooBossUnit();
+                    }
+                }
+            }
+            else bambooBossRespawnTimer = -1f;
         }
 
         private static bool AreAllDead(List<EnemyBase> list)

@@ -70,5 +70,36 @@ namespace Eldoria.AI.Tests
             Assert.AreEqual(2, builder.StormBoss.Phase);
             Assert.IsFalse(builder.StormBoss.IsDead);
         }
+
+        [UnityTest]
+        public IEnumerator BambooColossus_EntersPhase2BelowHalfHp_AndSpawnsInEastBambooSanctuary()
+        {
+            arenaGo = new GameObject("StormveilBambooBossHost");
+            var builder = arenaGo.AddComponent<M2StormveilSanctumBuilder>();
+            builder.RespawnEnabled = false;
+            builder.SetRealmActive(true);
+            yield return null;
+
+            Assert.IsNotNull(builder.BambooBoss);
+            Assert.That(builder.BambooBoss.BossName, Is.EqualTo("Takekage, the Bamboo Colossus"));
+            Assert.AreEqual(1, builder.BambooBoss.Phase);
+            Assert.That(Vector2.Distance(builder.BambooBoss.transform.position, new Vector2(48f, -22f)), Is.LessThan(2.5f));
+
+            int maxHp = builder.BambooBoss.MaxHP;
+            int dmgToHalf = Mathf.CeilToInt(maxHp * 0.56f);
+            builder.BambooBoss.ReceiveDamageServer(new DamagePayload
+            {
+                AttackerLevel = 15,
+                WeaponDamage = dmgToHalf,
+                SkillMultiplier = 1f,
+                Type = DamageType.TrueDamage,
+                PoiseDamage = 25f
+            }, out _, out _);
+
+            yield return null;
+
+            Assert.AreEqual(2, builder.BambooBoss.Phase);
+            Assert.IsFalse(builder.BambooBoss.IsDead);
+        }
     }
 }

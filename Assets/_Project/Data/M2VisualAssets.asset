@@ -275,6 +275,33 @@ MonoBehaviour:
     FrameRate: 16
     Scale: 1.45
     AlignToDirection: 0
+  RootBurstClip:
+    Frames:
+    - {fileID: 21300000, guid: 4da1f9529a5393f4482123c68c6f0c71, type: 3}
+    - {fileID: 21300000, guid: fab0cca1a64821c49ad4a2cc51ffba70, type: 3}
+    - {fileID: 21300000, guid: 3722c2926a8a4be438ef25c13f60217a, type: 3}
+    - {fileID: 21300000, guid: 136570891de380748a558b41cf672078, type: 3}
+    - {fileID: 21300000, guid: e05f489eade6ec543a107dc6b4ade808, type: 3}
+    - {fileID: 21300000, guid: 67dc9d0a4065e6a489b30a7cacbdb105, type: 3}
+    - {fileID: 21300000, guid: 86ebe5cb4d03efc4b9e7ecfde27e5f4f, type: 3}
+    - {fileID: 21300000, guid: e6d6a154e13147843b319989e4ff4e3e, type: 3}
+    FrameRate: 12
+    Scale: 1.45
+    AlignToDirection: 0
+  RockSpikeClip:
+    Frames:
+    - {fileID: 21300000, guid: d10ac2220e0f7754fbc71e4c732a80e9, type: 3}
+    - {fileID: 21300000, guid: 98d55f52daf6d214c8f68a722c496642, type: 3}
+    - {fileID: 21300000, guid: e170366af8698e44685dcc770ec17f63, type: 3}
+    - {fileID: 21300000, guid: d54cf3b084629824bbd23bf91c6da808, type: 3}
+    - {fileID: 21300000, guid: a2e39542c345c10448b57fe73835b0ec, type: 3}
+    - {fileID: 21300000, guid: 58bfae504f7f7fe46975a5feb62f16e6, type: 3}
+    - {fileID: 21300000, guid: 5eedf6e417424a447ae912ad4ccaec5b, type: 3}
+    - {fileID: 21300000, guid: ccfde1b62f8abc940b300116d4f09809, type: 3}
+    - {fileID: 21300000, guid: c5df501ef5815134798f4bf7c6521b02, type: 3}
+    FrameRate: 14
+    Scale: 1.35
+    AlignToDirection: 0
   ArrowSprite: {fileID: 21300000, guid: b381f0d00fba1bb4f866210c74f972e6, type: 3}
   FireballFrames:
   - {fileID: 21300000, guid: 7b51492c0a5f06741828fed22ed5edc3, type: 3}
@@ -379,6 +406,41 @@ MonoBehaviour:
   - {fileID: 21300000, guid: aa3628f241d04c84193b748e67354d7d, type: 3}
   - {fileID: 21300000, guid: 273c87ccfc57b2847899a711e62f5438, type: 3}
   - {fileID: 21300000, guid: 4bb14067f661cc74189a5b643471cafb, type: 3}
+  BambooIdleFrames:
+  - {fileID: 21300000, guid: b89402e288dd00441a44d4e1c3ffc76f, type: 3}
+  - {fileID: 21300000, guid: 8d99ba90365e6564db5cda088a7b4ca7, type: 3}
+  - {fileID: 21300000, guid: fa6c25dff558dd042965dfbe949e146d, type: 3}
+  - {fileID: 21300000, guid: b71bfa79f58ed2148a737c8377f54a6f, type: 3}
+  - {fileID: 21300000, guid: 39c0c2155289ee544995d08a47077fbb, type: 3}
+  - {fileID: 21300000, guid: 013c5189ef52fbc42bd87054c9aab545, type: 3}
+  BambooWalkFrames:
+  - {fileID: 21300000, guid: 7f54bc37312a7874691a854cf435c773, type: 3}
+  - {fileID: 21300000, guid: 43eaa88171139df4fb543124a90fb6b0, type: 3}
+  - {fileID: 21300000, guid: 33982e1be3f14b844a4d50693fcf52cf, type: 3}
+  - {fileID: 21300000, guid: a292f3e0c3b9837419a373be6c82875d, type: 3}
+  - {fileID: 21300000, guid: 0a135e94eb82cd049a0355880d055d2d, type: 3}
+  - {fileID: 21300000, guid: b95889cc3dbd0514e8e8e7300d7f1cb9, type: 3}
+  - {fileID: 21300000, guid: 5acbf2e92b613fb479c38a6f2165e4e2, type: 3}
+  - {fileID: 21300000, guid: 218bd6e5821c84042933b49f8bfd9bbc, type: 3}
+  - {fileID: 21300000, guid: bde3c9fa76251ac4e9eab70f03f0c710, type: 3}
+  - {fileID: 21300000, guid: 53ccf1dd5739fef418e59df1d931e8a8, type: 3}
+  - {fileID: 21300000, guid: a674aa18191a57343bb1da80d632dde8, type: 3}
+  - {fileID: 21300000, guid: c515b38051645904fbb31d556f686a37, type: 3}
+  BambooChargeFrames:
+  - {fileID: 21300000, guid: 0328bb584e06ccf4cab495f03e9f8a45, type: 3}
+  - {fileID: 21300000, guid: 593a0f5cbe7d50d49aea572422495d5b, type: 3}
+  - {fileID: 21300000, guid: f55a4d6330dc70a4cbad08d40cd9be36, type: 3}
+  BambooAttackFrames:
+  - {fileID: 21300000, guid: a477d0b0bce41df49a4d7db549ef9b4b, type: 3}
+  - {fileID: 21300000, guid: 95c77df83466656428fc1af55f92853c, type: 3}
+  - {fileID: 21300000, guid: 5d4b4c4d12882c149847a6b44bef403d, type: 3}
+  - {fileID: 21300000, guid: 58acb83f8318b3544ae89fa2f2adacc4, type: 3}
+  - {fileID: 21300000, guid: ff47e01b95eb703459c85d134f61193b, type: 3}
+  BambooHitFrames:
+  - {fileID: 21300000, guid: fb5537207db5b024d86401f386cabe8f, type: 3}
+  - {fileID: 21300000, guid: af6106dd7a6c0484a88c324268e70fbd, type: 3}
+  - {fileID: 21300000, guid: 689cf4e406badf84797758adc2efc8b6, type: 3}
+  - {fileID: 21300000, guid: 3d786d2203b7f90418f789aba7d8c769, type: 3}
   EnemyWalkAnims:
   - ArchetypeIndex: 1
     Walk:
