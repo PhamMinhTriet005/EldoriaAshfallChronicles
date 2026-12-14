@@ -948,8 +948,9 @@ namespace Eldoria.Integration.Tests
         [Test]
         public void StormveilSanctum_RoutingAndNetworkProxy_SupportAllModesAndStormTengu()
         {
-            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.StormveilSanctum, isOnlineSessionActive: false, allowOfflineOpenMap: false));
+            Assert.IsFalse(NetworkSessionController.CanEnterZoneForMode(ZoneId.StormveilSanctum, isOnlineSessionActive: false, allowOfflineOpenMap: false));
             Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.StormveilSanctum, isOnlineSessionActive: true, allowOfflineOpenMap: false));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.StormveilSanctum, isOnlineSessionActive: false, allowOfflineOpenMap: true));
             Assert.That(ZoneRouter.GetDisplayName(ZoneId.StormveilSanctum), Is.EqualTo("Stormveil Sanctum"));
 
             var proxyGo = new GameObject("StormTenguProxy");

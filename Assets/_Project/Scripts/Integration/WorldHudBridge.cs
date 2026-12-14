@@ -778,8 +778,10 @@ namespace Eldoria.Integration
                     m2Bootstrap?.ResetFullDungeon();
                 }
 
-                if (mapModeController.CurrentMode == SandboxMapMode.ContestedFrontierOpenMap && !IsOpenMapAllowed())
+                if ((mapModeController.CurrentMode == SandboxMapMode.ContestedFrontierOpenMap && !IsOpenMapAllowed(ZoneId.ContestedFrontier))
+                    || (mapModeController.CurrentMode == SandboxMapMode.StormveilSanctum && !IsOpenMapAllowed(ZoneId.StormveilSanctum)))
                 {
+                    ZoneId blockedZone = MapModeToZone(mapModeController.CurrentMode);
                     mapModeController.SwitchToHub();
                     lastSyncedMapMode = mapModeController.CurrentMode;
                     lastSyncedZone = ZoneId.SanctuaryOfCinders;
@@ -787,7 +789,7 @@ namespace Eldoria.Integration
                     pvpController?.SetCurrentZone(ZoneId.SanctuaryOfCinders);
                     activeAvatar?.SetZoneAndPvP(ZoneId.SanctuaryOfCinders, false);
                     screenFlow?.ShowScreen(GameScreenId.Hub);
-                    CombatEvents.RaiseStatusBanner("Contested Frontier (Open Map) requires an Online Server (Host or Join).");
+                    CombatEvents.RaiseStatusBanner($"{ZoneRouter.GetDisplayName(blockedZone)} requires an Online Server (Host or Join).");
                     return;
                 }
 
@@ -827,11 +829,11 @@ namespace Eldoria.Integration
             return true;
         }
 
-        private bool IsOpenMapAllowed()
+        private bool IsOpenMapAllowed(ZoneId zone = ZoneId.ContestedFrontier)
         {
             if (sessionController == null)
                 sessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
-            return sessionController == null || sessionController.CanEnterZone(ZoneId.ContestedFrontier);
+            return sessionController == null || sessionController.CanEnterZone(zone);
         }
 
         private void ClearDungeonEncounterResidue()
@@ -857,12 +859,13 @@ namespace Eldoria.Integration
                 return;
 
             ZoneId targetZone = zoneRouter.CurrentZone;
-            if (targetZone == ZoneId.ContestedFrontier && !IsOpenMapAllowed())
+            if (NetworkSessionController.IsOnlineOpenWorldZone(targetZone) && !IsOpenMapAllowed(targetZone))
             {
+                string blockedName = ZoneRouter.GetDisplayName(targetZone);
                 targetZone = ZoneId.SanctuaryOfCinders;
                 zoneRouter.TravelToZone(targetZone);
                 pvpController?.SetCurrentZone(targetZone);
-                CombatEvents.RaiseStatusBanner("Contested Frontier (Open Map) requires an Online Server (Host or Join).");
+                CombatEvents.RaiseStatusBanner($"{blockedName} requires an Online Server (Host or Join).");
             }
             SandboxMapMode targetMode = ZoneToMapMode(targetZone);
             lastSyncedZone = targetZone;

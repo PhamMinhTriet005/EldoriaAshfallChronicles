@@ -932,6 +932,20 @@ namespace Eldoria.M3.Tests
                 session.ConnectToCustomDedicatedServer("192.168.1.50:7788");
                 Assert.That(NetworkSessionController.SavedCustomServerIp, Is.EqualTo("192.168.1.50"));
                 Assert.That(NetworkSessionController.SavedCustomServerPort, Is.EqualTo((ushort)7788));
+
+                // Stormveil Sanctum in PLAY mode (AllowOfflineOpenMap == false) must also route to Official -> Custom Server IP fallback targeting STORMVEIL SANCTUM
+                session.SetAllowOfflineOpenMap(false);
+                flow.CancelDungeonConnectClicked();
+                flow.RequestEnterStormveilSanctumFromHub();
+                Assert.IsTrue(flow.IsCustomServerModalOpen, "Stormveil in PLAY mode should open Custom Server IP fallback when default server is unreachable");
+                StringAssert.Contains("STORMVEIL SANCTUM", titleLbl.text);
+
+                // Switching to Solo / P2P from Stormveil fallback unlocks Solo/P2P modal titled STORMVEIL SANCTUM
+                flow.SwitchToSoloOrP2PFromFallbackClicked();
+                Assert.IsFalse(flow.IsCustomServerModalOpen);
+                Assert.IsTrue(session.AllowOfflineOpenMap);
+                Assert.IsTrue(dungeonModalGo.activeSelf);
+                StringAssert.Contains("STORMVEIL SANCTUM", dungeonTitle.text);
             }
             finally
             {

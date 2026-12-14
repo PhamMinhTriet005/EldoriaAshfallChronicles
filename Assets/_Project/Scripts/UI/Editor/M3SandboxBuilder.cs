@@ -651,8 +651,8 @@ namespace Eldoria.UI.Editor
                 si.raycastTarget = false;
             }
             CreateLabel(stormCard, "Title", "STORMVEIL SANCTUM", 15, new Color(0.45f, 0.96f, 0.68f, 1f), boldFont, new Vector2(0f, 12f), new Vector2(262f, 24f)).raycastTarget = false;
-            CreateLabel(stormCard, "Tag", "ONLINE OR SOLO / P2P · NINJA RUINS", 10, new Color(0.56f, 0.94f, 0.78f, 1f), boldFont, new Vector2(0f, -12f), new Vector2(262f, 18f)).raycastTarget = false;
-            CreateLabel(stormCard, "Body", "Bamboo temple ruins guarded by\nKurokaze, the Storm Tengu.", 11, TextMuted, font, new Vector2(0f, -50f), new Vector2(262f, 44f)).raycastTarget = false;
+            CreateLabel(stormCard, "Tag", $"DEDICATED · {NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort}", 10, new Color(0.56f, 0.94f, 0.78f, 1f), boldFont, new Vector2(0f, -12f), new Vector2(262f, 18f)).raycastTarget = false;
+            CreateLabel(stormCard, "Body", "Ninja open-world with Kurokaze,\nTakekage & Convergence Dragons.", 11, TextMuted, font, new Vector2(0f, -50f), new Vector2(262f, 44f)).raycastTarget = false;
 
             CreateDividerLine(card, -85f, 900f, new Color(0.45f, 0.36f, 0.18f, 0.7f));
 
@@ -759,7 +759,7 @@ namespace Eldoria.UI.Editor
 
             customModal.SetActive(false);
 
-            flow.ConfigureHubRestrictions(null, ashfallBtn, hubTitle, hubSub, frontierBtn);
+            flow.ConfigureHubRestrictions(null, ashfallBtn, hubTitle, hubSub, frontierBtn, stormBtn);
             flow.ConfigureHostIpBanner(hostIpBar, hostIpText, copyIpLabel);
             flow.ConfigureHubDungeonUi(dungeonModal, dungeonJoinInput, dungeonStatus, dungeonModalTitle);
             flow.ConfigureCustomServerFallbackUi(customModal, customIpInput, customPortInput, customStatus, customTitle);

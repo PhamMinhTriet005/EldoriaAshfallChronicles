@@ -90,6 +90,7 @@ namespace Eldoria.UI
         [SerializeField] private Button changeHeroButton;
         [SerializeField] private Button ashfallResetButton;
         [SerializeField] private Button contestedFrontierButton;
+        [SerializeField] private Button stormveilSanctumButton;
         [SerializeField] private Text hubTitleLabel;
         [SerializeField] private Text hubSubtitleLabel;
         [SerializeField] private GameObject hostIpBannerRoot;
@@ -307,7 +308,8 @@ namespace Eldoria.UI
             Button ashfallReset,
             Text titleLabel,
             Text subtitleLabel,
-            Button contestedFrontier = null)
+            Button contestedFrontier = null,
+            Button stormveilSanctum = null)
         {
             changeHeroButton = changeHero;
             ashfallResetButton = ashfallReset;
@@ -315,6 +317,8 @@ namespace Eldoria.UI
             hubSubtitleLabel = subtitleLabel;
             if (contestedFrontier != null)
                 contestedFrontierButton = contestedFrontier;
+            if (stormveilSanctum != null)
+                stormveilSanctumButton = stormveilSanctum;
         }
 
         public void ConfigureHostIpBanner(GameObject bannerRoot, Text ipLabel, Text copyLabel)
@@ -658,32 +662,8 @@ namespace Eldoria.UI
 
             SetHubActionButtonState(ashfallResetButton, inSanctuary, "The Great Ashfall", "Ashfall (Hub Only)");
 
-            if (contestedFrontierButton != null)
-            {
-                contestedFrontierButton.interactable = true;
-                Transform tagTr = contestedFrontierButton.transform.Find("Tag");
-                if (tagTr != null && tagTr.TryGetComponent(out Text tagTxt))
-                {
-                    if (sessionController != null && sessionController.IsP2POrRelaySession)
-                    {
-                        tagTxt.text = "P2P / RELAY CO-OP · OPEN MAP";
-                        tagTxt.color = new Color(0.45f, 0.95f, 0.72f, 1f);
-                    }
-                    else if (sessionController != null && sessionController.AllowOfflineOpenMap)
-                    {
-                        tagTxt.text = "SOLO OFFLINE OR P2P CO-OP · OPEN MAP";
-                        tagTxt.color = new Color(0.56f, 0.84f, 1f, 1f);
-                    }
-                    else
-                    {
-                        string ep = sessionController != null
-                            ? $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}"
-                            : $"{NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort}";
-                        tagTxt.text = $"DEDICATED SERVER · {ep}";
-                        tagTxt.color = new Color(0.56f, 0.84f, 1f, 1f);
-                    }
-                }
-            }
+            UpdateOpenWorldCardTag(contestedFrontierButton, "OPEN MAP");
+            UpdateOpenWorldCardTag(stormveilSanctumButton, "NINJA WORLD");
 
             bool isHosting = sessionController != null && sessionController.IsConnected &&
                              sessionController.IsServer && !sessionController.IsOfflineSandbox;
@@ -696,6 +676,36 @@ namespace Eldoria.UI
                     hostIpLabel.text = $"ROOM CODE:  {cachedHostLanIp}";
                 if (copyHostIpButtonLabel != null)
                     copyHostIpButtonLabel.text = "Copy";
+            }
+        }
+
+        private void UpdateOpenWorldCardTag(Button cardButton, string suffix)
+        {
+            if (cardButton == null)
+                return;
+
+            cardButton.interactable = true;
+            Transform tagTr = cardButton.transform.Find("Tag");
+            if (tagTr == null || !tagTr.TryGetComponent(out Text tagTxt))
+                return;
+
+            if (sessionController != null && sessionController.IsP2POrRelaySession)
+            {
+                tagTxt.text = $"P2P / RELAY CO-OP · {suffix}";
+                tagTxt.color = new Color(0.45f, 0.95f, 0.72f, 1f);
+            }
+            else if (sessionController != null && sessionController.AllowOfflineOpenMap)
+            {
+                tagTxt.text = $"SOLO OFFLINE OR P2P CO-OP · {suffix}";
+                tagTxt.color = new Color(0.56f, 0.84f, 1f, 1f);
+            }
+            else
+            {
+                string ep = sessionController != null
+                    ? $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}"
+                    : $"{NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort}";
+                tagTxt.text = $"DEDICATED SERVER · {ep}";
+                tagTxt.color = new Color(0.56f, 0.84f, 1f, 1f);
             }
         }
 
@@ -1442,23 +1452,7 @@ namespace Eldoria.UI
 
         public void RequestEnterStormveilSanctumFromHub()
         {
-            if (isSessionRequestInFlight)
-                return;
-
-            CancelPendingClientJoin();
-            if (sessionController != null && sessionController.IsOnlineSessionActive)
-            {
-                ApplySavedSelectionToAvatar();
-                SetActiveSafe(dungeonConnectSubPanel, false);
-                SetActiveSafe(customServerModalPanel, false);
-                EnterZoneDirect(ZoneId.StormveilSanctum);
-                return;
-            }
-
-            OpenRealmConnectModal(
-                ZoneId.StormveilSanctum,
-                "STORMVEIL SANCTUM — SELECT MODE",
-                "Enter solo (Offline) or Host / Join a P2P Co-op hunt against Kurokaze, the Storm Tengu.");
+            RequestEnterOnlineOpenWorldRealmFromHub(ZoneId.StormveilSanctum);
         }
 
         private void OpenRealmConnectModal(ZoneId realmZone, string titleText, string promptText)
@@ -1499,7 +1493,7 @@ namespace Eldoria.UI
             {
                 if (sessionController != null)
                 {
-                    if (targetZone == ZoneId.ContestedFrontier)
+                    if (NetworkSessionController.IsOnlineOpenWorldZone(targetZone))
                         sessionController.SetAllowOfflineOpenMap(true);
 
                     bool ok = await sessionController.StartRelayHostAsync(NetworkSessionController.DefaultAddress, NetworkSessionController.DefaultPort);
@@ -1545,7 +1539,7 @@ namespace Eldoria.UI
                     return;
                 }
 
-                if (targetZone == ZoneId.ContestedFrontier)
+                if (NetworkSessionController.IsOnlineOpenWorldZone(targetZone))
                     sessionController.SetAllowOfflineOpenMap(true);
 
                 bool started = await sessionController.JoinSmartAsync(rawInput, NetworkSessionController.DefaultPort);
@@ -1579,7 +1573,7 @@ namespace Eldoria.UI
 
             CancelPendingClientJoin();
             ZoneId targetZone = pendingModalRealmZone;
-            if (targetZone == ZoneId.ContestedFrontier)
+            if (NetworkSessionController.IsOnlineOpenWorldZone(targetZone))
                 sessionController?.SetAllowOfflineOpenMap(true);
             sessionController?.StartOfflineSandbox();
             ApplySavedSelectionToAvatar();
@@ -1588,6 +1582,11 @@ namespace Eldoria.UI
         }
 
         public void RequestEnterContestedFrontierFromHub()
+        {
+            RequestEnterOnlineOpenWorldRealmFromHub(ZoneId.ContestedFrontier);
+        }
+
+        private void RequestEnterOnlineOpenWorldRealmFromHub(ZoneId targetZone)
         {
             if (isSessionRequestInFlight)
                 return;
@@ -1599,17 +1598,18 @@ namespace Eldoria.UI
                 ApplySavedSelectionToAvatar();
                 SetActiveSafe(dungeonConnectSubPanel, false);
                 SetActiveSafe(customServerModalPanel, false);
-                EnterZoneDirect(ZoneId.ContestedFrontier);
+                EnterZoneDirect(targetZone);
                 return;
             }
 
             if (sessionController != null && sessionController.AllowOfflineOpenMap)
             {
                 SetActiveSafe(customServerModalPanel, false);
+                string realmTitle = ZoneRouter.GetDisplayName(targetZone).ToUpperInvariant();
                 OpenRealmConnectModal(
-                    ZoneId.ContestedFrontier,
-                    "CONTESTED FRONTIER — SELECT MODE",
-                    "Choose Play Solo (Offline) or Host / Join a P2P / Relay Open Map.");
+                    targetZone,
+                    $"{realmTitle} — SELECT MODE",
+                    $"Choose Play Solo (Offline) or Host / Join a P2P / Relay {ZoneRouter.GetDisplayName(targetZone)} realm.");
                 return;
             }
 
@@ -1623,20 +1623,21 @@ namespace Eldoria.UI
                 return;
             }
 
-            // Already connected to Official Dedicated Server -> enter Contested Frontier immediately
+            // Already connected to Official Dedicated Server -> enter realm immediately
             if (sessionController.IsConnectedToOfficialDedicatedServer)
             {
                 ApplySavedSelectionToAvatar();
-                EnterZoneDirect(ZoneId.ContestedFrontier);
+                EnterZoneDirect(targetZone);
                 return;
             }
 
+            string zoneLabel = ZoneRouter.GetDisplayName(targetZone);
             if (hubSubtitleLabel != null)
                 hubSubtitleLabel.text = $"CONNECTING TO DEDICATED SERVER ({sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort})...";
             NetworkPlayerAvatar.DispatchStatusBannerReceived(
-                $"Connecting to Contested Frontier Server ({sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort})...");
+                $"Connecting to {zoneLabel} Server ({sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort})...");
 
-            pendingOfficialFallbackZone = ZoneId.ContestedFrontier;
+            pendingOfficialFallbackZone = targetZone;
             awaitingOfficialServerFallback = true;
 
             if (!sessionController.ConnectToOfficialDedicatedServer())
@@ -1647,11 +1648,11 @@ namespace Eldoria.UI
                 if (hubSubtitleLabel != null)
                     hubSubtitleLabel.text = "DEFAULT SERVER OFFLINE — ENTER CUSTOM SERVER IP";
                 NetworkPlayerAvatar.DispatchStatusBannerReceived(err);
-                OpenCustomServerFallbackModal(ZoneId.ContestedFrontier, err);
+                OpenCustomServerFallbackModal(targetZone, err);
                 return;
             }
 
-            pendingTargetZone = ZoneId.ContestedFrontier;
+            pendingTargetZone = targetZone;
             pendingSyncZoneToHost = false;
             pendingClientJoin = true;
             pendingJoinAddress = $"{sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}";
@@ -1730,7 +1731,8 @@ namespace Eldoria.UI
                 return;
             }
 
-            pendingOfficialFallbackZone = ZoneId.ContestedFrontier;
+            if (!NetworkSessionController.IsOnlineOpenWorldZone(pendingOfficialFallbackZone))
+                pendingOfficialFallbackZone = ZoneId.ContestedFrontier;
             awaitingOfficialServerFallback = true;
 
             if (!sessionController.ConnectToCustomDedicatedServer(rawIp, port))
@@ -1751,7 +1753,10 @@ namespace Eldoria.UI
         public void RetryOfficialServerClicked()
         {
             SetActiveSafe(customServerModalPanel, false);
-            RequestEnterContestedFrontierFromHub();
+            ZoneId target = NetworkSessionController.IsOnlineOpenWorldZone(pendingOfficialFallbackZone)
+                ? pendingOfficialFallbackZone
+                : ZoneId.ContestedFrontier;
+            RequestEnterOnlineOpenWorldRealmFromHub(target);
         }
 
         public void SwitchToSoloOrP2PFromFallbackClicked()
@@ -1853,9 +1858,9 @@ namespace Eldoria.UI
                 return;
             }
 
-            if (zone == ZoneId.ContestedFrontier)
+            if (NetworkSessionController.IsOnlineOpenWorldZone(zone))
             {
-                RequestEnterContestedFrontierFromHub();
+                RequestEnterOnlineOpenWorldRealmFromHub(zone);
                 return;
             }
 
