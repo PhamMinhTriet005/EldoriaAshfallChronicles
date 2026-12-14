@@ -25,7 +25,7 @@ MonoBehaviour:
     Mass: 1
     Tenacity: 0
     MaxPoise: 0
-    AggroRange: 16
+    AggroRange: 12.5
     AttackRange: 10.5
     AttackCooldown: 1.6
     TelegraphTime: 0.35

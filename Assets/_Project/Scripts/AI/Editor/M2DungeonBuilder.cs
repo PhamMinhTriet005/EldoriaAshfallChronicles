@@ -38,7 +38,11 @@ namespace Eldoria.AI.Editor
             (ZoneEnemyArchetype.CinderArcher, "cinder_archer", @"Actor\Character\Hunter\SpriteSheet.png", "CinderArcher", 16, 16, 16f),
             (ZoneEnemyArchetype.AshPriest, "ash_priest", @"Actor\Character\SorcererBlack\SpriteSheet.png", "AshPriest", 16, 16, 16f),
             (ZoneEnemyArchetype.WardenMalakor, "warden_malakor", @"Actor\Boss\GiantRedSamurai\Idle.png", "WardenMalakor", 96, 48, 28f),
-            (ZoneEnemyArchetype.IgnisVahl, "ignis_vahl", @"Actor\Boss\GiantFlam\Idle.png", "IgnisVahl", 50, 50, 24f)
+            (ZoneEnemyArchetype.IgnisVahl, "ignis_vahl", @"Actor\Boss\GiantFlam\Idle.png", "IgnisVahl", 50, 50, 24f),
+            (ZoneEnemyArchetype.JadeStalker, "jade_stalker", @"Actor\Monster\Bamboo\SpriteSheet.png", "JadeStalker", 16, 16, 16f),
+            (ZoneEnemyArchetype.CursedLantern, "cursed_lantern", @"Actor\Monster\LanternRed\SpriteSheet.png", "CursedLantern", 16, 16, 16f),
+            (ZoneEnemyArchetype.AzureOni, "azure_oni", @"Actor\Monster\Cyclope2\SpriteSheet.png", "AzureOni", 16, 16, 16f),
+            (ZoneEnemyArchetype.StormTengu, "storm_tengu", @"Actor\Boss\TenguBlue\Idle.png", "StormTengu", 68, 68, 28f)
         };
 
         private static readonly (string srcRel, string dstRel)[] VfxAssets =
@@ -46,10 +50,13 @@ namespace Eldoria.AI.Editor
             (@"FX\Magic\Shield\SpriteSheetBlue.png", "ShieldBlue.png"),
             (@"FX\Magic\Aura\SpriteSheet.png", "PriestAura.png"),
             (@"FX\Projectile\Fireball.png", "Fireball.png"),
+            (@"FX\Projectile\EnergyBall.png", "EnergyBall.png"),
             (@"FX\Projectile\Arrow.png", "Arrow.png"),
             (@"FX\Smoke\SmokeCircular\SpriteSheet.png", "AshCloud.png"),
             (@"FX\Elemental\Explosion\SpriteSheet.png", "Explosion.png"),
-            (@"FX\Elemental\Flam\SpriteSheet.png", "Flame.png")
+            (@"FX\Elemental\Flam\SpriteSheet.png", "Flame.png"),
+            (@"FX\Elemental\Thunder\SpriteSheet.png", "Thunder.png"),
+            (@"FX\Elemental\Ice\SpriteSheet.png", "Ice.png")
         };
 
         private static readonly (string srcRel, string dstFile)[] EnemySfx =
@@ -200,7 +207,11 @@ namespace Eldoria.AI.Editor
                 (ZoneEnemyArchetype.CinderArcher, EnemyCatalogFactory.CinderArcher()),
                 (ZoneEnemyArchetype.AshPriest, EnemyCatalogFactory.AshPriest()),
                 (ZoneEnemyArchetype.WardenMalakor, EnemyCatalogFactory.WardenMalakor()),
-                (ZoneEnemyArchetype.IgnisVahl, EnemyCatalogFactory.IgnisVahl())
+                (ZoneEnemyArchetype.IgnisVahl, EnemyCatalogFactory.IgnisVahl()),
+                (ZoneEnemyArchetype.JadeStalker, EnemyCatalogFactory.JadeStalker()),
+                (ZoneEnemyArchetype.CursedLantern, EnemyCatalogFactory.CursedLantern()),
+                (ZoneEnemyArchetype.AzureOni, EnemyCatalogFactory.AzureOni()),
+                (ZoneEnemyArchetype.StormTengu, EnemyCatalogFactory.StormTengu())
             };
 
             foreach (var entry in defs)
@@ -235,6 +246,10 @@ namespace Eldoria.AI.Editor
             CreateEnemyPrefab<AshPriestAI>("AshPriest_M2", ZoneEnemyArchetype.AshPriest, sprites);
             CreateEnemyPrefab<WardenMalakorAI>("WardenMalakor_M2", ZoneEnemyArchetype.WardenMalakor, sprites);
             CreateEnemyPrefab<IgnisVahlAI>("IgnisVahl_M2", ZoneEnemyArchetype.IgnisVahl, sprites);
+            CreateEnemyPrefab<JadeStalkerAI>("JadeStalker_M2", ZoneEnemyArchetype.JadeStalker, sprites);
+            CreateEnemyPrefab<CursedLanternAI>("CursedLantern_M2", ZoneEnemyArchetype.CursedLantern, sprites);
+            CreateEnemyPrefab<AzureOniAI>("AzureOni_M2", ZoneEnemyArchetype.AzureOni, sprites);
+            CreateEnemyPrefab<StormTenguAI>("StormTengu_M2", ZoneEnemyArchetype.StormTengu, sprites);
         }
 
         private static void CreateEnemyPrefab<T>(string prefabName, ZoneEnemyArchetype type, Dictionary<ZoneEnemyArchetype, Sprite> sprites) where T : EnemyBase
@@ -242,10 +257,11 @@ namespace Eldoria.AI.Editor
             string path = $"{EnemyPrefabRoot}/{prefabName}.prefab";
             var go = new GameObject(prefabName);
             bool isIgnis = typeof(T) == typeof(IgnisVahlAI);
+            bool isTengu = typeof(T) == typeof(StormTenguAI);
             bool isMalakor = typeof(T) == typeof(WardenMalakorAI);
-            go.AddComponent<CircleCollider2D>().radius = isIgnis ? 0.85f : (isMalakor ? 0.7f : 0.38f);
+            go.AddComponent<CircleCollider2D>().radius = isIgnis ? 0.85f : (isTengu ? 0.78f : (isMalakor ? 0.7f : 0.38f));
             var sr = go.AddComponent<SpriteRenderer>();
-            M2VisualHelper.ApplySpriteSorting(sr, isIgnis ? 10 : (isMalakor ? 9 : 6));
+            M2VisualHelper.ApplySpriteSorting(sr, (isIgnis || isTengu) ? 10 : (isMalakor ? 9 : 6));
             if (sprites.TryGetValue(type, out Sprite sp) && sp != null) sr.sprite = sp;
             go.AddComponent<KinematicMotor2D>();
             go.AddComponent<Seeker>();
@@ -295,8 +311,9 @@ namespace Eldoria.AI.Editor
             }
 
             SerializedProperty spriteArr = so.FindProperty("archetypeSprites");
-            spriteArr.arraySize = 8;
-            for (int i = 0; i < 8; i++)
+            int archetypeCount = System.Enum.GetValues(typeof(ZoneEnemyArchetype)).Length;
+            spriteArr.arraySize = archetypeCount;
+            for (int i = 0; i < archetypeCount; i++)
             {
                 sprites.TryGetValue((ZoneEnemyArchetype)i, out Sprite sp);
                 spriteArr.GetArrayElementAtIndex(i).objectReferenceValue = sp;
@@ -328,9 +345,11 @@ namespace Eldoria.AI.Editor
             EnsureFolder(DungeonArtRoot + "/GateBars");
             EnsureFolder(DungeonArtRoot + "/FireBrazier");
             EnsureFolder(DungeonArtRoot + "/Hub");
+            EnsureFolder(DungeonArtRoot + "/Stormveil");
             EnsureFolder(VfxArtRoot + "/Clips");
             EnsureFolder(EnemyArtRoot + "/WardenMalakor/Frames");
             EnsureFolder(EnemyArtRoot + "/IgnisVahl/Frames");
+            EnsureFolder(EnemyArtRoot + "/StormTengu/Frames");
 
             // Remove stale half-sliced Malakor files (legacy 12/8 frame splits)
             DeleteExtraIndexedSprites($"{EnemyArtRoot}/WardenMalakor/Frames/Idle", 6, 12);
@@ -376,6 +395,43 @@ namespace Eldoria.AI.Editor
             var hubRedFlagPaths = SliceHorizontalStrip(hubRedFlagTex, 4, 16, 16, $"{DungeonArtRoot}/Hub/RedFlag", 16f, new Vector2(0.5f, 0.15f), projectRoot, pendingImports);
             var hubBlueFlagPaths = SliceHorizontalStrip(hubBlueFlagTex, 4, 16, 16, $"{DungeonArtRoot}/Hub/BlueFlag", 16f, new Vector2(0.5f, 0.15f), projectRoot, pendingImports);
 
+            // Stormveil Sanctum tiles & decorations from Ninja Adventure Backgrounds
+            var svTempleTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetTemple.png"));
+            var svWaterTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetWater.png"));
+            var svNatureTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Tilesets\TilesetNature.png"));
+            var svGreenFlagTex = LoadDiskTexture(IoPath.Combine(NinjaPackRoot, @"Backgrounds\Animated\Flag\FlagGreen16x16.png"));
+
+            string svFloorPath = $"{DungeonArtRoot}/Stormveil/StormveilFloor.png";
+            SaveSubTextureTopDown(hubFloorTex, 176, 192, 16, 16, IoPath.Combine(projectRoot, svFloorPath), overwrite: true);
+            pendingImports.Add((svFloorPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            string svTempleFloorPath = $"{DungeonArtRoot}/Stormveil/StormveilTempleFloor.png";
+            SaveSubTextureTopDown(svTempleTex, 192, 80, 16, 16, IoPath.Combine(projectRoot, svTempleFloorPath), overwrite: true);
+            pendingImports.Add((svTempleFloorPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            string svWallPath = $"{DungeonArtRoot}/Stormveil/StormveilWall.png";
+            SaveSubTextureTopDown(hubDungeonTex, 0, 32, 16, 16, IoPath.Combine(projectRoot, svWallPath), overwrite: true);
+            pendingImports.Add((svWallPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            string svWaterPath = $"{DungeonArtRoot}/Stormveil/StormveilWater.png";
+            SaveSubTextureTopDown(svWaterTex, 16, 16, 16, 16, IoPath.Combine(projectRoot, svWaterPath), overwrite: true);
+            pendingImports.Add((svWaterPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            string svBambooPath = $"{DungeonArtRoot}/Stormveil/StormveilBamboo.png";
+            SaveSubTextureTopDown(svNatureTex, 0, 32, 32, 32, IoPath.Combine(projectRoot, svBambooPath), overwrite: true);
+            pendingImports.Add((svBambooPath, 16f, new Vector2(0.5f, 0.35f)));
+
+            string svGreenPedestalPath = $"{DungeonArtRoot}/Stormveil/GreenPedestal.png";
+            SaveSubTextureTopDown(hubDungeonTex, 32, 32, 16, 16, IoPath.Combine(projectRoot, svGreenPedestalPath), overwrite: true);
+            pendingImports.Add((svGreenPedestalPath, 16f, new Vector2(0.5f, 0.5f)));
+
+            var svGreenFlagPaths = SliceHorizontalStrip(svGreenFlagTex, 4, 16, 16, $"{DungeonArtRoot}/Stormveil/GreenFlag", 16f, new Vector2(0.5f, 0.15f), projectRoot, pendingImports);
+
+            if (svTempleTex != null) Object.DestroyImmediate(svTempleTex);
+            if (svWaterTex != null) Object.DestroyImmediate(svWaterTex);
+            if (svNatureTex != null) Object.DestroyImmediate(svNatureTex);
+            if (svGreenFlagTex != null) Object.DestroyImmediate(svGreenFlagTex);
+
             Object.DestroyImmediate(trapTex);
             Object.DestroyImmediate(doorChestTex);
             Object.DestroyImmediate(fireTex);
@@ -398,6 +454,19 @@ namespace Eldoria.AI.Editor
             var ignIdlePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{EnemyArtRoot}/IgnisVahl/SpriteSheet.png")), 5, 50, 50, $"{EnemyArtRoot}/IgnisVahl/Frames/Idle", 24f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
             var ignHitPaths = SliceHorizontalStrip(LoadDiskTexture(ignHitSrc), 3, 50, 50, $"{EnemyArtRoot}/IgnisVahl/Frames/Hit", 24f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
 
+            // Storm Tengu (Kurokaze) animation sheets from Ninja Adventure TenguBlue
+            string tenguIdleSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\TenguBlue\Idle.png");
+            string tenguWalkSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\TenguBlue\Walk.png");
+            string tenguAtkSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\TenguBlue\Attack.png");
+            string tenguHitSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\TenguBlue\Hit.png");
+            string tenguTransSrc = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\TenguBlue\Trans.png");
+
+            var tenguIdlePaths = SliceHorizontalStrip(LoadDiskTexture(tenguIdleSrc), 6, 68, 68, $"{EnemyArtRoot}/StormTengu/Frames/Idle", 28f, new Vector2(0.5f, 0.45f), projectRoot, pendingImports, overwrite: true);
+            var tenguWalkPaths = SliceHorizontalStrip(LoadDiskTexture(tenguWalkSrc), 10, 82, 82, $"{EnemyArtRoot}/StormTengu/Frames/Walk", 28f, new Vector2(0.5f, 0.45f), projectRoot, pendingImports, overwrite: true);
+            var tenguAtkPaths = SliceHorizontalStrip(LoadDiskTexture(tenguAtkSrc), 15, 82, 82, $"{EnemyArtRoot}/StormTengu/Frames/Attack", 28f, new Vector2(0.5f, 0.45f), projectRoot, pendingImports, overwrite: true);
+            var tenguHitPaths = SliceHorizontalStrip(LoadDiskTexture(tenguHitSrc), 8, 68, 68, $"{EnemyArtRoot}/StormTengu/Frames/Hit", 28f, new Vector2(0.5f, 0.45f), projectRoot, pendingImports, overwrite: true);
+            var tenguTransPaths = SliceHorizontalStrip(LoadDiskTexture(tenguTransSrc), 11, 68, 68, $"{EnemyArtRoot}/StormTengu/Frames/Trans", 28f, new Vector2(0.5f, 0.45f), projectRoot, pendingImports, overwrite: true);
+
             // 3. VFX strips
             var expPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Explosion.png")), 9, 40, 40, $"{VfxArtRoot}/Clips/Explosion", 20f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
             var flamePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Flame.png")), 8, 25, 30, $"{VfxArtRoot}/Clips/Flame", 16f, new Vector2(0.5f, 0.35f), projectRoot, pendingImports);
@@ -405,6 +474,9 @@ namespace Eldoria.AI.Editor
             var shieldPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/ShieldBlue.png")), 6, 24, 26, $"{VfxArtRoot}/Clips/Shield", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
             var priestPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/PriestAura.png")), 5, 25, 24, $"{VfxArtRoot}/Clips/Priest", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
             var fireballPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Fireball.png")), 4, 16, 16, $"{VfxArtRoot}/Clips/Fireball", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var energyBallPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/EnergyBall.png")), 4, 16, 16, $"{VfxArtRoot}/Clips/EnergyBall", 16f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
+            var thunderPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Thunder.png")), 8, 20, 28, $"{VfxArtRoot}/Clips/Thunder", 16f, new Vector2(0.5f, 0.35f), projectRoot, pendingImports);
+            var icePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Ice.png")), 10, 32, 32, $"{VfxArtRoot}/Clips/Ice", 16f, new Vector2(0.5f, 0.45f), projectRoot, pendingImports);
 
             // Existing Skill Effect sheets (read raw PNG from disk without modifying M1 metas!)
             var fireSkillTex = LoadDiskTexture(IoPath.Combine(projectRoot, "Assets/_Project/Art/VFX/Skills/Shared/Fire Effect and Bullet 16x16.png"));
@@ -464,6 +536,14 @@ namespace Eldoria.AI.Editor
             hub.HubRedFlagFrames = LoadSprites(hubRedFlagPaths);
             hub.HubBlueFlagFrames = LoadSprites(hubBlueFlagPaths);
 
+            hub.StormveilFloorSprite = AssetDatabase.LoadAssetAtPath<Sprite>(svFloorPath);
+            hub.StormveilTempleFloorSprite = AssetDatabase.LoadAssetAtPath<Sprite>(svTempleFloorPath);
+            hub.StormveilWallSprite = AssetDatabase.LoadAssetAtPath<Sprite>(svWallPath);
+            hub.StormveilWaterSprite = AssetDatabase.LoadAssetAtPath<Sprite>(svWaterPath);
+            hub.StormveilBambooSprite = AssetDatabase.LoadAssetAtPath<Sprite>(svBambooPath);
+            hub.StormveilGreenPedestalSprite = AssetDatabase.LoadAssetAtPath<Sprite>(svGreenPedestalPath);
+            hub.StormveilGreenFlagFrames = LoadSprites(svGreenFlagPaths);
+
             hub.ExplosionClip = new VfxClip { Frames = LoadSprites(expPaths), FrameRate = 16f, Scale = 1.4f };
             hub.FlameBurstClip = new VfxClip { Frames = LoadSprites(flamePaths), FrameRate = 14f, Scale = 1.3f };
             hub.AshCloudClip = new VfxClip { Frames = LoadSprites(ashPaths), FrameRate = 16f, Scale = 1.6f };
@@ -472,8 +552,11 @@ namespace Eldoria.AI.Editor
             hub.FireSlashClip = new VfxClip { Frames = LoadSprites(fireSlashPaths), FrameRate = 16f, Scale = 1.6f, AlignToDirection = true };
             hub.PurpleSlamClip = new VfxClip { Frames = LoadSprites(purpleSlamPaths), FrameRate = 16f, Scale = 1.7f };
             hub.GreenHealClip = new VfxClip { Frames = LoadSprites(greenHealPaths), FrameRate = 14f, Scale = 1.4f };
+            hub.ThunderStrikeClip = new VfxClip { Frames = LoadSprites(thunderPaths), FrameRate = 16f, Scale = 1.65f };
+            hub.IceNovaClip = new VfxClip { Frames = LoadSprites(icePaths), FrameRate = 16f, Scale = 1.45f };
             hub.ArrowSprite = AssetDatabase.LoadAssetAtPath<Sprite>(arrowAssetPath);
             hub.FireballFrames = LoadSprites(fireballPaths);
+            hub.EnergyBallFrames = LoadSprites(energyBallPaths);
 
             hub.MalakorIdleFrames = LoadSprites(malIdlePaths);
             hub.MalakorWalkFrames = LoadSprites(malWalkPaths);
@@ -482,6 +565,11 @@ namespace Eldoria.AI.Editor
             hub.MalakorHitFrames = LoadSprites(malHitPaths);
             hub.IgnisIdleFrames = LoadSprites(ignIdlePaths);
             hub.IgnisHitFrames = LoadSprites(ignHitPaths);
+            hub.TenguIdleFrames = LoadSprites(tenguIdlePaths);
+            hub.TenguWalkFrames = LoadSprites(tenguWalkPaths);
+            hub.TenguAttackFrames = LoadSprites(tenguAtkPaths);
+            hub.TenguHitFrames = LoadSprites(tenguHitPaths);
+            hub.TenguTransFrames = LoadSprites(tenguTransPaths);
 
             var walkSets = new List<M2VisualAssets.ArchetypeAnimSet>();
             foreach (var kvp in walkPathTable)

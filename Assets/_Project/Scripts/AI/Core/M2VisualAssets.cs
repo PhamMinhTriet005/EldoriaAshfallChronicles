@@ -58,6 +58,15 @@ namespace Eldoria.AI
         public Sprite[] HubRedFlagFrames;
         public Sprite[] HubBlueFlagFrames;
 
+        [Header("Stormveil Sanctum Visuals (Ninja Adventure)")]
+        public Sprite StormveilFloorSprite;
+        public Sprite StormveilTempleFloorSprite;
+        public Sprite StormveilWaterSprite;
+        public Sprite StormveilWallSprite;
+        public Sprite StormveilBambooSprite;
+        public Sprite StormveilGreenPedestalSprite;
+        public Sprite[] StormveilGreenFlagFrames;
+
         [Header("Skill & Impact VFX Clips")]
         public VfxClip ExplosionClip;
         public VfxClip FlameBurstClip;
@@ -67,8 +76,11 @@ namespace Eldoria.AI
         public VfxClip FireSlashClip;
         public VfxClip PurpleSlamClip;
         public VfxClip GreenHealClip;
+        public VfxClip ThunderStrikeClip;
+        public VfxClip IceNovaClip;
         public Sprite ArrowSprite;
         public Sprite[] FireballFrames;
+        public Sprite[] EnergyBallFrames;
 
         [Header("Boss Animation Sheets")]
         public Sprite[] MalakorIdleFrames;
@@ -78,6 +90,11 @@ namespace Eldoria.AI
         public Sprite[] MalakorHitFrames;
         public Sprite[] IgnisIdleFrames;
         public Sprite[] IgnisHitFrames;
+        public Sprite[] TenguIdleFrames;
+        public Sprite[] TenguWalkFrames;
+        public Sprite[] TenguAttackFrames;
+        public Sprite[] TenguHitFrames;
+        public Sprite[] TenguTransFrames;
 
         [Header("Tier 1 & Tier 2 Enemy Directional Walk Sheets")]
         public ArchetypeAnimSet[] EnemyWalkAnims;

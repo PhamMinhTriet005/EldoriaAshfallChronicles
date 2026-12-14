@@ -44,7 +44,8 @@ namespace Eldoria.AI
             float knockbackImpulse,
             Action<int, Transform> onHit = null,
             Sprite overrideSprite = null,
-            Sprite[] overrideFrames = null)
+            Sprite[] overrideFrames = null,
+            byte visualKindOverride = 0)
         {
             var go = new GameObject("EnemyProjectile");
             go.transform.position = origin;
@@ -69,7 +70,9 @@ namespace Eldoria.AI
             var proj = go.AddComponent<EnemyProjectile2D>();
             proj.projRenderer = sr;
             proj.animFrames = overrideFrames;
-            proj.VisualKindByte = hasFrames ? (byte)2 : (overrideSprite != null ? (byte)1 : (byte)0);
+            proj.VisualKindByte = visualKindOverride != 0
+                ? visualKindOverride
+                : (hasFrames ? (byte)2 : (overrideSprite != null ? (byte)1 : (byte)0));
             proj.Launch(origin, direction, speed, radius, maxRange, payload, knockbackImpulse, onHit);
             return proj;
         }

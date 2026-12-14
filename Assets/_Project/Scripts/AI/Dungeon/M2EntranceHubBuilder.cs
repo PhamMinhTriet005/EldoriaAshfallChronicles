@@ -16,9 +16,11 @@ namespace Eldoria.AI.Dungeon
     {
         public static readonly Vector2 LeftPortalPosition = new Vector2(-4.5f, 2.5f);
         public static readonly Vector2 RightPortalPosition = new Vector2(4.5f, 2.5f);
+        public static readonly Vector2 NorthPortalPosition = new Vector2(0f, 4.3f);
 
         public static Action OnForgottenCryptPortalActivated;
         public static Action OnContestedFrontierPortalActivated;
+        public static Action OnStormveilSanctumPortalActivated;
 
         private GameObject hubRoot;
 
@@ -41,8 +43,8 @@ namespace Eldoria.AI.Dungeon
         {
             hubRoot = new GameObject("M2_EntranceHub");
 
-            BuildTiledFloor(new Vector2(18f, 14f));
-            BuildPerimeterWalls(halfW: 8.8f, halfH: 6.8f);
+            BuildTiledFloor(new Vector2(20f, 15.5f));
+            BuildPerimeterWalls(halfW: 9.8f, halfH: 7.4f);
 
             M2VisualAssets hub = M2VisualAssets.Active;
 
@@ -76,6 +78,22 @@ namespace Eldoria.AI.Dungeon
                         OnContestedFrontierPortalActivated.Invoke();
                     else
                         FindAnyObjectByType<M2MapModeController>()?.SwitchToOpenMap();
+                });
+
+            // North-Center Portal: Stormveil Sanctum (Ninja Adventure Realm & Storm Tengu Boss)
+            BuildRealmPortal(
+                "HubPortal_StormveilSanctum",
+                NorthPortalPosition,
+                "[G] Enter Stormveil Sanctum (Ninja Ruins & Storm Tengu)",
+                new Color32(0x3E, 0xE6, 0x8A, 0xFF),
+                hub != null && hub.StormveilGreenPedestalSprite != null ? hub.StormveilGreenPedestalSprite : (hub != null ? hub.HubBluePedestalSprite : null),
+                hub != null && hub.StormveilGreenFlagFrames != null && hub.StormveilGreenFlagFrames.Length > 0 ? hub.StormveilGreenFlagFrames : (hub != null ? hub.HubBlueFlagFrames : null),
+                () =>
+                {
+                    if (OnStormveilSanctumPortalActivated != null)
+                        OnStormveilSanctumPortalActivated.Invoke();
+                    else
+                        FindAnyObjectByType<M2MapModeController>()?.SwitchToStormveilSanctum();
                 });
 
             // Center-south Sanctuary Shrine & Anvil Station

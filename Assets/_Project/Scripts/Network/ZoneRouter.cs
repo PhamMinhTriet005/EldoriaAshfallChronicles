@@ -67,6 +67,7 @@ namespace Eldoria.Network
                 ZoneId.SanctuaryOfCinders => "Sanctuary of Cinders",
                 ZoneId.ForgottenCrypt => "Forgotten Crypt",
                 ZoneId.ContestedFrontier => "Contested Frontier",
+                ZoneId.StormveilSanctum => "Stormveil Sanctum",
                 _ => zone.ToString()
             };
         }

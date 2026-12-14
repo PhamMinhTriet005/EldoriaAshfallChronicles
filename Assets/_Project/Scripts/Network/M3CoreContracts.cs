@@ -15,7 +15,8 @@ namespace Eldoria.Network
     {
         SanctuaryOfCinders = 0,
         ForgottenCrypt = 1,
-        ContestedFrontier = 2
+        ContestedFrontier = 2,
+        StormveilSanctum = 3
     }
 
     /// <summary>

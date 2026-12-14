@@ -1,0 +1,60 @@
+using System.Collections;
+using Eldoria.AI.Dungeon;
+using Eldoria.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Eldoria.AI.Tests
+{
+    public class StormTenguTests
+    {
+        private GameObject arenaGo;
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (arenaGo != null) Object.Destroy(arenaGo);
+            foreach (EnemyBase e in Object.FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (e != null) Object.Destroy(e.gameObject);
+            }
+            var sv = GameObject.Find("M2_StormveilSanctum");
+            if (sv != null) Object.Destroy(sv);
+        }
+
+        [UnityTest]
+        public IEnumerator StormTengu_EntersPhase2BelowHalfHp_AndStormveilBuilderSpawnsAllArchetypes()
+        {
+            arenaGo = new GameObject("StormveilBuilderHost");
+            var builder = arenaGo.AddComponent<M2StormveilSanctumBuilder>();
+            builder.RespawnEnabled = false;
+            builder.SetRealmActive(true);
+            yield return null;
+
+            Assert.IsTrue(builder.IsRealmActive);
+            Assert.IsNotNull(builder.StormBoss);
+            Assert.That(builder.StormBoss.BossName, Is.EqualTo("Kurokaze, the Storm Tengu"));
+            Assert.AreEqual(1, builder.StormBoss.Phase);
+            Assert.IsNotNull(Object.FindAnyObjectByType<JadeStalkerAI>());
+            Assert.IsNotNull(Object.FindAnyObjectByType<CursedLanternAI>());
+            Assert.IsNotNull(Object.FindAnyObjectByType<AzureOniAI>());
+
+            int maxHp = builder.StormBoss.MaxHP;
+            int dmgToHalf = Mathf.CeilToInt(maxHp * 0.56f);
+            builder.StormBoss.ReceiveDamageServer(new DamagePayload
+            {
+                AttackerLevel = 15,
+                WeaponDamage = dmgToHalf,
+                SkillMultiplier = 1f,
+                Type = DamageType.TrueDamage,
+                PoiseDamage = 25f
+            }, out _, out _);
+
+            yield return null;
+
+            Assert.AreEqual(2, builder.StormBoss.Phase);
+            Assert.IsFalse(builder.StormBoss.IsDead);
+        }
+    }
+}

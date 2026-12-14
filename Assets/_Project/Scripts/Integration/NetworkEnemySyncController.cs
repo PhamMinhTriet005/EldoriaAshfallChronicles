@@ -273,6 +273,10 @@ namespace Eldoria.Integration
                     animState = ignis.CurrentAnimStateByte;
                     isShieldActive = ignis.IsShieldActive;
                 }
+                else if (enemy is StormTenguAI tengu)
+                {
+                    animState = tengu.CurrentAnimStateByte;
+                }
 
                 hostBuffer.Add(new NetworkEnemyState
                 {
@@ -978,6 +982,17 @@ namespace Eldoria.Integration
                             vis.Renderer.sprite = frame;
                     }
                 }
+                else if (vis.VisualKindByte == 3 && vis.Renderer != null && M2VisualAssets.Active != null)
+                {
+                    Sprite[] frames = M2VisualAssets.Active.EnergyBallFrames;
+                    if (frames != null && frames.Length > 0)
+                    {
+                        vis.AnimTimer += Time.deltaTime * 12f;
+                        Sprite frame = frames[(int)vis.AnimTimer % frames.Length];
+                        if (frame != null)
+                            vis.Renderer.sprite = frame;
+                    }
+                }
             }
         }
 
@@ -1339,6 +1354,11 @@ namespace Eldoria.Integration
                     vis.Renderer.sprite = assets.FireballFrames[0];
                     return;
                 }
+                if (vis.VisualKindByte == 3 && assets.EnergyBallFrames != null && assets.EnergyBallFrames.Length > 0 && assets.EnergyBallFrames[0] != null)
+                {
+                    vis.Renderer.sprite = assets.EnergyBallFrames[0];
+                    return;
+                }
             }
 
             vis.Renderer.sprite = GetBoltSprite();
@@ -1511,6 +1531,10 @@ namespace Eldoria.Integration
             if (enemy is AshPriestAI) return ZoneEnemyArchetype.AshPriest;
             if (enemy is WardenMalakorAI) return ZoneEnemyArchetype.WardenMalakor;
             if (enemy is IgnisVahlAI) return ZoneEnemyArchetype.IgnisVahl;
+            if (enemy is JadeStalkerAI) return ZoneEnemyArchetype.JadeStalker;
+            if (enemy is CursedLanternAI) return ZoneEnemyArchetype.CursedLantern;
+            if (enemy is AzureOniAI) return ZoneEnemyArchetype.AzureOni;
+            if (enemy is StormTenguAI) return ZoneEnemyArchetype.StormTengu;
             return ZoneEnemyArchetype.AshHusk;
         }
     }

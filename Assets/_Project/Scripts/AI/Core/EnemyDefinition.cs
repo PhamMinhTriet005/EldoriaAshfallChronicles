@@ -241,5 +241,105 @@ namespace Eldoria.AI
             Scale = 2.25f,
             LootTable = ItemCatalogFactory.CreateBossLootTable()
         };
+
+        public static EnemyData JadeStalker() => new EnemyData
+        {
+            Id = "jade_stalker",
+            DisplayName = "Jade Stalker",
+            Tier = EnemyTier.Tier1Creep,
+            Role = EnemyRole.Flanker,
+            BaseHP = 95f,
+            BaseATK = 16f,
+            Armor = 6f,
+            ElementalResistance = 5f,
+            MoveSpeed = 4.9f,
+            Mass = KinematicMotor2D.MassStandard,
+            Tenacity = 0f,
+            AggroRange = 11f,
+            AttackRange = 1.55f,
+            AttackCooldown = 1.05f,
+            TelegraphTime = 0.38f,
+            KnockbackImpulse = 3.5f,
+            ZoneLevel = 3,
+            XpReward = 34,
+            Scale = 1.05f,
+            LootTable = ItemCatalogFactory.CreateTier1LootTable()
+        };
+
+        public static EnemyData CursedLantern() => new EnemyData
+        {
+            Id = "cursed_lantern",
+            DisplayName = "Cursed Lantern",
+            Tier = EnemyTier.Tier2Squad,
+            Role = EnemyRole.KiterDPS,
+            BaseHP = 125f,
+            BaseATK = 20f,
+            Armor = 10f,
+            ElementalResistance = 30f,
+            MoveSpeed = 3.6f,
+            Mass = KinematicMotor2D.MassStandard,
+            Tenacity = 0.1f,
+            AggroRange = 12f,
+            AttackRange = 7.8f,
+            AttackCooldown = 1.75f,
+            TelegraphTime = 0.45f,
+            PrimaryDamageType = DamageType.Arcane,
+            ZoneLevel = 4,
+            XpReward = 78,
+            Scale = 1.08f,
+            LootTable = ItemCatalogFactory.CreateTier2LootTable()
+        };
+
+        public static EnemyData AzureOni() => new EnemyData
+        {
+            Id = "azure_oni",
+            DisplayName = "Azure Oni",
+            Tier = EnemyTier.Tier2Squad,
+            Role = EnemyRole.Tank,
+            BaseHP = 290f,
+            BaseATK = 26f,
+            Armor = 55f,
+            ElementalResistance = 25f,
+            MoveSpeed = 3.1f,
+            Mass = 1.85f,
+            Tenacity = 0.35f,
+            MaxPoise = 65f,
+            AggroRange = 11.5f,
+            AttackRange = 2.3f,
+            AttackCooldown = 1.85f,
+            TelegraphTime = 0.75f,
+            KnockbackImpulse = 7.5f,
+            PrimaryDamageType = DamageType.Arcane,
+            ZoneLevel = 4,
+            XpReward = 96,
+            Scale = 1.25f,
+            LootTable = ItemCatalogFactory.CreateTier2LootTable()
+        };
+
+        public static EnemyData StormTengu() => new EnemyData
+        {
+            Id = "storm_tengu",
+            DisplayName = "Kurokaze, the Storm Tengu",
+            Tier = EnemyTier.Tier4Boss,
+            Role = EnemyRole.Boss,
+            BaseHP = 6500f,
+            BaseATK = 55f,
+            Armor = 68f,
+            ElementalResistance = 50f,
+            MoveSpeed = 3.8f,
+            Mass = KinematicMotor2D.MassImmune,
+            Tenacity = 1.0f,
+            MaxPoise = 140f,
+            AggroRange = 16f,
+            AttackRange = 3.6f,
+            AttackCooldown = 1.85f,
+            TelegraphTime = 0.90f,
+            KnockbackImpulse = 11f,
+            PrimaryDamageType = DamageType.Arcane,
+            ZoneLevel = 5,
+            XpReward = 950,
+            Scale = 2.30f,
+            LootTable = ItemCatalogFactory.CreateBossLootTable()
+        };
     }
 }

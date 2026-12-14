@@ -565,10 +565,10 @@ namespace Eldoria.UI.Editor
             SettingsOverlayUI settings, SeasonalResetPanelUI season)
         {
             GameObject panel = CreatePanel(canvas, "Screen_Hub", new Color(0.02f, 0.03f, 0.05f, 0.72f), null);
-            GameObject card = CreateAnchoredBox(panel, "HubCard", new Vector2(820f, 592f), PanelCard, null);
+            GameObject card = CreateAnchoredBox(panel, "HubCard", new Vector2(980f, 592f), PanelCard, null);
             AddFrameOutline(card, GoldTrim, 1.8f);
 
-            Button closeHubX = CreateButton(card, "Btn_CloseHubX", "X", BtnSecondary, boldFont, null, new Vector2(372f, 258f), new Vector2(34f, 30f));
+            Button closeHubX = CreateButton(card, "Btn_CloseHubX", "X", BtnSecondary, boldFont, null, new Vector2(452f, 258f), new Vector2(34f, 30f));
             AddFrameOutline(closeHubX.gameObject, BronzeTrim, 1.1f);
             UnityEventTools.AddVoidPersistentListener(closeHubX.onClick, flow.CloseHubToWorld);
 
@@ -585,13 +585,14 @@ namespace Eldoria.UI.Editor
             if (copyIpLabel != null) copyIpLabel.fontSize = 11;
             UnityEventTools.AddVoidPersistentListener(copyIpBtn.onClick, flow.CopyHostIpToClipboard);
 
-            CreateDividerLine(card, 160f, 750f, BronzeTrim);
+            CreateDividerLine(card, 160f, 900f, BronzeTrim);
 
             Sprite chestSprite = LoadFirstSprite("Assets/_Project/Art/Items/World/EmberChest.png");
             Sprite emberSprite = LoadFirstSprite("Assets/_Project/Art/Items/World/UnstableEmber.png");
+            Sprite katanaSprite = LoadFirstSprite("Assets/_Project/Art/Items/Equipment/Katana.png");
 
             // Realm Hero Card 1: Forgotten Crypt (opens Offline / Self-Hosted P2P mode selector)
-            GameObject cryptCard = CreateRectPanel(card, "Btn_Crypt", new Color(0.14f, 0.09f, 0.09f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-188f, 52f), new Vector2(362f, 186f));
+            GameObject cryptCard = CreateRectPanel(card, "Btn_Crypt", new Color(0.14f, 0.09f, 0.09f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-302f, 52f), new Vector2(286f, 186f));
             Button cryptBtn = cryptCard.AddComponent<Button>();
             ConfigureButtonColors(cryptBtn, new Color(0.14f, 0.09f, 0.09f, 0.98f));
             AddFrameOutline(cryptCard, GoldTrim, 1.5f);
@@ -605,12 +606,12 @@ namespace Eldoria.UI.Editor
                 ci.preserveAspect = true;
                 ci.raycastTarget = false;
             }
-            CreateLabel(cryptCard, "Title", "FORGOTTEN CRYPT", 17, AccentGold, boldFont, new Vector2(0f, 12f), new Vector2(330f, 26f)).raycastTarget = false;
-            CreateLabel(cryptCard, "Tag", "SOLO OFFLINE OR P2P CO-OP · 15:00 RIFT", 11, new Color(1f, 0.58f, 0.38f, 1f), boldFont, new Vector2(0f, -12f), new Vector2(330f, 18f)).raycastTarget = false;
-            CreateLabel(cryptCard, "Body", "Storm the sunken vaults, survive ancient\ntraps, and defeat Warden Malakor.", 12, TextMuted, font, new Vector2(0f, -50f), new Vector2(326f, 44f)).raycastTarget = false;
+            CreateLabel(cryptCard, "Title", "FORGOTTEN CRYPT", 15, AccentGold, boldFont, new Vector2(0f, 12f), new Vector2(262f, 24f)).raycastTarget = false;
+            CreateLabel(cryptCard, "Tag", "SOLO OR P2P CO-OP · 15:00 RIFT", 10, new Color(1f, 0.58f, 0.38f, 1f), boldFont, new Vector2(0f, -12f), new Vector2(262f, 18f)).raycastTarget = false;
+            CreateLabel(cryptCard, "Body", "Storm the sunken vaults and defeat\nWarden Malakor.", 11, TextMuted, font, new Vector2(0f, -50f), new Vector2(262f, 44f)).raycastTarget = false;
 
             // Realm Hero Card 2: Contested Frontier (auto-joins Official Dedicated Server or opens Custom IP Fallback)
-            GameObject frontCard = CreateRectPanel(card, "Btn_Frontier", new Color(0.16f, 0.08f, 0.12f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(188f, 52f), new Vector2(362f, 186f));
+            GameObject frontCard = CreateRectPanel(card, "Btn_Frontier", new Color(0.16f, 0.08f, 0.12f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 52f), new Vector2(286f, 186f));
             Button frontierBtn = frontCard.AddComponent<Button>();
             ConfigureButtonColors(frontierBtn, new Color(0.16f, 0.08f, 0.12f, 0.98f));
             AddFrameOutline(frontCard, GoldTrim, 1.5f);
@@ -624,17 +625,36 @@ namespace Eldoria.UI.Editor
                 fi.preserveAspect = true;
                 fi.raycastTarget = false;
             }
-            CreateLabel(frontCard, "Title", "CONTESTED FRONTIER", 17, AccentGold, boldFont, new Vector2(0f, 12f), new Vector2(330f, 26f)).raycastTarget = false;
-            CreateLabel(frontCard, "Tag", $"DEDICATED SERVER · {NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort}", 11, new Color(0.56f, 0.84f, 1f, 1f), boldFont, new Vector2(0f, -12f), new Vector2(330f, 18f)).raycastTarget = false;
-            CreateLabel(frontCard, "Body", "Auto-joins Official Server for World Boss\nIgnis-Vahl, elites, and Faction PvP.", 12, TextMuted, font, new Vector2(0f, -50f), new Vector2(326f, 44f)).raycastTarget = false;
+            CreateLabel(frontCard, "Title", "CONTESTED FRONTIER", 15, AccentGold, boldFont, new Vector2(0f, 12f), new Vector2(262f, 24f)).raycastTarget = false;
+            CreateLabel(frontCard, "Tag", $"DEDICATED · {NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort}", 10, new Color(0.56f, 0.84f, 1f, 1f), boldFont, new Vector2(0f, -12f), new Vector2(262f, 18f)).raycastTarget = false;
+            CreateLabel(frontCard, "Body", "Open-world PvPvE against World Boss\nIgnis-Vahl & elites.", 11, TextMuted, font, new Vector2(0f, -50f), new Vector2(262f, 44f)).raycastTarget = false;
 
-            Button customServerQuickBtn = CreateButton(card, "Btn_HubCustomServerIp", "Self-Host / Custom Server IP...", new Color(0.09f, 0.12f, 0.18f, 0.98f), boldFont, null, new Vector2(188f, -61f), new Vector2(362f, 28f));
+            Button customServerQuickBtn = CreateButton(card, "Btn_HubCustomServerIp", "Self-Host / Custom Server IP...", new Color(0.09f, 0.12f, 0.18f, 0.98f), boldFont, null, new Vector2(0f, -61f), new Vector2(286f, 28f));
             Text csQuickTxt = customServerQuickBtn.GetComponentInChildren<Text>();
-            if (csQuickTxt != null) { csQuickTxt.fontSize = 12; csQuickTxt.color = new Color(0.62f, 0.86f, 1f, 1f); }
+            if (csQuickTxt != null) { csQuickTxt.fontSize = 11; csQuickTxt.color = new Color(0.62f, 0.86f, 1f, 1f); }
             AddFrameOutline(customServerQuickBtn.gameObject, BronzeTrim, 1.1f);
             UnityEventTools.AddVoidPersistentListener(customServerQuickBtn.onClick, flow.OpenCustomServerFromHubClicked);
 
-            CreateDividerLine(card, -85f, 750f, new Color(0.45f, 0.36f, 0.18f, 0.7f));
+            // Realm Hero Card 3: Stormveil Sanctum (Ninja Adventure Biome, 3 New Monsters & Boss Kurokaze — Online & Offline/P2P)
+            GameObject stormCard = CreateRectPanel(card, "Btn_Stormveil", new Color(0.07f, 0.14f, 0.12f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(302f, 52f), new Vector2(286f, 186f));
+            Button stormBtn = stormCard.AddComponent<Button>();
+            ConfigureButtonColors(stormBtn, new Color(0.07f, 0.14f, 0.12f, 0.98f));
+            AddFrameOutline(stormCard, new Color(0.24f, 0.82f, 0.56f, 1f), 1.5f);
+            UnityEventTools.AddVoidPersistentListener(stormBtn.onClick, flow.RequestEnterStormveilSanctumFromHub);
+
+            if (katanaSprite != null)
+            {
+                GameObject sIco = CreateRectPanel(stormCard, "Icon", Color.white, katanaSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 54f), new Vector2(46f, 46f));
+                Image si = sIco.GetComponent<Image>();
+                si.type = Image.Type.Simple;
+                si.preserveAspect = true;
+                si.raycastTarget = false;
+            }
+            CreateLabel(stormCard, "Title", "STORMVEIL SANCTUM", 15, new Color(0.45f, 0.96f, 0.68f, 1f), boldFont, new Vector2(0f, 12f), new Vector2(262f, 24f)).raycastTarget = false;
+            CreateLabel(stormCard, "Tag", "ONLINE OR SOLO / P2P · NINJA RUINS", 10, new Color(0.56f, 0.94f, 0.78f, 1f), boldFont, new Vector2(0f, -12f), new Vector2(262f, 18f)).raycastTarget = false;
+            CreateLabel(stormCard, "Body", "Bamboo temple ruins guarded by\nKurokaze, the Storm Tengu.", 11, TextMuted, font, new Vector2(0f, -50f), new Vector2(262f, 44f)).raycastTarget = false;
+
+            CreateDividerLine(card, -85f, 900f, new Color(0.45f, 0.36f, 0.18f, 0.7f));
 
             Button ashfallBtn = CreateButton(card, "Btn_Ashfall", "The Great Ashfall", new Color(0.45f, 0.30f, 0.08f, 1f), boldFont, null, new Vector2(-190f, -132f), new Vector2(340f, 46f));
             AddFrameOutline(ashfallBtn.gameObject, BronzeTrim, 1.2f);

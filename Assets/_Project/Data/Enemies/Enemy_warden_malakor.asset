@@ -25,7 +25,7 @@ MonoBehaviour:
     Mass: Infinity
     Tenacity: 1
     MaxPoise: 120
-    AggroRange: 20
+    AggroRange: 18
     AttackRange: 3.2
     AttackCooldown: 2
     TelegraphTime: 1
@@ -34,7 +34,7 @@ MonoBehaviour:
     PrimaryDamageType: 0
     ZoneLevel: 4
     XpReward: 550
-    Scale: 1.85
+    Scale: 2.45
     LootTable:
       Id: loot_tier4_boss
       GearDropChance: 1

@@ -561,6 +561,12 @@ namespace Eldoria.Integration
                 return;
             }
 
+            if (mode == SandboxMapMode.StormveilSanctum)
+            {
+                BakeStaticBoxTerrain(new Rect(-20f, -17f, 40f, 34f));
+                return;
+            }
+
             Grid targetGrid = null;
             if (m2Bootstrap != null)
             {

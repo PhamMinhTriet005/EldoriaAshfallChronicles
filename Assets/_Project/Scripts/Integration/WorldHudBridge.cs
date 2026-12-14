@@ -164,6 +164,7 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkPlayerDamageReceived += HandleIncomingNetworkPlayerDamage;
             M2EntranceHubBuilder.OnForgottenCryptPortalActivated = HandlePortalForgottenCrypt;
             M2EntranceHubBuilder.OnContestedFrontierPortalActivated = HandlePortalContestedFrontier;
+            M2EntranceHubBuilder.OnStormveilSanctumPortalActivated = HandlePortalStormveilSanctum;
             OpenWorldZonePopulator.OnReturnToSanctuaryPortalActivated = HandleReturnToSanctuaryFromFrontier;
             if (screenFlow != null)
             {
@@ -177,6 +178,7 @@ namespace Eldoria.Integration
             NetworkPlayerAvatar.NetworkPlayerDamageReceived -= HandleIncomingNetworkPlayerDamage;
             M2EntranceHubBuilder.OnForgottenCryptPortalActivated = null;
             M2EntranceHubBuilder.OnContestedFrontierPortalActivated = null;
+            M2EntranceHubBuilder.OnStormveilSanctumPortalActivated = null;
             if (OpenWorldZonePopulator.OnReturnToSanctuaryPortalActivated == HandleReturnToSanctuaryFromFrontier)
                 OpenWorldZonePopulator.OnReturnToSanctuaryPortalActivated = null;
             if (screenFlow != null)
@@ -191,6 +193,11 @@ namespace Eldoria.Integration
         private void HandlePortalContestedFrontier()
         {
             screenFlow?.RequestEnterContestedFrontierFromHub();
+        }
+
+        private void HandlePortalStormveilSanctum()
+        {
+            screenFlow?.RequestEnterStormveilSanctumFromHub();
         }
 
         private void HandleReturnToSanctuaryFromFrontier()
@@ -448,6 +455,7 @@ namespace Eldoria.Integration
             }
             M2EntranceHubBuilder.OnForgottenCryptPortalActivated = HandlePortalForgottenCrypt;
             M2EntranceHubBuilder.OnContestedFrontierPortalActivated = HandlePortalContestedFrontier;
+            M2EntranceHubBuilder.OnStormveilSanctumPortalActivated = HandlePortalStormveilSanctum;
             OpenWorldZonePopulator.OnReturnToSanctuaryPortalActivated = HandleReturnToSanctuaryFromFrontier;
 
             if (worldOverlay == null)
@@ -875,6 +883,10 @@ namespace Eldoria.Integration
                         ClearDungeonEncounterResidue();
                         mapModeController.SwitchToOpenMap();
                         break;
+                    case SandboxMapMode.StormveilSanctum:
+                        ClearDungeonEncounterResidue();
+                        mapModeController.SwitchToStormveilSanctum();
+                        break;
                     default:
                         ClearDungeonEncounterResidue();
                         mapModeController.SwitchToHub();
@@ -891,6 +903,7 @@ namespace Eldoria.Integration
             {
                 ZoneId.ForgottenCrypt => SandboxMapMode.ForgottenCryptDungeon,
                 ZoneId.ContestedFrontier => SandboxMapMode.ContestedFrontierOpenMap,
+                ZoneId.StormveilSanctum => SandboxMapMode.StormveilSanctum,
                 _ => SandboxMapMode.EntranceHub
             };
         }
@@ -901,6 +914,7 @@ namespace Eldoria.Integration
             {
                 SandboxMapMode.ForgottenCryptDungeon => ZoneId.ForgottenCrypt,
                 SandboxMapMode.ContestedFrontierOpenMap => ZoneId.ContestedFrontier,
+                SandboxMapMode.StormveilSanctum => ZoneId.StormveilSanctum,
                 _ => ZoneId.SanctuaryOfCinders
             };
         }

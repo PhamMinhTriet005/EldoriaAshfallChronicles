@@ -10,7 +10,8 @@ namespace Eldoria.AI.Dungeon
         EntranceHub,
         ForgottenCryptDungeon,
         ContestedFrontierOpenMap,
-        TutorialArena
+        TutorialArena,
+        StormveilSanctum
     }
 
     /// <summary>
@@ -26,6 +27,7 @@ namespace Eldoria.AI.Dungeon
         private OpenWorldZonePopulator openWorldPopulator;
         private M2EntranceHubBuilder hubBuilder;
         private M2TutorialArenaBuilder tutorialArenaBuilder;
+        private M2StormveilSanctumBuilder stormveilBuilder;
 
         public SandboxMapMode CurrentMode { get; private set; } = SandboxMapMode.EntranceHub;
         public bool AllowF9Shortcut { get; set; } = true;
@@ -39,6 +41,8 @@ namespace Eldoria.AI.Dungeon
             if (hubBuilder == null) hubBuilder = gameObject.AddComponent<M2EntranceHubBuilder>();
             tutorialArenaBuilder = GetComponent<M2TutorialArenaBuilder>();
             if (tutorialArenaBuilder == null) tutorialArenaBuilder = gameObject.AddComponent<M2TutorialArenaBuilder>();
+            stormveilBuilder = GetComponent<M2StormveilSanctumBuilder>();
+            if (stormveilBuilder == null) stormveilBuilder = gameObject.AddComponent<M2StormveilSanctumBuilder>();
         }
 
         private void Update()
@@ -60,6 +64,7 @@ namespace Eldoria.AI.Dungeon
             M2DungeonBootstrap.ClearTransientWorldObjects();
             hubBuilder?.SetHubActive(false);
             tutorialArenaBuilder?.SetArenaActive(false);
+            stormveilBuilder?.SetRealmActive(false);
             openWorldPopulator?.SetOpenWorldActive(false);
             if (bootstrap != null && bootstrap.OpenMapGrid != null)
                 bootstrap.OpenMapGrid.gameObject.SetActive(false);
@@ -74,6 +79,7 @@ namespace Eldoria.AI.Dungeon
             {
                 case SandboxMapMode.EntranceHub: SwitchToDungeon(); break;
                 case SandboxMapMode.ForgottenCryptDungeon: SwitchToOpenMap(); break;
+                case SandboxMapMode.ContestedFrontierOpenMap: SwitchToStormveilSanctum(); break;
                 default: SwitchToHub(); break;
             }
         }
@@ -86,6 +92,7 @@ namespace Eldoria.AI.Dungeon
             CurrentMode = SandboxMapMode.EntranceHub;
             M2DungeonBootstrap.ClearTransientWorldObjects();
             tutorialArenaBuilder?.SetArenaActive(false);
+            stormveilBuilder?.SetRealmActive(false);
             openWorldPopulator?.SetOpenWorldActive(false);
             if (bootstrap.OpenMapGrid != null) bootstrap.OpenMapGrid.gameObject.SetActive(false);
             bootstrap.SetDungeonContentActive(false);
@@ -113,6 +120,7 @@ namespace Eldoria.AI.Dungeon
             M2DungeonBootstrap.ClearTransientWorldObjects();
             hubBuilder?.SetHubActive(false);
             tutorialArenaBuilder?.SetArenaActive(false);
+            stormveilBuilder?.SetRealmActive(false);
             bootstrap.SetDungeonContentActive(false);
 
             bootstrap.OpenMapGrid.gameObject.SetActive(true);
@@ -142,6 +150,7 @@ namespace Eldoria.AI.Dungeon
             M2DungeonBootstrap.ClearTransientWorldObjects();
             hubBuilder?.SetHubActive(false);
             tutorialArenaBuilder?.SetArenaActive(false);
+            stormveilBuilder?.SetRealmActive(false);
             openWorldPopulator?.SetOpenWorldActive(false);
 
             if (bootstrap.OpenMapGrid != null) bootstrap.OpenMapGrid.gameObject.SetActive(false);
@@ -165,6 +174,7 @@ namespace Eldoria.AI.Dungeon
             CurrentMode = SandboxMapMode.TutorialArena;
             M2DungeonBootstrap.ClearTransientWorldObjects();
             hubBuilder?.SetHubActive(false);
+            stormveilBuilder?.SetRealmActive(false);
             openWorldPopulator?.SetOpenWorldActive(false);
             if (bootstrap.OpenMapGrid != null) bootstrap.OpenMapGrid.gameObject.SetActive(false);
             bootstrap.SetDungeonContentActive(false);
@@ -181,6 +191,31 @@ namespace Eldoria.AI.Dungeon
             TeleportPlayerTo(new Vector2(0f, -1.5f));
             bootstrap.PlayerCombatant?.RefillPotion(PlayerCombatant.MaxPotionCharges);
             DungeonRunManager.Active?.NotifyZoneEntered(0, "Proving Grounds (Interactive Tutorial)");
+        }
+
+        public void SwitchToStormveilSanctum()
+        {
+            if (bootstrap == null) bootstrap = FindAnyObjectByType<M2DungeonBootstrap>();
+            if (bootstrap == null) return;
+
+            CurrentMode = SandboxMapMode.StormveilSanctum;
+            M2DungeonBootstrap.ClearTransientWorldObjects();
+            hubBuilder?.SetHubActive(false);
+            tutorialArenaBuilder?.SetArenaActive(false);
+            openWorldPopulator?.SetOpenWorldActive(false);
+            if (bootstrap.OpenMapGrid != null) bootstrap.OpenMapGrid.gameObject.SetActive(false);
+            bootstrap.SetDungeonContentActive(false);
+
+            if (stormveilBuilder == null) stormveilBuilder = gameObject.AddComponent<M2StormveilSanctumBuilder>();
+            stormveilBuilder.SetRealmActive(true);
+            M2DungeonBootstrap.ConfigureAStarGrid(Vector3.zero, 44, 38);
+
+            if (DifficultyScaler.Active != null)
+                DifficultyScaler.Active.Mode = ScalingMode.OpenWorldProximity;
+
+            TeleportPlayerTo(new Vector2(0f, -11.0f));
+            DungeonRunManager.Active?.NotifyZoneEntered(0, "Stormveil Sanctum · Ninja Ruins");
+            CombatEvents.RaiseStatusBanner("Entered Stormveil Sanctum! Defeat Jade Stalkers, Cursed Lanterns, Azure Onis & Kurokaze, the Storm Tengu!");
         }
 
         private void TeleportPlayerTo(Vector2 pos)

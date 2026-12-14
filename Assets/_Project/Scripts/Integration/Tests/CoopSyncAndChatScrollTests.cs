@@ -944,5 +944,32 @@ namespace Eldoria.Integration.Tests
             sim.EndSimulation();
             Assert.IsFalse(sim.IsRunning);
         }
+
+        [Test]
+        public void StormveilSanctum_RoutingAndNetworkProxy_SupportAllModesAndStormTengu()
+        {
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.StormveilSanctum, isOnlineSessionActive: false, allowOfflineOpenMap: false));
+            Assert.IsTrue(NetworkSessionController.CanEnterZoneForMode(ZoneId.StormveilSanctum, isOnlineSessionActive: true, allowOfflineOpenMap: false));
+            Assert.That(ZoneRouter.GetDisplayName(ZoneId.StormveilSanctum), Is.EqualTo("Stormveil Sanctum"));
+
+            var proxyGo = new GameObject("StormTenguProxy");
+            proxyGo.transform.SetParent(rootGo.transform, false);
+            var proxy = proxyGo.AddComponent<NetworkEnemyProxy>();
+            proxy.Initialize(new NetworkEnemyState
+            {
+                EnemyId = 999,
+                ArchetypeByte = (byte)ZoneEnemyArchetype.StormTengu,
+                ZoneByte = (byte)ZoneId.StormveilSanctum,
+                Position = new Vector2(0f, 10f),
+                CurrentHp = 6500,
+                MaxHp = 6500,
+                Phase = 2
+            });
+
+            Assert.IsTrue(proxy.IsBoss);
+            Assert.That(proxy.BossName, Is.EqualTo("Kurokaze, the Storm Tengu"));
+            Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.StormTengu, false), Is.EqualTo(2.30f).Within(0.01f));
+            Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.AzureOni, false), Is.EqualTo(1.25f).Within(0.01f));
+        }
     }
 }

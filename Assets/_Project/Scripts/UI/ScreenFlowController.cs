@@ -1425,10 +1425,11 @@ namespace Eldoria.UI
                 return;
 
             CancelPendingClientJoin();
-            if (sessionController != null && sessionController.IsP2POrRelaySession)
+            if (sessionController != null && (sessionController.IsP2POrRelaySession || sessionController.IsConnectedToCustomDedicatedServer))
             {
                 ApplySavedSelectionToAvatar();
                 SetActiveSafe(dungeonConnectSubPanel, false);
+                SetActiveSafe(customServerModalPanel, false);
                 EnterZoneDirect(ZoneId.ForgottenCrypt);
                 return;
             }
@@ -1437,6 +1438,27 @@ namespace Eldoria.UI
                 ZoneId.ForgottenCrypt,
                 "FORGOTTEN CRYPT — SELECT MODE",
                 "Choose Play Solo (Offline) or Host / Join a P2P / Relay Co-op Dungeon.");
+        }
+
+        public void RequestEnterStormveilSanctumFromHub()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            CancelPendingClientJoin();
+            if (sessionController != null && sessionController.IsOnlineSessionActive)
+            {
+                ApplySavedSelectionToAvatar();
+                SetActiveSafe(dungeonConnectSubPanel, false);
+                SetActiveSafe(customServerModalPanel, false);
+                EnterZoneDirect(ZoneId.StormveilSanctum);
+                return;
+            }
+
+            OpenRealmConnectModal(
+                ZoneId.StormveilSanctum,
+                "STORMVEIL SANCTUM — SELECT MODE",
+                "Enter solo (Offline) or Host / Join a P2P Co-op hunt against Kurokaze, the Storm Tengu.");
         }
 
         private void OpenRealmConnectModal(ZoneId realmZone, string titleText, string promptText)

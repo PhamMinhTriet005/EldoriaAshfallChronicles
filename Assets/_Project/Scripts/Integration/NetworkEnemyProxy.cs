@@ -48,10 +48,18 @@ namespace Eldoria.Integration
         public int EnemyId { get; private set; }
         public byte ZoneByte { get; private set; }
         public bool IsElite { get; private set; }
-        public bool IsBoss => archetype == ZoneEnemyArchetype.WardenMalakor || archetype == ZoneEnemyArchetype.IgnisVahl;
+        public bool IsBoss =>
+            archetype == ZoneEnemyArchetype.WardenMalakor
+            || archetype == ZoneEnemyArchetype.IgnisVahl
+            || archetype == ZoneEnemyArchetype.StormTengu;
         public byte AnimStateByte => animStateByte;
         public bool IsShieldActive => isShieldActive;
-        public string BossName => archetype == ZoneEnemyArchetype.IgnisVahl ? "Ignis-Vahl, Primordial Behemoth" : "Warden Malakor";
+        public string BossName => archetype switch
+        {
+            ZoneEnemyArchetype.IgnisVahl => "Ignis-Vahl, Primordial Behemoth",
+            ZoneEnemyArchetype.StormTengu => "Kurokaze, the Storm Tengu",
+            _ => "Warden Malakor"
+        };
         public int Phase { get; private set; } = 1;
         public int CurrentHP { get; private set; } = 1;
         public int MaxHP { get; private set; } = 1;
@@ -75,17 +83,21 @@ namespace Eldoria.Integration
             {
                 case ZoneEnemyArchetype.WardenMalakor: baseScale = 2.45f; break;
                 case ZoneEnemyArchetype.IgnisVahl: baseScale = 2.25f; break;
+                case ZoneEnemyArchetype.StormTengu: baseScale = 2.30f; break;
+                case ZoneEnemyArchetype.AzureOni: baseScale = 1.25f; break;
                 case ZoneEnemyArchetype.IronBoundSentinel: baseScale = 1.15f; break;
                 default: baseScale = 1.0f; break;
             }
-            bool isBoss = archetype == ZoneEnemyArchetype.WardenMalakor || archetype == ZoneEnemyArchetype.IgnisVahl;
+            bool isBoss = archetype == ZoneEnemyArchetype.WardenMalakor
+                || archetype == ZoneEnemyArchetype.IgnisVahl
+                || archetype == ZoneEnemyArchetype.StormTengu;
             return (!isBoss && isElite) ? baseScale * 1.3f : baseScale;
         }
 
         public void Initialize(NetworkEnemyState state, Sprite archetypeSprite = null)
         {
             EnemyId = state.EnemyId;
-            archetype = (ZoneEnemyArchetype)Mathf.Clamp(state.ArchetypeByte, 0, (int)ZoneEnemyArchetype.IgnisVahl);
+            archetype = (ZoneEnemyArchetype)Mathf.Clamp(state.ArchetypeByte, 0, (int)ZoneEnemyArchetype.StormTengu);
             ZoneByte = state.ZoneByte;
             IsElite = state.IsElite;
 
@@ -104,14 +116,16 @@ namespace Eldoria.Integration
             if (hurtbox == null)
                 hurtbox = gameObject.AddComponent<CircleCollider2D>();
             hurtbox.isTrigger = false;
-            hurtbox.radius = archetype == ZoneEnemyArchetype.IgnisVahl
-                ? 0.85f
+            hurtbox.radius = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu)
+                ? 0.82f
                 : (archetype == ZoneEnemyArchetype.WardenMalakor ? 0.7f : 0.38f);
 
             spriteRenderer = GetComponent<SpriteRenderer>();
             if (spriteRenderer == null)
                 spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
-            int order = archetype == ZoneEnemyArchetype.IgnisVahl ? 10 : (archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6);
+            int order = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu)
+                ? 10
+                : (archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6);
             M2VisualHelper.ApplySpriteSorting(spriteRenderer, order);
 
             ApplyArchetypeVisuals(archetypeSprite);
@@ -342,6 +356,40 @@ namespace Eldoria.Integration
                 return;
             }
 
+            if (archetype == ZoneEnemyArchetype.StormTengu)
+            {
+                Sprite[] seq;
+                float fps = 8f;
+                switch (animStateByte)
+                {
+                    case 4:
+                        seq = HasFrames(assets.TenguTransFrames) ? assets.TenguTransFrames : assets.TenguIdleFrames;
+                        fps = 11f;
+                        break;
+                    case 3:
+                        seq = HasFrames(assets.TenguHitFrames) ? assets.TenguHitFrames : assets.TenguIdleFrames;
+                        fps = 12f;
+                        break;
+                    case 2:
+                        seq = HasFrames(assets.TenguAttackFrames) ? assets.TenguAttackFrames : assets.TenguWalkFrames;
+                        fps = 14f;
+                        break;
+                    default:
+                        seq = (animStateByte == 1 || moving) && HasFrames(assets.TenguWalkFrames) ? assets.TenguWalkFrames : assets.TenguIdleFrames;
+                        fps = (animStateByte == 1 || moving) ? 11f : 8f;
+                        break;
+                }
+
+                if (HasFrames(seq))
+                {
+                    walkAnimTimer += Time.deltaTime * fps;
+                    Sprite frame = seq[(int)walkAnimTimer % seq.Length];
+                    if (frame != null)
+                        spriteRenderer.sprite = frame;
+                }
+                return;
+            }
+
             if (!hasWalkFrames)
                 return;
 
@@ -418,6 +466,14 @@ namespace Eldoria.Integration
                     return;
                 }
 
+                if (archetype == ZoneEnemyArchetype.StormTengu && assets.TenguIdleFrames != null && assets.TenguIdleFrames.Length > 0)
+                {
+                    spriteRenderer.sprite = assets.TenguIdleFrames[0];
+                    baseColor = Color.white;
+                    spriteRenderer.color = baseColor;
+                    return;
+                }
+
                 if (assets.TryGetWalkFrames((int)archetype, out walkFrames))
                 {
                     hasWalkFrames = (walkFrames.Down != null && walkFrames.Down.Length > 0)
@@ -462,6 +518,10 @@ namespace Eldoria.Integration
                 ZoneEnemyArchetype.AshPriest => new Color(0.68f, 0.35f, 0.92f),
                 ZoneEnemyArchetype.WardenMalakor => new Color32(0xD9, 0x1E, 0x36, 0xFF),
                 ZoneEnemyArchetype.IgnisVahl => new Color32(0xFF, 0x4D, 0x1A, 0xFF),
+                ZoneEnemyArchetype.JadeStalker => new Color(0.45f, 0.90f, 0.55f),
+                ZoneEnemyArchetype.CursedLantern => new Color(0.95f, 0.45f, 0.45f),
+                ZoneEnemyArchetype.AzureOni => new Color(0.38f, 0.75f, 0.98f),
+                ZoneEnemyArchetype.StormTengu => new Color(0.45f, 0.85f, 1f),
                 _ => new Color(0.75f, 0.72f, 0.68f)
             };
             spriteRenderer.color = baseColor;

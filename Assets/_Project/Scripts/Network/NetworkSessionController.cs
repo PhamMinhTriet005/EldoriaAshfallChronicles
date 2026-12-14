@@ -265,6 +265,8 @@ namespace Eldoria.Network
 
         public static bool CanEnterZoneForMode(ZoneId zone, bool isOnlineSessionActive, bool allowOfflineOpenMap)
         {
+            if (zone == ZoneId.StormveilSanctum)
+                return true;
             return zone != ZoneId.ContestedFrontier || isOnlineSessionActive || allowOfflineOpenMap;
         }
 
