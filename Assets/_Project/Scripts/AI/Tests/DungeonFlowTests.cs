@@ -12,6 +12,18 @@ namespace Eldoria.AI.Tests
 {
     public class DungeonFlowTests
     {
+        [UnityTearDown]
+        public IEnumerator CleanupLoadedSandboxScene()
+        {
+            Scene active = SceneManager.GetActiveScene();
+            if (active.IsValid() && active.name == "Sandbox_M2_AI")
+            {
+                Scene fresh = SceneManager.CreateScene($"CleanAfterDungeonTest_{System.Guid.NewGuid():N}");
+                SceneManager.SetActiveScene(fresh);
+                yield return SceneManager.UnloadSceneAsync(active);
+            }
+        }
+
         [Test]
         public void RiftDuration_MatchesGddTable22_FifteenMinutes()
         {

@@ -11,6 +11,18 @@ namespace Eldoria.AI.Tests
 {
     public class OpenMapFlowTests
     {
+        [UnityTearDown]
+        public IEnumerator CleanupLoadedSandboxScene()
+        {
+            Scene active = SceneManager.GetActiveScene();
+            if (active.IsValid() && active.name == "Sandbox_M2_AI")
+            {
+                Scene fresh = SceneManager.CreateScene($"CleanAfterOpenMapTest_{System.Guid.NewGuid():N}");
+                SceneManager.SetActiveScene(fresh);
+                yield return SceneManager.UnloadSceneAsync(active);
+            }
+        }
+
         [Test]
         public void DifficultyScaler_OpenWorldRadiusMatchesGdd25Meters()
         {

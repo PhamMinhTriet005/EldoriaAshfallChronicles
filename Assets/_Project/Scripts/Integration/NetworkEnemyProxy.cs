@@ -136,10 +136,15 @@ namespace Eldoria.Integration
             spriteRenderer = GetComponent<SpriteRenderer>();
             if (spriteRenderer == null)
                 spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
-            int order = (archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu || archetype == ZoneEnemyArchetype.BambooColossus || archetype == ZoneEnemyArchetype.CrimsonShogun)
-                ? 10
-                : (archetype == ZoneEnemyArchetype.WardenMalakor ? 9 : 6);
-            M2VisualHelper.ApplySpriteSorting(spriteRenderer, order);
+            bool isDragon = archetype == ZoneEnemyArchetype.CrimsonShogun;
+            if (isDragon)
+            {
+                M2VisualHelper.ApplyAirborneSorting(spriteRenderer, 10);
+            }
+            else
+            {
+                M2VisualHelper.AttachYSort(gameObject, spriteRenderer, isStatic: false, footOffsetY: -0.30f);
+            }
 
             ApplyArchetypeVisuals(archetypeSprite);
             EnsureHealthBar(state.MaxPoise > 0f, baseTargetScale);

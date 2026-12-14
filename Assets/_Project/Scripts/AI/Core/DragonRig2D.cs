@@ -36,9 +36,10 @@ namespace Eldoria.AI
         public void Initialize(SpriteRenderer sourceRootRenderer, int sortingOrder = 10)
         {
             rootRenderer = sourceRootRenderer != null ? sourceRootRenderer : GetComponent<SpriteRenderer>();
+            sortingLayerId = M2VisualHelper.AirborneSortingLayerId;
             if (rootRenderer != null)
             {
-                sortingLayerId = rootRenderer.sortingLayerID;
+                if (sortingLayerId != 0) rootRenderer.sortingLayerID = sortingLayerId;
                 baseSortingOrder = sortingOrder;
                 rootRenderer.enabled = false;
             }

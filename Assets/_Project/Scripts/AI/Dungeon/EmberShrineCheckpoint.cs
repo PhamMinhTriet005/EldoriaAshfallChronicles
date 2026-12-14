@@ -64,7 +64,7 @@ namespace Eldoria.AI.Dungeon
                     if (sr.sprite == null) sr.sprite = CreateShrineSprite();
                     sr.color = IsActivated ? (Color)new Color32(0x00, 0xA8, 0xE8, 0xFF) : (Color)new Color32(0xF4, 0xC4, 0x30, 0xFF);
                 }
-                M2VisualHelper.ApplySpriteSorting(sr, 6);
+                M2VisualHelper.AttachYSort(gameObject, sr, isStatic: true, footOffsetY: -0.20f);
             }
         }
 
@@ -97,7 +97,7 @@ namespace Eldoria.AI.Dungeon
                 flameSr.sprite = first;
                 flameSr.flipX = offsets[i].x < 0f;
                 flameSr.color = flameColor;
-                M2VisualHelper.ApplySpriteSorting(flameSr, 5);
+                M2VisualHelper.AttachYSort(go, flameSr, isStatic: true, footOffsetY: -0.15f);
                 ringFlameRenderers.Add(flameSr);
             }
         }

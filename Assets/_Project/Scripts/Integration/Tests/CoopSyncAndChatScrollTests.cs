@@ -1161,5 +1161,138 @@ namespace Eldoria.Integration.Tests
             Assert.AreEqual(ZoneId.ContestedFrontier,
                 WorldHudBridge.ResolveDedicatedServerDesiredZone(new[] { ZoneId.ContestedFrontier, ZoneId.StormveilSanctum }, ZoneId.ContestedFrontier));
         }
+
+        [Test]
+        public void SanctuaryAndStormveil_SortingLayers_YSort_AndPropColliders_AreAligned()
+        {
+            Assert.Greater(YSortRenderer2D.ComputeSortOrder(-5f), YSortRenderer2D.ComputeSortOrder(5f));
+
+            M2VisualAssets prevAssets = M2VisualAssets.Active;
+            var testAssets = ScriptableObject.CreateInstance<M2VisualAssets>();
+            var tex = new Texture2D(16, 16);
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.25f), 16f);
+            testAssets.StormveilTempleMedallion = sp;
+            testAssets.StormveilTempleStairs = sp;
+            testAssets.StormveilTemplePillar = sp;
+            testAssets.StormveilToriiGate = sp;
+            testAssets.StormveilStoneArch = sp;
+            testAssets.StormveilWaterFountain = sp;
+            testAssets.StormveilCrimsonDojo = sp;
+            testAssets.StormveilTealShrine = sp;
+            testAssets.StormveilSlateHouse = sp;
+            testAssets.StormveilWatchtower = sp;
+            testAssets.StormveilTempleFacade = sp;
+            testAssets.StormveilSakuraCluster = sp;
+            testAssets.StormveilEmeraldCluster = sp;
+            testAssets.StormveilSakuraFullTree = sp;
+            testAssets.StormveilPineCluster = sp;
+            testAssets.StormveilMossySamuraiStatue = sp;
+            testAssets.StormveilMossyFrogStatue = sp;
+            testAssets.StormveilGargoyleStatue = sp;
+            testAssets.StormveilMossyBoulder = sp;
+            testAssets.StormveilMossyCliff = sp;
+            testAssets.StormveilBambooStalk = sp;
+            testAssets.FireBrazierMedFrames = new[] { sp };
+            M2VisualAssets.Active = testAssets;
+
+            GameObject hubRoot = null;
+            GameObject stormveilRoot = null;
+            try
+            {
+                var hubBuilder = rootGo.AddComponent<M2EntranceHubBuilder>();
+                hubBuilder.SetHubActive(true);
+                hubRoot = GameObject.Find("M2_EntranceHub");
+                Assert.IsNotNull(hubRoot);
+
+                var svBuilder = rootGo.AddComponent<M2StormveilSanctumBuilder>();
+                svBuilder.SetRealmActive(true);
+                stormveilRoot = GameObject.Find("M2_StormveilSanctum");
+                Assert.IsNotNull(stormveilRoot);
+
+                Physics2D.SyncTransforms();
+
+                int groundLayerId = M2VisualHelper.GroundSortingLayerId;
+                int obstacleLayer = Eldoria.PhysicsSystems.PhysicsLayers.ObstacleLayer;
+                int obstacleMask = Eldoria.PhysicsSystems.PhysicsLayers.ObstacleMask;
+
+                // 1. Flat floor inlays must sit on Ground sorting layer (strictly below Player) with no blocking collider
+                string[] groundInlays =
+                {
+                    "Hub_CentralMedallion",
+                    "CentralIsland_Medallion",
+                    "BambooArena_Medallion",
+                    "Temple_SouthStairs",
+                    "Temple_Medallion_0",
+                    "Temple_Medallion_1",
+                    "Temple_Medallion_2"
+                };
+                for (int i = 0; i < groundInlays.Length; i++)
+                {
+                    GameObject go = GameObject.Find(groundInlays[i]);
+                    Assert.IsNotNull(go, groundInlays[i]);
+                    var sr = go.GetComponent<SpriteRenderer>();
+                    Assert.IsNotNull(sr);
+                    Assert.AreEqual(groundLayerId, sr.sortingLayerID, $"{groundInlays[i]} must render on Ground layer");
+                    Assert.IsNull(go.GetComponent<Collider2D>(), $"{groundInlays[i]} must not block walking");
+                }
+
+                // 2. Pillars & Props must sit on Obstacle layer with non-zero solid colliders & static YSortRenderer2D
+                string[] solidProps =
+                {
+                    "Hub_Pillar_NW",
+                    "Hub_Pillar_NE",
+                    "Hub_CentralFountain",
+                    "Hub_CrimsonDojo",
+                    "Temple_Pillar_0",
+                    "Temple_GrandFacade",
+                    "Village_Brazier_W",
+                    "Stormveil_Shrine_Village_SolidCollider"
+                };
+                for (int i = 0; i < solidProps.Length; i++)
+                {
+                    GameObject go = GameObject.Find(solidProps[i]);
+                    Assert.IsNotNull(go, solidProps[i]);
+                    Assert.AreEqual(obstacleLayer, go.layer, $"{solidProps[i]} must be on Obstacle layer");
+                    var col = go.GetComponent<Collider2D>();
+                    Assert.IsNotNull(col, $"{solidProps[i]} missing Collider2D");
+                    Assert.IsFalse(col.isTrigger, $"{solidProps[i]} collider must be solid");
+
+                    // Sampling slightly inside bounds must actually block Physics2D checks
+                    Assert.IsNotNull(Physics2D.OverlapPoint(col.bounds.center, obstacleMask), $"{solidProps[i]} overlap check failed");
+                }
+
+                // 3. Pillars at (-16, 28) with scale 1.5 must block across >= 1.2m width (no walking through stone base)
+                GameObject templePillar = GameObject.Find("Temple_Pillar_0");
+                Assert.That(templePillar.GetComponent<BoxCollider2D>().bounds.size.x, Is.GreaterThanOrEqualTo(1.25f));
+                Assert.IsNotNull(templePillar.GetComponent<YSortRenderer2D>());
+
+                // 4. Torii Gates & Stone Arches have solid left/right posts and walkable center archways
+                string[] archways = { "Hub_NorthToriiGate", "Village_Torii_South", "Village_Torii_North", "Ruins_0_Arch" };
+                for (int i = 0; i < archways.Length; i++)
+                {
+                    GameObject gate = GameObject.Find(archways[i]);
+                    Assert.IsNotNull(gate, archways[i]);
+                    Transform postL = gate.transform.Find("Post_L");
+                    Transform postR = gate.transform.Find("Post_R");
+                    Assert.IsNotNull(postL, $"{archways[i]} missing Post_L");
+                    Assert.IsNotNull(postR, $"{archways[i]} missing Post_R");
+                    Assert.AreEqual(obstacleLayer, postL.gameObject.layer);
+                    Assert.AreEqual(obstacleLayer, postR.gameObject.layer);
+
+                    Vector2 gateCenter = gate.transform.position;
+                    Assert.IsNull(Physics2D.OverlapPoint(gateCenter, obstacleMask), $"{archways[i]} center walkway must remain passable");
+                    Assert.IsNotNull(Physics2D.OverlapPoint(postL.position, obstacleMask), $"{archways[i]} Post_L must block movement");
+                    Assert.IsNotNull(Physics2D.OverlapPoint(postR.position, obstacleMask), $"{archways[i]} Post_R must block movement");
+                }
+            }
+            finally
+            {
+                M2VisualAssets.Active = prevAssets;
+                if (hubRoot != null) Object.DestroyImmediate(hubRoot);
+                if (stormveilRoot != null) Object.DestroyImmediate(stormveilRoot);
+                Object.DestroyImmediate(testAssets);
+                Object.DestroyImmediate(tex);
+            }
+        }
     }
 }

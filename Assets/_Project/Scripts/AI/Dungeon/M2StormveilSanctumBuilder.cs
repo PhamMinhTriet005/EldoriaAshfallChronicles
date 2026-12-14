@@ -208,14 +208,14 @@ namespace Eldoria.AI.Dungeon
             StormveilGrid = gridGo.AddComponent<Grid>();
             StormveilGrid.cellSize = new Vector3(1f, 1f, 0f);
 
-            int groundLayerId = SortingLayer.NameToID("Ground");
+            int groundLayerId = M2VisualHelper.GroundSortingLayerId;
             Tilemap groundMap = CreateTilemapLayer(gridGo.transform, "Ground", groundLayerId, 0, addCollider: false);
             Tilemap bossGroundMap = CreateTilemapLayer(gridGo.transform, "Ground_Boss", groundLayerId, 1, addCollider: false);
             Tilemap waterMap = CreateTilemapLayer(gridGo.transform, "Water", groundLayerId, 2, addCollider: true);
-            Tilemap bridgeMap = CreateTilemapLayer(gridGo.transform, "Bridges", groundLayerId, 3, addCollider: false);
-            Tilemap detailMap = CreateTilemapLayer(gridGo.transform, "FloorDetails", groundLayerId, 4, addCollider: false);
-            int playerLayerId = SortingLayer.NameToID("Player");
-            Tilemap collisionMap = CreateTilemapLayer(gridGo.transform, "Collision", playerLayerId != 0 ? playerLayerId : groundLayerId, 2, addCollider: true);
+            Tilemap bridgeMap = CreateTilemapLayer(gridGo.transform, "Bridges", groundLayerId, 4, addCollider: false);
+            Tilemap detailMap = CreateTilemapLayer(gridGo.transform, "FloorDetails", groundLayerId, 5, addCollider: false);
+            int walkInFrontLayerId = M2VisualHelper.WalkInFrontSortingLayerId;
+            Tilemap collisionMap = CreateTilemapLayer(gridGo.transform, "Collision", walkInFrontLayerId != 0 ? walkInFrontLayerId : groundLayerId, 0, addCollider: true);
 
             bool[,] roadMask = new bool[MapWidth, MapHeight];
             bool[,] waterMask = new bool[MapWidth, MapHeight];
@@ -384,19 +384,19 @@ namespace Eldoria.AI.Dungeon
 
         private void BuildVillageOutpostLandmarks(M2VisualAssets assets)
         {
-            // Torii Gates framing the Grand Avenue
-            PlaceLandmark("Village_Torii_South", new Vector2(0f, -38f), assets?.StormveilToriiGate, 6, Vector2.zero, 2.0f);
-            PlaceLandmark("Village_Torii_North", new Vector2(0f, 20f), assets?.StormveilToriiGate, 6, Vector2.zero, 2.0f);
+            // Torii Gates framing the Grand Avenue (solid left/right wooden posts, open center archway)
+            PlaceArchwayLandmark("Village_Torii_South", new Vector2(0f, -38f), assets?.StormveilToriiGate, 1.08f, new Vector2(0.52f, 0.65f), -0.10f, 2.0f, -0.15f * 2.0f);
+            PlaceArchwayLandmark("Village_Torii_North", new Vector2(0f, 20f), assets?.StormveilToriiGate, 1.08f, new Vector2(0.52f, 0.65f), -0.10f, 2.0f, -0.15f * 2.0f);
 
-            // Buildings around the South Plaza (with foot collision)
-            PlaceLandmark("Village_CrimsonDojo", new Vector2(-14f, -45f), assets?.StormveilCrimsonDojo, 6, new Vector2(3.6f, 1.8f), 1.6f);
-            PlaceLandmark("Village_TealShrine", new Vector2(14f, -45f), assets?.StormveilTealShrine, 6, new Vector2(2.8f, 1.8f), 1.6f);
-            PlaceLandmark("Village_SlateHouse", new Vector2(-24f, -49f), assets?.StormveilSlateHouse, 6, new Vector2(3.6f, 1.8f), 1.6f);
-            PlaceLandmark("Village_Watchtower", new Vector2(23f, -47f), assets?.StormveilWatchtower, 6, new Vector2(2.6f, 2.0f), 1.6f);
+            // Buildings around the South Plaza (full wall-base foot collision + Y-sorted roofs)
+            PlaceLandmark("Village_CrimsonDojo", new Vector2(-14f, -45f), assets?.StormveilCrimsonDojo, new Vector2(3.75f, 1.85f), new Vector2(0f, 0.35f), 1.6f, -0.20f * 1.6f);
+            PlaceLandmark("Village_TealShrine", new Vector2(14f, -45f), assets?.StormveilTealShrine, new Vector2(2.80f, 1.85f), new Vector2(0f, 0.35f), 1.6f, -0.20f * 1.6f);
+            PlaceLandmark("Village_SlateHouse", new Vector2(-24f, -49f), assets?.StormveilSlateHouse, new Vector2(3.75f, 1.85f), new Vector2(0f, 0.35f), 1.6f, -0.20f * 1.6f);
+            PlaceLandmark("Village_Watchtower", new Vector2(23f, -47f), assets?.StormveilWatchtower, new Vector2(2.55f, 1.95f), new Vector2(0f, 0.15f), 1.6f, -0.35f * 1.6f);
 
             // Statues flanking the Arrival Courtyard
-            PlaceLandmark("Village_SamuraiStatue_W", new Vector2(-10f, -50f), assets?.StormveilMossySamuraiStatue, 5, new Vector2(1.4f, 1.0f), 1.4f);
-            PlaceLandmark("Village_FrogStatue_E", new Vector2(10f, -50f), assets?.StormveilMossyFrogStatue, 5, new Vector2(1.4f, 1.0f), 1.4f);
+            PlaceLandmark("Village_SamuraiStatue_W", new Vector2(-10f, -50f), assets?.StormveilMossySamuraiStatue, new Vector2(1.75f, 1.15f), new Vector2(0f, 0.12f), 1.4f, -0.15f * 1.4f);
+            PlaceLandmark("Village_FrogStatue_E", new Vector2(10f, -50f), assets?.StormveilMossyFrogStatue, new Vector2(1.75f, 1.15f), new Vector2(0f, 0.12f), 1.4f, -0.15f * 1.4f);
 
             // Return to Sanctuary Portal (clear center-south at (0, -51))
             BuildReturnPortal(new Vector2(0f, -51.5f), assets);
@@ -419,13 +419,13 @@ namespace Eldoria.AI.Dungeon
                     new Vector2(-38f, -3f), new Vector2(38f, -1f)
                 };
                 for (int i = 0; i < rippleSpots.Length; i++)
-                    PlaceLoopAnim($"RiverRipple_{i}", rippleSpots[i], assets.StormveilWaterRippleFrames, 6f, 3, 1.2f);
+                    PlaceGroundLoopAnim($"RiverRipple_{i}", rippleSpots[i], assets.StormveilWaterRippleFrames, 6f, 3, 1.2f);
             }
 
-            // Convergence Altar Medallion, perimeter statues & 4 corner braziers on expanded Central Island
-            PlaceLandmark("CentralIsland_Medallion", new Vector2(0f, -1f), assets?.StormveilTempleMedallion, 2, Vector2.zero, 2.2f);
-            PlaceLandmark("CentralIsland_Samurai", new Vector2(-9.5f, 4.5f), assets?.StormveilMossySamuraiStatue, 5, new Vector2(1.3f, 1.0f), 1.35f);
-            PlaceLandmark("CentralIsland_Frog", new Vector2(9.5f, 4.5f), assets?.StormveilMossyFrogStatue, 5, new Vector2(1.3f, 1.0f), 1.35f);
+            // Convergence Altar Medallion (Ground inlay), perimeter statues & 4 corner braziers on expanded Central Island
+            PlaceFloorInlay("CentralIsland_Medallion", new Vector2(0f, -1f), assets?.StormveilTempleMedallion, 6, 2.2f);
+            PlaceLandmark("CentralIsland_Samurai", new Vector2(-9.5f, 4.5f), assets?.StormveilMossySamuraiStatue, new Vector2(1.75f, 1.15f), new Vector2(0f, 0.12f), 1.35f, -0.15f * 1.35f);
+            PlaceLandmark("CentralIsland_Frog", new Vector2(9.5f, 4.5f), assets?.StormveilMossyFrogStatue, new Vector2(1.75f, 1.15f), new Vector2(0f, 0.12f), 1.35f, -0.15f * 1.35f);
             PlaceBrazier("CentralIsland_Brazier_NW", new Vector2(-8f, 6f), assets);
             PlaceBrazier("CentralIsland_Brazier_NE", new Vector2(8f, 6f), assets);
             PlaceBrazier("CentralIsland_Brazier_SW", new Vector2(-8f, -6f), assets);
@@ -434,8 +434,8 @@ namespace Eldoria.AI.Dungeon
 
         private void BuildWestSakuraWoods(M2VisualAssets assets)
         {
-            PlaceLandmark("West_Hermitage", new Vector2(-56f, -36f), assets?.StormveilSlateHouse, 6, new Vector2(3.6f, 1.8f), 1.6f);
-            PlaceLandmark("West_BridgeGate", new Vector2(-32f, 10f), assets?.StormveilToriiGate, 6, Vector2.zero, 1.8f);
+            PlaceLandmark("West_Hermitage", new Vector2(-56f, -36f), assets?.StormveilSlateHouse, new Vector2(3.75f, 1.85f), new Vector2(0f, 0.35f), 1.6f, -0.20f * 1.6f);
+            PlaceArchwayLandmark("West_BridgeGate", new Vector2(-32f, 10f), assets?.StormveilToriiGate, 1.08f, new Vector2(0.52f, 0.65f), -0.10f, 1.8f, -0.15f * 1.8f);
 
             Vector2[] sakuraClusters =
             {
@@ -445,34 +445,37 @@ namespace Eldoria.AI.Dungeon
             };
             for (int i = 0; i < sakuraClusters.Length; i++)
             {
-                Sprite sp = (i % 2 == 0) ? assets?.StormveilSakuraCluster : assets?.StormveilSakuraFullTree;
-                PlaceLandmark($"West_Sakura_{i}", sakuraClusters[i], sp, 6, new Vector2(1.8f, 1.0f), 1.45f);
+                bool isCluster = (i % 2 == 0);
+                Sprite sp = isCluster ? assets?.StormveilSakuraCluster : assets?.StormveilSakuraFullTree;
+                Vector2 colSize = isCluster ? new Vector2(3.10f, 1.15f) : new Vector2(1.60f, 1.05f);
+                Vector2 colOffset = isCluster ? new Vector2(0f, -0.05f) : new Vector2(0f, -0.08f);
+                PlaceLandmark($"West_Sakura_{i}", sakuraClusters[i], sp, colSize, colOffset, 1.45f, -0.25f * 1.45f);
             }
 
             Vector2[] boulders = { new Vector2(-50f, -26f), new Vector2(-38f, 14f), new Vector2(-61f, 6f) };
             for (int i = 0; i < boulders.Length; i++)
-                PlaceLandmark($"West_Boulder_{i}", boulders[i], assets?.StormveilMossyBoulder, 5, new Vector2(1.4f, 1.0f), 1.3f);
+                PlaceLandmark($"West_Boulder_{i}", boulders[i], assets?.StormveilMossyBoulder, new Vector2(1.75f, 1.35f), new Vector2(0f, 0.15f), 1.3f, -0.25f * 1.3f);
         }
 
         private void BuildEastBambooAndWaterfalls(M2VisualAssets assets)
         {
-            // Mossy Cliff Backdrop North of East Lake (Y +19) + 3 Animated Cascading Waterfalls!
-            PlaceLandmark("East_WaterfallCliff_W", new Vector2(48f, 21f), assets?.StormveilMossyCliff, 5, new Vector2(4.0f, 2.0f), 1.6f);
-            PlaceLandmark("East_WaterfallCliff_M", new Vector2(54f, 21f), assets?.StormveilMossyCliff, 5, new Vector2(4.0f, 2.0f), 1.6f);
-            PlaceLandmark("East_WaterfallCliff_E", new Vector2(60f, 21f), assets?.StormveilMossyCliff, 5, new Vector2(4.0f, 2.0f), 1.6f);
+            // Mossy Cliff Backdrop North of East Lake (Y +21) + 3 Animated Cascading Waterfalls!
+            PlaceLandmark("East_WaterfallCliff_W", new Vector2(48f, 21f), assets?.StormveilMossyCliff, new Vector2(3.85f, 2.35f), new Vector2(0f, 0.45f), 1.6f, -0.35f * 1.6f);
+            PlaceLandmark("East_WaterfallCliff_M", new Vector2(54f, 21f), assets?.StormveilMossyCliff, new Vector2(3.85f, 2.35f), new Vector2(0f, 0.45f), 1.6f, -0.35f * 1.6f);
+            PlaceLandmark("East_WaterfallCliff_E", new Vector2(60f, 21f), assets?.StormveilMossyCliff, new Vector2(3.85f, 2.35f), new Vector2(0f, 0.45f), 1.6f, -0.35f * 1.6f);
 
             if (assets != null && assets.StormveilWaterfallTopFrames != null && assets.StormveilWaterfallTopFrames.Length > 0)
             {
                 float[] wfXs = { 50f, 54f, 58f };
                 for (int i = 0; i < wfXs.Length; i++)
                 {
-                    PlaceLoopAnim($"Waterfall_Top_{i}", new Vector2(wfXs[i], 19.2f), assets.StormveilWaterfallTopFrames, 9f, 7, 1.4f);
-                    PlaceLoopAnim($"Waterfall_Mid_{i}", new Vector2(wfXs[i], 17.8f), assets.StormveilWaterfallMidFrames, 9f, 7, 1.4f);
-                    PlaceLoopAnim($"Waterfall_Bot_{i}", new Vector2(wfXs[i], 16.4f), assets.StormveilWaterfallBotFrames, 9f, 7, 1.4f);
+                    PlaceYSortLoopAnim($"Waterfall_Top_{i}", new Vector2(wfXs[i], 19.2f), assets.StormveilWaterfallTopFrames, 9f, 1.4f, 0f, orderBias: 20);
+                    PlaceYSortLoopAnim($"Waterfall_Mid_{i}", new Vector2(wfXs[i], 17.8f), assets.StormveilWaterfallMidFrames, 9f, 1.4f, 0f, orderBias: 20);
+                    PlaceYSortLoopAnim($"Waterfall_Bot_{i}", new Vector2(wfXs[i], 16.4f), assets.StormveilWaterfallBotFrames, 9f, 1.4f, 0f, orderBias: 20);
                 }
             }
 
-            PlaceLandmark("East_ShrineHall", new Vector2(56f, -34f), assets?.StormveilTealShrine, 6, new Vector2(2.8f, 1.8f), 1.6f);
+            PlaceLandmark("East_ShrineHall", new Vector2(56f, -34f), assets?.StormveilTealShrine, new Vector2(2.80f, 1.85f), new Vector2(0f, 0.35f), 1.6f, -0.20f * 1.6f);
 
             Vector2[] bambooGroves =
             {
@@ -482,15 +485,17 @@ namespace Eldoria.AI.Dungeon
             };
             for (int i = 0; i < bambooGroves.Length; i++)
             {
-                Sprite sp = (i % 3 == 0) ? assets?.StormveilBambooStalk : (i % 3 == 1 ? assets?.StormveilPineCluster : assets?.StormveilEmeraldCluster);
-                PlaceLandmark($"East_Grove_{i}", bambooGroves[i], sp, 6, new Vector2(1.4f, 1.0f), 1.45f);
+                bool isBamboo = (i % 3 == 0);
+                Sprite sp = isBamboo ? assets?.StormveilBambooStalk : (i % 3 == 1 ? assets?.StormveilPineCluster : assets?.StormveilEmeraldCluster);
+                Vector2 colSize = isBamboo ? new Vector2(0.85f, 0.85f) : new Vector2(3.10f, 1.15f);
+                PlaceLandmark($"East_Grove_{i}", bambooGroves[i], sp, colSize, new Vector2(0f, -0.05f), 1.45f, -0.25f * 1.45f);
             }
 
-            PlaceLandmark("East_FrogStatue", new Vector2(40f, 5f), assets?.StormveilMossyFrogStatue, 5, new Vector2(1.3f, 1.0f), 1.35f);
-            PlaceLandmark("East_SamuraiStatue", new Vector2(40f, -5f), assets?.StormveilMossySamuraiStatue, 5, new Vector2(1.3f, 1.0f), 1.35f);
+            PlaceLandmark("East_FrogStatue", new Vector2(40f, 5f), assets?.StormveilMossyFrogStatue, new Vector2(1.75f, 1.15f), new Vector2(0f, 0.12f), 1.35f, -0.15f * 1.35f);
+            PlaceLandmark("East_SamuraiStatue", new Vector2(40f, -5f), assets?.StormveilMossySamuraiStatue, new Vector2(1.75f, 1.15f), new Vector2(0f, 0.12f), 1.35f, -0.15f * 1.35f);
 
             // Dedicated 22m x 20m East Bamboo Sanctuary Arena at (48, -22) for Takekage
-            PlaceLandmark("BambooArena_Medallion", new Vector2(48f, -22f), assets?.StormveilTempleMedallion, 2, Vector2.zero, 1.8f);
+            PlaceFloorInlay("BambooArena_Medallion", new Vector2(48f, -22f), assets?.StormveilTempleMedallion, 6, 1.8f);
             Vector2[] bambooBorder =
             {
                 new Vector2(38f, -13f), new Vector2(44f, -13f), new Vector2(52f, -13f), new Vector2(58f, -13f),
@@ -498,9 +503,9 @@ namespace Eldoria.AI.Dungeon
                 new Vector2(38f, -31f), new Vector2(58f, -31f)
             };
             for (int i = 0; i < bambooBorder.Length; i++)
-                PlaceLandmark($"BambooArena_Stalk_{i}", bambooBorder[i], assets?.StormveilBambooStalk, 6, new Vector2(1.2f, 0.9f), 1.5f);
-            PlaceLandmark("BambooArena_Guardian_NW", new Vector2(41.5f, -15.5f), assets?.StormveilMossySamuraiStatue, 6, new Vector2(1.2f, 0.9f), 1.35f);
-            PlaceLandmark("BambooArena_Guardian_NE", new Vector2(54.5f, -15.5f), assets?.StormveilMossyFrogStatue, 6, new Vector2(1.2f, 0.9f), 1.35f);
+                PlaceLandmark($"BambooArena_Stalk_{i}", bambooBorder[i], assets?.StormveilBambooStalk, new Vector2(0.85f, 0.85f), new Vector2(0f, -0.05f), 1.5f, -0.25f * 1.5f);
+            PlaceLandmark("BambooArena_Guardian_NW", new Vector2(41.5f, -15.5f), assets?.StormveilMossySamuraiStatue, new Vector2(1.75f, 1.15f), new Vector2(0f, 0.12f), 1.35f, -0.15f * 1.35f);
+            PlaceLandmark("BambooArena_Guardian_NE", new Vector2(54.5f, -15.5f), assets?.StormveilMossyFrogStatue, new Vector2(1.75f, 1.15f), new Vector2(0f, 0.12f), 1.35f, -0.15f * 1.35f);
             PlaceBrazier("BambooArena_Brazier_SW", new Vector2(41.5f, -28.5f), assets);
             PlaceBrazier("BambooArena_Brazier_SE", new Vector2(54.5f, -28.5f), assets);
         }
@@ -511,27 +516,27 @@ namespace Eldoria.AI.Dungeon
             for (int r = 0; r < ruinCenters.Length; r++)
             {
                 Vector2 c = ruinCenters[r];
-                PlaceLandmark($"Ruins_{r}_Fountain", c + new Vector2(0f, 3.5f), assets?.StormveilWaterFountain, 5, new Vector2(2.4f, 2.2f), 1.4f);
-                PlaceLandmark($"Ruins_{r}_Arch", c + new Vector2(0f, 8.2f), assets?.StormveilStoneArch, 6, new Vector2(2.6f, 1.2f), 1.4f);
-                PlaceLandmark($"Ruins_{r}_GargoyleW", c + new Vector2(-6.0f, -3.5f), assets?.StormveilGargoyleStatue, 6, new Vector2(1.2f, 1.0f), 1.35f);
-                PlaceLandmark($"Ruins_{r}_GargoyleE", c + new Vector2(6.0f, -3.5f), assets?.StormveilGargoyleStatue, 6, new Vector2(1.2f, 1.0f), 1.35f);
+                PlaceLandmark($"Ruins_{r}_Fountain", c + new Vector2(0f, 3.5f), assets?.StormveilWaterFountain, new Vector2(2.75f, 2.35f), new Vector2(0f, 0.15f), 1.4f, -0.55f * 1.4f);
+                PlaceArchwayLandmark($"Ruins_{r}_Arch", c + new Vector2(0f, 8.2f), assets?.StormveilStoneArch, 1.12f, new Vector2(0.65f, 0.90f), -0.18f, 1.4f, -0.25f * 1.4f);
+                PlaceLandmark($"Ruins_{r}_GargoyleW", c + new Vector2(-6.0f, -3.5f), assets?.StormveilGargoyleStatue, new Vector2(1.65f, 1.15f), new Vector2(0f, 0.08f), 1.35f, -0.20f * 1.35f);
+                PlaceLandmark($"Ruins_{r}_GargoyleE", c + new Vector2(6.0f, -3.5f), assets?.StormveilGargoyleStatue, new Vector2(1.65f, 1.15f), new Vector2(0f, 0.08f), 1.35f, -0.20f * 1.35f);
 
                 Vector2[] pillars = { new Vector2(-6.5f, 4.5f), new Vector2(6.5f, 4.5f), new Vector2(-6.5f, 0f), new Vector2(6.5f, 0f) };
                 for (int p = 0; p < pillars.Length; p++)
-                    PlaceLandmark($"Ruins_{r}_Pillar_{p}", c + pillars[p], assets?.StormveilTemplePillar, 6, new Vector2(0.8f, 0.8f), 1.35f);
+                    PlaceLandmark($"Ruins_{r}_Pillar_{p}", c + pillars[p], assets?.StormveilTemplePillar, new Vector2(0.95f, 1.05f), new Vector2(0f, -0.05f), 1.35f, -0.35f * 1.35f);
             }
         }
 
         private void BuildNorthGrandTempleArena(M2VisualAssets assets)
         {
-            // Carved Stone Staircase at South Temple Entrance + Grand Temple Facade at North Crown
-            PlaceLandmark("Temple_SouthStairs", new Vector2(0f, 23.5f), assets?.StormveilTempleStairs, 2, Vector2.zero, 2.2f);
-            PlaceLandmark("Temple_GrandFacade", new Vector2(0f, 54.5f), assets?.StormveilTempleFacade, 6, new Vector2(9.0f, 3.0f), 2.1f);
+            // Carved Stone Staircase & Medallions sit flat on Ground layer beneath players; Facade sits at north crown
+            PlaceFloorInlay("Temple_SouthStairs", new Vector2(0f, 23.5f), assets?.StormveilTempleStairs, 6, 2.2f);
+            PlaceLandmark("Temple_GrandFacade", new Vector2(0f, 54.5f), assets?.StormveilTempleFacade, new Vector2(8.60f, 2.80f), new Vector2(0f, 0.45f), 2.1f, -0.30f * 2.1f);
 
             // Sun-Medallion Stone Floor Inlays across the 38x28 Boss Plaza
             Vector2[] medallions = { new Vector2(0f, 38f), new Vector2(-10f, 38f), new Vector2(10f, 38f) };
             for (int i = 0; i < medallions.Length; i++)
-                PlaceLandmark($"Temple_Medallion_{i}", medallions[i], assets?.StormveilTempleMedallion, 2, Vector2.zero, 1.65f);
+                PlaceFloorInlay($"Temple_Medallion_{i}", medallions[i], assets?.StormveilTempleMedallion, 6, 1.65f);
 
             // Pillars, Gargoyle Guardians, Flags & Braziers lining Boss Arena perimeter
             Vector2[] templePillars =
@@ -541,10 +546,10 @@ namespace Eldoria.AI.Dungeon
                 new Vector2(-16f, 48f), new Vector2(16f, 48f)
             };
             for (int i = 0; i < templePillars.Length; i++)
-                PlaceLandmark($"Temple_Pillar_{i}", templePillars[i], assets?.StormveilTemplePillar, 6, new Vector2(0.9f, 0.9f), 1.5f);
+                PlaceLandmark($"Temple_Pillar_{i}", templePillars[i], assets?.StormveilTemplePillar, new Vector2(0.95f, 1.05f), new Vector2(0f, -0.05f), 1.5f, -0.35f * 1.5f);
 
-            PlaceLandmark("Temple_Gargoyle_SW", new Vector2(-5.5f, 26.0f), assets?.StormveilGargoyleStatue, 6, new Vector2(1.3f, 1.0f), 1.45f);
-            PlaceLandmark("Temple_Gargoyle_SE", new Vector2(5.5f, 26.0f), assets?.StormveilGargoyleStatue, 6, new Vector2(1.3f, 1.0f), 1.45f);
+            PlaceLandmark("Temple_Gargoyle_SW", new Vector2(-5.5f, 26.0f), assets?.StormveilGargoyleStatue, new Vector2(1.65f, 1.15f), new Vector2(0f, 0.08f), 1.45f, -0.20f * 1.45f);
+            PlaceLandmark("Temple_Gargoyle_SE", new Vector2(5.5f, 26.0f), assets?.StormveilGargoyleStatue, new Vector2(1.65f, 1.15f), new Vector2(0f, 0.08f), 1.45f, -0.20f * 1.45f);
 
             Vector2[] arenaBraziers =
             {
@@ -556,8 +561,8 @@ namespace Eldoria.AI.Dungeon
 
             if (assets != null && assets.StormveilGreenFlagFrames != null && assets.StormveilGreenFlagFrames.Length > 0)
             {
-                PlaceLoopAnim("Temple_Flag_W", new Vector2(-7.2f, 51f), assets.StormveilGreenFlagFrames, 7f, 6, 1.5f);
-                PlaceLoopAnim("Temple_Flag_E", new Vector2(7.2f, 51f), assets.StormveilGreenFlagFrames, 7f, 6, 1.5f);
+                PlaceYSortLoopAnim("Temple_Flag_W", new Vector2(-7.2f, 51f), assets.StormveilGreenFlagFrames, 7f, 1.5f, -0.25f);
+                PlaceYSortLoopAnim("Temple_Flag_E", new Vector2(7.2f, 51f), assets.StormveilGreenFlagFrames, 7f, 1.5f, -0.25f);
             }
         }
 
@@ -1050,6 +1055,16 @@ namespace Eldoria.AI.Dungeon
             shrineGo.transform.SetParent(realmRoot.transform, false);
             shrineGo.transform.position = pos;
             shrineGo.AddComponent<EmberShrineCheckpoint>().Configure(useStatue: false);
+
+            var solidColGo = new GameObject($"{name}_SolidCollider");
+            solidColGo.transform.SetParent(shrineGo.transform, false);
+            solidColGo.transform.localPosition = Vector3.zero;
+            int obsLayer = PhysicsLayers.ObstacleLayer;
+            if (obsLayer >= 0) solidColGo.layer = obsLayer;
+            var box = solidColGo.AddComponent<BoxCollider2D>();
+            box.isTrigger = false;
+            box.size = new Vector2(0.9f, 0.75f);
+            box.offset = new Vector2(0f, -0.1f);
         }
 
         private void CreateEmberNode(string name, Vector2 pos)
@@ -1088,54 +1103,56 @@ namespace Eldoria.AI.Dungeon
                     pedGo.transform.position = center + new Vector2(sides[i], -0.2f);
                     var psr = pedGo.AddComponent<SpriteRenderer>();
                     psr.sprite = pedSp;
-                    M2VisualHelper.ApplySpriteSorting(psr, 4);
+                    M2VisualHelper.AttachYSort(pedGo, psr, isStatic: true, footOffsetY: -0.20f);
+                    int obsLayer = PhysicsLayers.ObstacleLayer;
+                    if (obsLayer >= 0) pedGo.layer = obsLayer;
+                    var pBox = pedGo.AddComponent<BoxCollider2D>();
+                    pBox.isTrigger = false;
+                    pBox.size = new Vector2(0.85f, 0.75f);
+                    pBox.offset = new Vector2(0f, -0.05f);
                 }
                 if (flagFrames != null && flagFrames.Length > 0)
-                    PlaceLoopAnim($"StormveilPortal_Flag_{i}", center + new Vector2(sides[i], 0.45f), flagFrames, 7f, 5, 1.15f);
+                    PlaceYSortLoopAnim($"StormveilPortal_Flag_{i}", center + new Vector2(sides[i], 0.45f), flagFrames, 7f, 1.15f, -0.85f, orderBias: 20);
             }
         }
 
-        private void PlaceLandmark(string name, Vector2 pos, Sprite sprite, int sortingOrder, Vector2 colliderSize, float scale = 1f)
-        {
-            if (sprite == null) return;
-            var go = new GameObject(name);
-            go.transform.SetParent(realmRoot.transform, false);
-            go.transform.position = pos;
-            go.transform.localScale = Vector3.one * scale;
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sprite;
-            M2VisualHelper.ApplySpriteSorting(sr, sortingOrder);
+        private void PlaceFloorInlay(string name, Vector2 pos, Sprite sprite, int groundOrder, float scale = 1f)
+            => M2VisualHelper.PlaceFloorInlay(realmRoot.transform, name, pos, sprite, groundOrder, scale);
 
-            if (colliderSize.x > 0.05f && colliderSize.y > 0.05f)
-            {
-                int obs = PhysicsLayers.ObstacleLayer;
-                if (obs >= 0) go.layer = obs;
-                var box = go.AddComponent<BoxCollider2D>();
-                box.size = colliderSize / Mathf.Max(0.1f, scale);
-            }
-        }
+        private void PlaceLandmark(string name, Vector2 pos, Sprite sprite, Vector2 localColliderSize, Vector2 localColliderOffset, float scale = 1f, float footOffsetY = 0f)
+            => M2VisualHelper.PlaceLandmark(realmRoot.transform, name, pos, sprite, localColliderSize, localColliderOffset, scale, footOffsetY);
+
+        private void PlaceArchwayLandmark(
+            string name,
+            Vector2 pos,
+            Sprite sprite,
+            float localPostHalfSpanX,
+            Vector2 localPostSize,
+            float localPostOffsetY,
+            float scale = 1f,
+            float footOffsetY = 0f)
+            => M2VisualHelper.PlaceArchwayLandmark(realmRoot.transform, name, pos, sprite, localPostHalfSpanX, localPostSize, localPostOffsetY, scale, footOffsetY);
 
         private void PlaceBrazier(string name, Vector2 pos, M2VisualAssets assets)
         {
             if (assets == null || assets.FireBrazierMedFrames == null || assets.FireBrazierMedFrames.Length == 0)
                 return;
-            PlaceLoopAnim(name, pos, assets.FireBrazierMedFrames, 8f, 5, 0.78f);
+            GameObject brazierGo = PlaceYSortLoopAnim(name, pos, assets.FireBrazierMedFrames, 8f, 0.78f, -0.20f);
+            if (brazierGo != null)
+            {
+                int obs = PhysicsLayers.ObstacleLayer;
+                if (obs >= 0) brazierGo.layer = obs;
+                var col = brazierGo.AddComponent<CircleCollider2D>();
+                col.isTrigger = false;
+                col.radius = 0.55f;
+            }
         }
 
-        private void PlaceLoopAnim(string name, Vector2 pos, Sprite[] frames, float fps, int sortingOrder, float scale)
-        {
-            if (frames == null || frames.Length == 0) return;
-            var go = new GameObject(name);
-            go.transform.SetParent(realmRoot.transform, false);
-            go.transform.position = pos;
-            go.transform.localScale = Vector3.one * scale;
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = frames[0];
-            M2VisualHelper.ApplySpriteSorting(sr, sortingOrder);
-            var anim = go.AddComponent<M2SpriteAnimator2D>();
-            anim.Bind(sr);
-            anim.PlayLoop(frames, fps);
-        }
+        private void PlaceGroundLoopAnim(string name, Vector2 pos, Sprite[] frames, float fps, int groundOrder, float scale)
+            => M2VisualHelper.PlaceGroundLoopAnim(realmRoot.transform, name, pos, frames, fps, groundOrder, scale);
+
+        private GameObject PlaceYSortLoopAnim(string name, Vector2 pos, Sprite[] frames, float fps, float scale, float footOffsetY = 0f, int orderBias = 0)
+            => M2VisualHelper.PlaceYSortLoopAnim(realmRoot.transform, name, pos, frames, fps, scale, footOffsetY, orderBias);
 
         private static Tilemap CreateTilemapLayer(Transform parent, string name, int sortingLayerId, int sortingOrder, bool addCollider)
         {

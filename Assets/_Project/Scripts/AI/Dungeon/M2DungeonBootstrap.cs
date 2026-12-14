@@ -182,6 +182,12 @@ namespace Eldoria.AI.Dungeon
                 if (playerInstance.GetComponent<PlayerProgression>() == null) playerInstance.AddComponent<PlayerProgression>();
                 if (playerInstance.GetComponent<EquipmentStatBridge>() == null) playerInstance.AddComponent<EquipmentStatBridge>();
 
+                M2VisualHelper.AttachYSort(
+                    playerInstance,
+                    playerInstance.GetComponentInChildren<SpriteRenderer>(),
+                    isStatic: false,
+                    footOffsetY: -0.35f);
+
                 DungeonRunManager.Active?.BindPlayer(playerCombatant);
             }
         }

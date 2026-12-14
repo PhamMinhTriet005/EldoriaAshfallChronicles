@@ -125,7 +125,12 @@ namespace Eldoria.AI
             motor = GetComponent<KinematicMotor2D>();
             seeker = GetComponent<Seeker>();
             spriteRenderer = GetComponentInChildren<SpriteRenderer>();
-            if (spriteRenderer != null) baseColor = spriteRenderer.color;
+            if (spriteRenderer != null)
+            {
+                baseColor = spriteRenderer.color;
+                if (!(this is CrimsonShogunAI))
+                    M2VisualHelper.AttachYSort(gameObject, spriteRenderer, isStatic: false, footOffsetY: -0.30f);
+            }
 
             int enemyLayer = PhysicsLayers.EnemyLayer;
             if (enemyLayer >= 0) gameObject.layer = enemyLayer;

@@ -129,7 +129,7 @@ namespace Eldoria.AI.Dungeon
             anvilSr.sprite = anvilSp;
             if (ItemCatalogSpriteLookup("EmberAnvil") == null)
                 anvilSr.color = new Color(0.55f, 0.42f, 0.30f, 1f);
-            M2VisualHelper.ApplySpriteSorting(anvilSr, 4);
+            M2VisualHelper.AttachYSort(anvilGo, anvilSr, isStatic: true, footOffsetY: -0.20f);
             AddSolidBoxCollider(anvilGo, new Vector2(0.85f, 0.65f), new Vector2(0f, -0.05f));
         }
 
@@ -141,13 +141,13 @@ namespace Eldoria.AI.Dungeon
             HubGrid = gridGo.AddComponent<Grid>();
             HubGrid.cellSize = new Vector3(1f, 1f, 0f);
 
-            int groundLayerId = SortingLayer.NameToID("Ground");
+            int groundLayerId = M2VisualHelper.GroundSortingLayerId;
             Tilemap groundMap = CreateTilemapLayer(gridGo.transform, "Ground", groundLayerId, 0, addCollider: false);
             Tilemap bossGroundMap = CreateTilemapLayer(gridGo.transform, "Ground_Boss", groundLayerId, 1, addCollider: false);
             Tilemap waterMap = CreateTilemapLayer(gridGo.transform, "Water", groundLayerId, 2, addCollider: true);
-            Tilemap detailMap = CreateTilemapLayer(gridGo.transform, "FloorDetails", groundLayerId, 3, addCollider: false);
-            int playerLayerId = SortingLayer.NameToID("Player");
-            Tilemap collisionMap = CreateTilemapLayer(gridGo.transform, "Collision", playerLayerId != 0 ? playerLayerId : groundLayerId, 2, addCollider: true);
+            Tilemap detailMap = CreateTilemapLayer(gridGo.transform, "FloorDetails", groundLayerId, 5, addCollider: false);
+            int walkInFrontLayerId = M2VisualHelper.WalkInFrontSortingLayerId;
+            Tilemap collisionMap = CreateTilemapLayer(gridGo.transform, "Collision", walkInFrontLayerId != 0 ? walkInFrontLayerId : groundLayerId, 0, addCollider: true);
 
             bool[,] roadMask = new bool[MapWidth, MapHeight];
             bool[,] stoneMask = new bool[MapWidth, MapHeight];
@@ -227,21 +227,24 @@ namespace Eldoria.AI.Dungeon
         {
             if (assets == null) return;
 
-            PlaceLandmark("Hub_CentralMedallion", new Vector2(0f, -1.8f), assets.StormveilTempleMedallion, 2, Vector2.zero, 1.85f);
-            PlaceLandmark("Hub_CentralFountain", new Vector2(0f, 1.5f), assets.StormveilWaterFountain, 5, new Vector2(2.0f, 1.6f), 1.35f);
-            PlaceLandmark("Hub_NorthToriiGate", new Vector2(0f, 5.8f), assets.StormveilToriiGate, 6, Vector2.zero, 1.85f);
+            // Flat floor medallion inlays render on Ground layer strictly beneath players
+            PlaceFloorInlay("Hub_CentralMedallion", new Vector2(0f, -1.8f), assets.StormveilTempleMedallion, 6, 1.85f);
 
-            // Courtyard Buildings framing the East & West Wings
-            PlaceLandmark("Hub_CrimsonDojo", new Vector2(-13.2f, -2.2f), assets.StormveilCrimsonDojo, 6, new Vector2(3.4f, 1.7f), 1.5f);
-            PlaceLandmark("Hub_TealShrine", new Vector2(13.2f, -2.2f), assets.StormveilTealShrine, 6, new Vector2(2.6f, 1.7f), 1.5f);
-            PlaceLandmark("Hub_SlateHouse", new Vector2(-12.2f, 8.6f), assets.StormveilSlateHouse, 6, new Vector2(3.4f, 1.7f), 1.5f);
-            PlaceLandmark("Hub_Watchtower", new Vector2(12.2f, 8.6f), assets.StormveilWatchtower, 6, new Vector2(2.4f, 1.8f), 1.5f);
+            // Solid Y-sorted Fountain & Open-Passage Torii Gate
+            PlaceLandmark("Hub_CentralFountain", new Vector2(0f, 1.5f), assets.StormveilWaterFountain, new Vector2(2.75f, 2.35f), new Vector2(0f, 0.15f), 1.35f, -0.55f * 1.35f);
+            PlaceArchwayLandmark("Hub_NorthToriiGate", new Vector2(0f, 5.8f), assets.StormveilToriiGate, 1.08f, new Vector2(0.52f, 0.65f), -0.10f, 1.85f, -0.15f * 1.85f);
 
-            // Ornate Guardians & Pillars around Central Plaza
-            PlaceLandmark("Hub_SamuraiStatue_W", new Vector2(-5.4f, -4.8f), assets.StormveilMossySamuraiStatue, 5, new Vector2(1.2f, 0.9f), 1.3f);
-            PlaceLandmark("Hub_FrogStatue_E", new Vector2(5.4f, -4.8f), assets.StormveilMossyFrogStatue, 5, new Vector2(1.2f, 0.9f), 1.3f);
-            PlaceLandmark("Hub_Pillar_NW", new Vector2(-5.4f, 4.2f), assets.StormveilTemplePillar, 6, new Vector2(0.8f, 0.8f), 1.3f);
-            PlaceLandmark("Hub_Pillar_NE", new Vector2(5.4f, 4.2f), assets.StormveilTemplePillar, 6, new Vector2(0.8f, 0.8f), 1.3f);
+            // Courtyard Buildings framing the East & West Wings (full base footprints, overhanging roofs Y-sorted)
+            PlaceLandmark("Hub_CrimsonDojo", new Vector2(-13.2f, -2.2f), assets.StormveilCrimsonDojo, new Vector2(3.75f, 1.85f), new Vector2(0f, 0.35f), 1.5f, -0.20f * 1.5f);
+            PlaceLandmark("Hub_TealShrine", new Vector2(13.2f, -2.2f), assets.StormveilTealShrine, new Vector2(2.80f, 1.85f), new Vector2(0f, 0.35f), 1.5f, -0.20f * 1.5f);
+            PlaceLandmark("Hub_SlateHouse", new Vector2(-12.2f, 8.6f), assets.StormveilSlateHouse, new Vector2(3.75f, 1.85f), new Vector2(0f, 0.35f), 1.5f, -0.20f * 1.5f);
+            PlaceLandmark("Hub_Watchtower", new Vector2(12.2f, 8.6f), assets.StormveilWatchtower, new Vector2(2.55f, 1.95f), new Vector2(0f, 0.15f), 1.5f, -0.35f * 1.5f);
+
+            // Ornate Guardians & Stone Pillars around Central Plaza (full pedestal colliders + Y-depth sorting)
+            PlaceLandmark("Hub_SamuraiStatue_W", new Vector2(-5.4f, -4.8f), assets.StormveilMossySamuraiStatue, new Vector2(1.75f, 1.15f), new Vector2(0f, 0.12f), 1.3f, -0.15f * 1.3f);
+            PlaceLandmark("Hub_FrogStatue_E", new Vector2(5.4f, -4.8f), assets.StormveilMossyFrogStatue, new Vector2(1.75f, 1.15f), new Vector2(0f, 0.12f), 1.3f, -0.15f * 1.3f);
+            PlaceLandmark("Hub_Pillar_NW", new Vector2(-5.4f, 4.2f), assets.StormveilTemplePillar, new Vector2(0.95f, 1.05f), new Vector2(0f, -0.05f), 1.3f, -0.35f * 1.3f);
+            PlaceLandmark("Hub_Pillar_NE", new Vector2(5.4f, 4.2f), assets.StormveilTemplePillar, new Vector2(0.95f, 1.05f), new Vector2(0f, -0.05f), 1.3f, -0.35f * 1.3f);
 
             // Corner Sakura & Emerald Trees
             Vector2[] treeSpots =
@@ -253,13 +256,13 @@ namespace Eldoria.AI.Dungeon
             for (int i = 0; i < treeSpots.Length; i++)
             {
                 Sprite treeSp = (i % 2 == 0) ? assets.StormveilSakuraCluster : assets.StormveilEmeraldCluster;
-                PlaceLandmark($"Hub_Tree_{i}", treeSpots[i], treeSp, 6, new Vector2(1.4f, 0.9f), 1.35f);
+                PlaceLandmark($"Hub_Tree_{i}", treeSpots[i], treeSp, new Vector2(3.10f, 1.15f), new Vector2(0f, -0.05f), 1.35f, -0.25f * 1.35f);
             }
 
             if (assets.StormveilWaterRippleFrames != null && assets.StormveilWaterRippleFrames.Length > 0)
             {
-                PlaceLoopAnim("Hub_KoiRipple_W", new Vector2(-12.5f, -8.5f), assets.StormveilWaterRippleFrames, 6f, 3, 1.15f);
-                PlaceLoopAnim("Hub_KoiRipple_E", new Vector2(12.5f, -8.5f), assets.StormveilWaterRippleFrames, 6f, 3, 1.15f);
+                PlaceGroundLoopAnim("Hub_KoiRipple_W", new Vector2(-12.5f, -8.5f), assets.StormveilWaterRippleFrames, 6f, 3, 1.15f);
+                PlaceGroundLoopAnim("Hub_KoiRipple_E", new Vector2(12.5f, -8.5f), assets.StormveilWaterRippleFrames, 6f, 3, 1.15f);
             }
         }
 
@@ -289,11 +292,11 @@ namespace Eldoria.AI.Dungeon
                 var pedSr = pedGo.AddComponent<SpriteRenderer>();
                 pedSr.sprite = pedSp;
                 if (pedestalSprite == null) pedSr.color = new Color(0.28f, 0.30f, 0.36f, 1f);
-                M2VisualHelper.ApplySpriteSorting(pedSr, 4);
+                M2VisualHelper.AttachYSort(pedGo, pedSr, isStatic: true, footOffsetY: -0.20f);
                 AddSolidBoxCollider(pedGo, new Vector2(0.85f, 0.75f), new Vector2(0f, -0.05f));
 
                 if (flagFrames != null && flagFrames.Length > 0)
-                    PlaceLoopAnim($"{name}_Flag_{i}", center + new Vector2(sideOffsets[i], 0.4f), flagFrames, 7f, 5, 1.0f);
+                    PlaceYSortLoopAnim($"{name}_Flag_{i}", center + new Vector2(sideOffsets[i], 0.4f), flagFrames, 7f, 1.0f, -0.85f, orderBias: 20);
             }
 
             var fireGo = new GameObject($"{name}_Brazier");
@@ -314,7 +317,7 @@ namespace Eldoria.AI.Dungeon
                 fireSr.sprite = CreateFallbackFloorSprite();
                 fireSr.color = tint;
             }
-            M2VisualHelper.ApplySpriteSorting(fireSr, 5);
+            M2VisualHelper.AttachYSort(fireGo, fireSr, isStatic: true, footOffsetY: -0.20f);
 
             int obsLayer = PhysicsLayers.ObstacleLayer;
             if (obsLayer >= 0) fireGo.layer = obsLayer;
@@ -323,40 +326,28 @@ namespace Eldoria.AI.Dungeon
             fireCol.radius = 0.55f;
         }
 
-        private void PlaceLandmark(string name, Vector2 pos, Sprite sprite, int sortingOrder, Vector2 colliderSize, float scale = 1f)
-        {
-            if (sprite == null) return;
-            var go = new GameObject(name);
-            go.transform.SetParent(hubRoot.transform, false);
-            go.transform.position = pos;
-            go.transform.localScale = Vector3.one * scale;
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sprite;
-            M2VisualHelper.ApplySpriteSorting(sr, sortingOrder);
+        private void PlaceFloorInlay(string name, Vector2 pos, Sprite sprite, int groundOrder, float scale = 1f)
+            => M2VisualHelper.PlaceFloorInlay(hubRoot.transform, name, pos, sprite, groundOrder, scale);
 
-            if (colliderSize.x > 0.05f && colliderSize.y > 0.05f)
-            {
-                int obs = PhysicsLayers.ObstacleLayer;
-                if (obs >= 0) go.layer = obs;
-                var box = go.AddComponent<BoxCollider2D>();
-                box.size = colliderSize / Mathf.Max(0.1f, scale);
-            }
-        }
+        private void PlaceLandmark(string name, Vector2 pos, Sprite sprite, Vector2 localColliderSize, Vector2 localColliderOffset, float scale = 1f, float footOffsetY = 0f)
+            => M2VisualHelper.PlaceLandmark(hubRoot.transform, name, pos, sprite, localColliderSize, localColliderOffset, scale, footOffsetY);
 
-        private void PlaceLoopAnim(string name, Vector2 pos, Sprite[] frames, float fps, int sortingOrder, float scale)
-        {
-            if (frames == null || frames.Length == 0) return;
-            var go = new GameObject(name);
-            go.transform.SetParent(hubRoot.transform, false);
-            go.transform.position = pos;
-            go.transform.localScale = Vector3.one * scale;
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = frames[0];
-            M2VisualHelper.ApplySpriteSorting(sr, sortingOrder);
-            var anim = go.AddComponent<M2SpriteAnimator2D>();
-            anim.Bind(sr);
-            anim.PlayLoop(frames, fps);
-        }
+        private void PlaceArchwayLandmark(
+            string name,
+            Vector2 pos,
+            Sprite sprite,
+            float localPostHalfSpanX,
+            Vector2 localPostSize,
+            float localPostOffsetY,
+            float scale = 1f,
+            float footOffsetY = 0f)
+            => M2VisualHelper.PlaceArchwayLandmark(hubRoot.transform, name, pos, sprite, localPostHalfSpanX, localPostSize, localPostOffsetY, scale, footOffsetY);
+
+        private void PlaceGroundLoopAnim(string name, Vector2 pos, Sprite[] frames, float fps, int groundOrder, float scale)
+            => M2VisualHelper.PlaceGroundLoopAnim(hubRoot.transform, name, pos, frames, fps, groundOrder, scale);
+
+        private void PlaceYSortLoopAnim(string name, Vector2 pos, Sprite[] frames, float fps, float scale, float footOffsetY = 0f, int orderBias = 0)
+            => M2VisualHelper.PlaceYSortLoopAnim(hubRoot.transform, name, pos, frames, fps, scale, footOffsetY, orderBias);
 
         private static Tilemap CreateTilemapLayer(Transform parent, string name, int sortingLayerId, int sortingOrder, bool addCollider)
         {

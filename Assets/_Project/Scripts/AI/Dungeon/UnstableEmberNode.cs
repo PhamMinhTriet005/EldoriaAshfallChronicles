@@ -55,7 +55,7 @@ namespace Eldoria.AI.Dungeon
                 UsesRealIconArt = false;
             }
 
-            M2VisualHelper.ApplySpriteSorting(sr, 6);
+            M2VisualHelper.AttachYSort(gameObject, sr, isStatic: true, footOffsetY: -0.20f);
             EnsureGlowHalo();
             ApplyHarvestedVisual(harvested);
         }
@@ -71,7 +71,7 @@ namespace Eldoria.AI.Dungeon
             haloRenderer = haloGo.AddComponent<SpriteRenderer>();
             haloRenderer.sprite = CreateGlowHaloSprite();
             haloRenderer.color = new Color(1f, 0.45f, 0.12f, 0.40f);
-            M2VisualHelper.ApplySpriteSorting(haloRenderer, 5);
+            M2VisualHelper.ApplyWalkInFrontSorting(haloRenderer, 1);
         }
 
         public void ApplyHarvestedVisual(bool isHarvested)

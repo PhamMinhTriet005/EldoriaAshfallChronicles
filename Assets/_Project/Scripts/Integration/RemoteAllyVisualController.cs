@@ -363,10 +363,11 @@ namespace Eldoria.Integration
 
                 if (localPlayerBodySprite != null)
                 {
-                    rig.Renderer.sortingLayerID = localPlayerBodySprite.sortingLayerID;
-                    rig.Renderer.sortingOrder = localPlayerBodySprite.sortingOrder;
                     rig.Renderer.transform.localScale = localPlayerBodySprite.transform.lossyScale;
                 }
+                int allyLayerId = M2VisualHelper.EntitySortingLayerId;
+                if (allyLayerId != 0) rig.Renderer.sortingLayerID = allyLayerId;
+                rig.Renderer.sortingOrder = YSortRenderer2D.ComputeSortOrder(curPos.y, -0.35f);
             }
 
             staleClients.Clear();
@@ -513,6 +514,7 @@ namespace Eldoria.Integration
             if (sr == null)
                 sr = visualGo.AddComponent<SpriteRenderer>();
             sr.color = new Color(0.95f, 0.98f, 1f, 0.96f);
+            M2VisualHelper.ApplySpriteSorting(sr, 0);
 
             Animator anim = visualGo.GetComponent<Animator>();
             if (anim == null)
