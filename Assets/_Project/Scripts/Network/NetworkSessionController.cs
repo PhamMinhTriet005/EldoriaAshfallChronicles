@@ -28,6 +28,8 @@ namespace Eldoria.Network
         public const ushort OfficialDedicatedPort = 7777;
         public const int MaxRelayPlayers = 4;
         private const string LastServerIpPrefKey = "Eldoria_LastServerIp";
+        private const string CustomServerIpPrefKey = "Eldoria_CustomServerIp";
+        private const string CustomServerPortPrefKey = "Eldoria_CustomServerPort";
 
         [SerializeField] private string currentAddress = DefaultAddress;
         [SerializeField] private ushort currentPort = DefaultPort;
@@ -74,7 +76,14 @@ namespace Eldoria.Network
             && !isUsingRelay
             && string.Equals(currentAddress, OfficialServerAddress, StringComparison.OrdinalIgnoreCase)
             && currentPort == OfficialServerPort;
+        public bool IsConnectedToCustomDedicatedServer =>
+            IsOnlineSessionActive
+            && !IsServer
+            && !isUsingRelay
+            && !IsConnectedToOfficialDedicatedServer;
         public static string SavedLastServerAddress => PlayerPrefs.GetString(LastServerIpPrefKey, string.Empty);
+        public static string SavedCustomServerIp => PlayerPrefs.GetString(CustomServerIpPrefKey, DefaultAddress);
+        public static ushort SavedCustomServerPort => (ushort)Mathf.Clamp(PlayerPrefs.GetInt(CustomServerPortPrefKey, DefaultPort), 1, 65535);
 
         public static bool IsDedicatedServerEnvironment
         {
@@ -140,6 +149,36 @@ namespace Eldoria.Network
             bool ok = StartClient(host, port);
             if (ok)
                 SessionStateChanged?.Invoke($"Connecting to Official Server ({host}:{port})...");
+            return ok;
+        }
+
+        public bool ConnectToCustomDedicatedServer(string rawAddress, ushort port = DefaultPort)
+        {
+            if (string.IsNullOrWhiteSpace(rawAddress))
+                return false;
+
+            string host = rawAddress.Trim();
+            ushort resolvedPort = port == 0 ? DefaultPort : port;
+
+            int colon = host.IndexOf(':');
+            if (colon > 0 && host.IndexOf(':', colon + 1) < 0 && !host.StartsWith("[", StringComparison.Ordinal))
+            {
+                string portPart = host.Substring(colon + 1).Trim();
+                host = host.Substring(0, colon).Trim();
+                if (ushort.TryParse(portPart, out ushort parsed) && parsed > 0)
+                    resolvedPort = parsed;
+            }
+
+            if (string.IsNullOrWhiteSpace(host))
+                return false;
+
+            PlayerPrefs.SetString(CustomServerIpPrefKey, host);
+            PlayerPrefs.SetInt(CustomServerPortPrefKey, resolvedPort);
+            PlayerPrefs.Save();
+
+            bool ok = StartClient(host, resolvedPort);
+            if (ok)
+                SessionStateChanged?.Invoke($"Connecting to Custom Server ({host}:{resolvedPort})...");
             return ok;
         }
 

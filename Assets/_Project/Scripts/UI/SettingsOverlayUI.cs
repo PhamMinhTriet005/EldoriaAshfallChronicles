@@ -126,6 +126,14 @@ namespace Eldoria.UI
                     tutorialOverlay = FindFirstObjectByType<TutorialOverlayUI>(FindObjectsInactive.Include);
                 if (tutorialOverlay != null && (tutorialOverlay.IsOpen || tutorialOverlay.LastClosedFrame == Time.frameCount))
                     return;
+
+                if (screenFlow != null && screenFlow.IsAnySubModalOpen && kb.escapeKey.wasPressedThisFrame)
+                {
+                    screenFlow.CloseTopSubModal();
+                    return;
+                }
+                if (screenFlow != null && screenFlow.LastSubModalClosedFrame == Time.frameCount)
+                    return;
             }
 
             if (kb.escapeKey.wasPressedThisFrame)

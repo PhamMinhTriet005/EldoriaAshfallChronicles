@@ -100,14 +100,23 @@ namespace Eldoria.UI
         [SerializeField] private Text dungeonConnectStatusLabel;
         [SerializeField] private Text dungeonConnectTitleLabel;
 
+        [Header("Custom Server IP Fallback Modal")]
+        [SerializeField] private GameObject customServerModalPanel;
+        [SerializeField] private InputField customServerIpInput;
+        [SerializeField] private InputField customServerPortInput;
+        [SerializeField] private Text customServerStatusLabel;
+        [SerializeField] private Text customServerTitleLabel;
+
         private CharacterClassType pendingClass = CharacterClassType.AshWarden;
         private FactionType pendingFaction = FactionType.AshesOrder;
         private GameScreenId currentScreen = GameScreenId.Login;
         private ZoneId pendingTargetZone = ZoneId.ForgottenCrypt;
         private ZoneId pendingModalRealmZone = ZoneId.ForgottenCrypt;
+        private ZoneId pendingOfficialFallbackZone = ZoneId.ContestedFrontier;
         private SessionLaunchMode activeLaunchMode = SessionLaunchMode.OfficialServer;
         private bool pendingClientJoin;
         private bool pendingSyncZoneToHost;
+        private bool awaitingOfficialServerFallback;
         private bool isSessionRequestInFlight;
         private bool showingSelfHostLoginPanel;
         private bool showingCreateHeroPanel;
@@ -136,6 +145,9 @@ namespace Eldoria.UI
         public SessionLaunchMode ActiveLaunchMode => activeLaunchMode;
         public bool IsShowingSelfHostLoginPanel => showingSelfHostLoginPanel;
         public bool IsTutorialSimulationActive => isTutorialSimulationActive;
+        public bool IsCustomServerModalOpen => customServerModalPanel != null && customServerModalPanel.activeSelf;
+        public bool IsAnySubModalOpen => (dungeonConnectSubPanel != null && dungeonConnectSubPanel.activeSelf) || IsCustomServerModalOpen;
+        public int LastSubModalClosedFrame { get; private set; } = -1;
 
         public void Configure(
             GameObject login,
@@ -238,6 +250,40 @@ namespace Eldoria.UI
             dungeonConnectStatusLabel = statusLabel;
             if (titleLabel != null)
                 dungeonConnectTitleLabel = titleLabel;
+        }
+
+        public void ConfigureCustomServerFallbackUi(
+            GameObject modalRoot,
+            InputField ipInput,
+            InputField portInput,
+            Text statusLabel,
+            Text titleLabel = null)
+        {
+            customServerModalPanel = modalRoot;
+            customServerIpInput = ipInput;
+            customServerPortInput = portInput;
+            customServerStatusLabel = statusLabel;
+            if (titleLabel != null)
+                customServerTitleLabel = titleLabel;
+        }
+
+        public bool CloseTopSubModal()
+        {
+            if (IsCustomServerModalOpen)
+            {
+                CloseCustomServerFallbackClicked();
+                LastSubModalClosedFrame = Time.frameCount;
+                return true;
+            }
+
+            if (dungeonConnectSubPanel != null && dungeonConnectSubPanel.activeSelf)
+            {
+                CancelDungeonConnectClicked();
+                LastSubModalClosedFrame = Time.frameCount;
+                return true;
+            }
+
+            return false;
         }
 
         public void ConfigureSelectionVisuals(
@@ -407,7 +453,9 @@ namespace Eldoria.UI
                     }
 
                     ApplySavedSelectionToAvatar();
+                    awaitingOfficialServerFallback = false;
                     SetActiveSafe(dungeonConnectSubPanel, false);
+                    SetActiveSafe(customServerModalPanel, false);
                     EnterZoneDirect(targetZone);
                     return;
                 }
@@ -416,6 +464,8 @@ namespace Eldoria.UI
                 if (nm == null || !nm.IsClient || pendingJoinTimeout <= 0f)
                 {
                     bool wasRelay = sessionController != null && sessionController.IsUsingRelay;
+                    bool shouldOfferCustomServerFallback = awaitingOfficialServerFallback;
+                    awaitingOfficialServerFallback = false;
                     pendingClientJoin = false;
                     pendingSyncZoneToHost = false;
                     sessionController?.Shutdown();
@@ -431,11 +481,26 @@ namespace Eldoria.UI
                     if (hubSubtitleLabel != null)
                         hubSubtitleLabel.text = failMsg.ToUpperInvariant();
                     NetworkPlayerAvatar.DispatchStatusBannerReceived(failMsg);
+
+                    if (shouldOfferCustomServerFallback)
+                    {
+                        OpenCustomServerFallbackModal(
+                            pendingOfficialFallbackZone,
+                            $"Could not reach server at {pendingJoinAddress}. Enter your self-hosted IP & Port below, retry Official, or switch to Solo / P2P.");
+                    }
                 }
 #else
+                bool offerFallback = awaitingOfficialServerFallback;
+                awaitingOfficialServerFallback = false;
                 pendingClientJoin = false;
                 HandleSessionStatus("Unable to connect");
                 SetDungeonConnectStatus("Unable to connect");
+                if (offerFallback)
+                {
+                    OpenCustomServerFallbackModal(
+                        pendingOfficialFallbackZone,
+                        "Unable to reach the default Official Server. Enter your self-hosted IP & Port below, or switch to Solo / P2P.");
+                }
 #endif
             }
 
@@ -486,7 +551,10 @@ namespace Eldoria.UI
             SetActiveSafe(rewardSummaryScreen, screen == GameScreenId.RewardSummary);
 
             if (screen != GameScreenId.Hub)
+            {
                 SetActiveSafe(dungeonConnectSubPanel, false);
+                SetActiveSafe(customServerModalPanel, false);
+            }
 
             if (screen == GameScreenId.Login)
             {
@@ -534,6 +602,7 @@ namespace Eldoria.UI
         public void CloseHubToWorld()
         {
             SetActiveSafe(dungeonConnectSubPanel, false);
+            SetActiveSafe(customServerModalPanel, false);
             if (currentScreen == GameScreenId.Hub)
                 ShowScreen(GameScreenId.Combat);
         }
@@ -556,6 +625,7 @@ namespace Eldoria.UI
                 SetActiveSafe(hubScreen, true);
                 SetActiveSafe(combatScreen, true);
                 SetActiveSafe(dungeonConnectSubPanel, false);
+                SetActiveSafe(customServerModalPanel, false);
                 EnsureHubOverlaySiblingOrder();
                 RefreshHubOverlayState();
             }
@@ -704,6 +774,7 @@ namespace Eldoria.UI
             showingCreateHeroPanel = false;
             pendingDeleteConfirmSlot = -1;
             SetActiveSafe(dungeonConnectSubPanel, false);
+            SetActiveSafe(customServerModalPanel, false);
             sessionController?.SignOutAccount();
             if (passwordInput != null)
                 passwordInput.text = string.Empty;
@@ -729,6 +800,7 @@ namespace Eldoria.UI
             showingCreateHeroPanel = false;
             pendingDeleteConfirmSlot = -1;
             SetActiveSafe(dungeonConnectSubPanel, false);
+            SetActiveSafe(customServerModalPanel, false);
             sessionController?.Shutdown();
 
             if (QuitApplicationOverrideForTests != null)
@@ -751,6 +823,7 @@ namespace Eldoria.UI
             CancelPendingClientJoin();
             FindFirstObjectByType<TutorialOverlayUI>(FindObjectsInactive.Include)?.Close();
             SetActiveSafe(dungeonConnectSubPanel, false);
+            SetActiveSafe(customServerModalPanel, false);
             showingSelfHostLoginPanel = false;
             isTutorialSimulationActive = true;
             activeLaunchMode = SessionLaunchMode.OfflineSolo;
@@ -779,6 +852,7 @@ namespace Eldoria.UI
             showingCreateHeroPanel = false;
             pendingDeleteConfirmSlot = -1;
             SetActiveSafe(dungeonConnectSubPanel, false);
+            SetActiveSafe(customServerModalPanel, false);
             sessionController?.Shutdown();
             ShowScreen(GameScreenId.Login);
             RefreshLoginPanels();
@@ -1498,16 +1572,18 @@ namespace Eldoria.UI
 
             CancelPendingClientJoin();
 
-            if (sessionController != null && sessionController.IsP2POrRelaySession)
+            if (sessionController != null && (sessionController.IsP2POrRelaySession || sessionController.IsConnectedToCustomDedicatedServer))
             {
                 ApplySavedSelectionToAvatar();
                 SetActiveSafe(dungeonConnectSubPanel, false);
+                SetActiveSafe(customServerModalPanel, false);
                 EnterZoneDirect(ZoneId.ContestedFrontier);
                 return;
             }
 
             if (sessionController != null && sessionController.AllowOfflineOpenMap)
             {
+                SetActiveSafe(customServerModalPanel, false);
                 OpenRealmConnectModal(
                     ZoneId.ContestedFrontier,
                     "CONTESTED FRONTIER — SELECT MODE",
@@ -1516,6 +1592,7 @@ namespace Eldoria.UI
             }
 
             SetActiveSafe(dungeonConnectSubPanel, false);
+            SetActiveSafe(customServerModalPanel, false);
 
             if (sessionController == null)
             {
@@ -1537,13 +1614,18 @@ namespace Eldoria.UI
             NetworkPlayerAvatar.DispatchStatusBannerReceived(
                 $"Connecting to Contested Frontier Server ({sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort})...");
 
+            pendingOfficialFallbackZone = ZoneId.ContestedFrontier;
+            awaitingOfficialServerFallback = true;
+
             if (!sessionController.ConnectToOfficialDedicatedServer())
             {
+                awaitingOfficialServerFallback = false;
                 sessionController.StartOfflineSandbox();
-                string err = $"Official Server offline ({sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}) — use Offline & Self-Host (P2P / Relay) on Title.";
+                string err = $"Default server ({sessionController.OfficialServerAddress}:{sessionController.OfficialServerPort}) is offline. Enter your self-hosted Server IP & Port below, or switch to Solo / P2P.";
                 if (hubSubtitleLabel != null)
-                    hubSubtitleLabel.text = err.ToUpperInvariant();
+                    hubSubtitleLabel.text = "DEFAULT SERVER OFFLINE — ENTER CUSTOM SERVER IP";
                 NetworkPlayerAvatar.DispatchStatusBannerReceived(err);
+                OpenCustomServerFallbackModal(ZoneId.ContestedFrontier, err);
                 return;
             }
 
@@ -1554,9 +1636,131 @@ namespace Eldoria.UI
             pendingJoinTimeout = 6.0f;
         }
 
+        public void OpenCustomServerFromHubClicked()
+        {
+            CancelPendingClientJoin();
+            OpenCustomServerFallbackModal(
+                ZoneId.ContestedFrontier,
+                "Enter your self-hosted dedicated Server IP & Port below, or switch to Solo / P2P.");
+        }
+
+        public void OpenCustomServerFallbackModal(ZoneId targetZone, string statusMessage)
+        {
+            pendingOfficialFallbackZone = targetZone;
+            if (currentScreen != GameScreenId.Hub)
+            {
+                currentScreen = GameScreenId.Hub;
+                SetActiveSafe(hubScreen, true);
+                SetActiveSafe(combatScreen, true);
+                EnsureHubOverlaySiblingOrder();
+                RefreshHubOverlayState();
+            }
+
+            SetActiveSafe(dungeonConnectSubPanel, false);
+
+            if (customServerTitleLabel != null)
+                customServerTitleLabel.text = $"{ZoneRouter.GetDisplayName(targetZone).ToUpperInvariant()} — CUSTOM SERVER IP";
+            if (customServerIpInput != null && string.IsNullOrWhiteSpace(customServerIpInput.text))
+                customServerIpInput.text = NetworkSessionController.SavedCustomServerIp;
+            if (customServerPortInput != null && string.IsNullOrWhiteSpace(customServerPortInput.text))
+                customServerPortInput.text = NetworkSessionController.SavedCustomServerPort.ToString();
+            SetCustomServerStatus(statusMessage);
+            SetActiveSafe(customServerModalPanel, true);
+        }
+
+        public void FillLocalhostCustomServerClicked()
+        {
+            if (customServerIpInput != null)
+                customServerIpInput.text = NetworkSessionController.DefaultAddress;
+            if (customServerPortInput != null)
+                customServerPortInput.text = NetworkSessionController.DefaultPort.ToString();
+            SetCustomServerStatus($"Filled localhost ({NetworkSessionController.DefaultAddress}:{NetworkSessionController.DefaultPort}). Click Connect to join.");
+        }
+
+        public void ConnectCustomServerClicked()
+        {
+            if (isSessionRequestInFlight)
+                return;
+
+            CancelPendingClientJoin();
+
+            string rawIp = customServerIpInput != null ? customServerIpInput.text.Trim() : string.Empty;
+            if (string.IsNullOrWhiteSpace(rawIp))
+            {
+                SetCustomServerStatus("Please enter a valid Server IP or hostname (e.g. 127.0.0.1).");
+                return;
+            }
+
+            ushort port = NetworkSessionController.DefaultPort;
+            if (customServerPortInput != null && !string.IsNullOrWhiteSpace(customServerPortInput.text))
+            {
+                if (!ushort.TryParse(customServerPortInput.text.Trim(), out ushort parsedPort) || parsedPort == 0)
+                {
+                    SetCustomServerStatus("Invalid port. Enter a number between 1 and 65535 (default: 7777).");
+                    return;
+                }
+                port = parsedPort;
+            }
+
+            if (sessionController == null)
+            {
+                SetCustomServerStatus("Session controller unavailable.");
+                return;
+            }
+
+            pendingOfficialFallbackZone = ZoneId.ContestedFrontier;
+            awaitingOfficialServerFallback = true;
+
+            if (!sessionController.ConnectToCustomDedicatedServer(rawIp, port))
+            {
+                awaitingOfficialServerFallback = false;
+                SetCustomServerStatus($"Unable to initiate connection to {rawIp}:{port}. Verify the server is running and check the address.");
+                return;
+            }
+
+            pendingTargetZone = pendingOfficialFallbackZone;
+            pendingSyncZoneToHost = false;
+            pendingClientJoin = true;
+            pendingJoinAddress = $"{sessionController.CurrentAddress}:{sessionController.CurrentPort}";
+            pendingJoinTimeout = 6.0f;
+            SetCustomServerStatus($"Connecting to {pendingJoinAddress}...");
+        }
+
+        public void RetryOfficialServerClicked()
+        {
+            SetActiveSafe(customServerModalPanel, false);
+            RequestEnterContestedFrontierFromHub();
+        }
+
+        public void SwitchToSoloOrP2PFromFallbackClicked()
+        {
+            CancelPendingClientJoin();
+            awaitingOfficialServerFallback = false;
+            SetActiveSafe(customServerModalPanel, false);
+            sessionController?.SetAllowOfflineOpenMap(true);
+            OpenRealmConnectModal(
+                pendingOfficialFallbackZone,
+                $"{ZoneRouter.GetDisplayName(pendingOfficialFallbackZone).ToUpperInvariant()} — SELECT MODE",
+                "Choose Play Solo (Offline) or Host / Join a P2P / Relay Open Map.");
+        }
+
+        public void CloseCustomServerFallbackClicked()
+        {
+            CancelPendingClientJoin();
+            awaitingOfficialServerFallback = false;
+            SetActiveSafe(customServerModalPanel, false);
+        }
+
+        private void SetCustomServerStatus(string msg)
+        {
+            if (customServerStatusLabel != null)
+                customServerStatusLabel.text = msg ?? string.Empty;
+        }
+
         private void CancelPendingClientJoin()
         {
             pendingSyncZoneToHost = false;
+            awaitingOfficialServerFallback = false;
             if (!pendingClientJoin)
                 return;
 
@@ -1670,6 +1874,7 @@ namespace Eldoria.UI
             showingCreateHeroPanel = false;
             pendingDeleteConfirmSlot = -1;
             SetActiveSafe(dungeonConnectSubPanel, false);
+            SetActiveSafe(customServerModalPanel, false);
             sessionController?.Shutdown();
             ShowScreen(GameScreenId.Login);
             RefreshLoginPanels();

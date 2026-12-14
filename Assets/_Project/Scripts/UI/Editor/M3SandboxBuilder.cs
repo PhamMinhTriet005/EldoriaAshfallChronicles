@@ -591,7 +591,7 @@ namespace Eldoria.UI.Editor
             Sprite emberSprite = LoadFirstSprite("Assets/_Project/Art/Items/World/UnstableEmber.png");
 
             // Realm Hero Card 1: Forgotten Crypt (opens Offline / Self-Hosted P2P mode selector)
-            GameObject cryptCard = CreateRectPanel(card, "Btn_Crypt", new Color(0.14f, 0.09f, 0.09f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-188f, 38f), new Vector2(362f, 204f));
+            GameObject cryptCard = CreateRectPanel(card, "Btn_Crypt", new Color(0.14f, 0.09f, 0.09f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-188f, 52f), new Vector2(362f, 186f));
             Button cryptBtn = cryptCard.AddComponent<Button>();
             ConfigureButtonColors(cryptBtn, new Color(0.14f, 0.09f, 0.09f, 0.98f));
             AddFrameOutline(cryptCard, GoldTrim, 1.5f);
@@ -599,18 +599,18 @@ namespace Eldoria.UI.Editor
 
             if (chestSprite != null)
             {
-                GameObject cIco = CreateRectPanel(cryptCard, "Icon", Color.white, chestSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 56f), new Vector2(48f, 48f));
+                GameObject cIco = CreateRectPanel(cryptCard, "Icon", Color.white, chestSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 54f), new Vector2(46f, 46f));
                 Image ci = cIco.GetComponent<Image>();
                 ci.type = Image.Type.Simple;
                 ci.preserveAspect = true;
                 ci.raycastTarget = false;
             }
-            CreateLabel(cryptCard, "Title", "FORGOTTEN CRYPT", 17, AccentGold, boldFont, new Vector2(0f, 10f), new Vector2(330f, 26f)).raycastTarget = false;
-            CreateLabel(cryptCard, "Tag", "SOLO OFFLINE OR P2P CO-OP · 15:00 RIFT", 11, new Color(1f, 0.58f, 0.38f, 1f), boldFont, new Vector2(0f, -14f), new Vector2(330f, 18f)).raycastTarget = false;
-            CreateLabel(cryptCard, "Body", "Storm the sunken vaults, survive ancient\ntraps, and defeat Warden Malakor.", 12, TextMuted, font, new Vector2(0f, -54f), new Vector2(326f, 48f)).raycastTarget = false;
+            CreateLabel(cryptCard, "Title", "FORGOTTEN CRYPT", 17, AccentGold, boldFont, new Vector2(0f, 12f), new Vector2(330f, 26f)).raycastTarget = false;
+            CreateLabel(cryptCard, "Tag", "SOLO OFFLINE OR P2P CO-OP · 15:00 RIFT", 11, new Color(1f, 0.58f, 0.38f, 1f), boldFont, new Vector2(0f, -12f), new Vector2(330f, 18f)).raycastTarget = false;
+            CreateLabel(cryptCard, "Body", "Storm the sunken vaults, survive ancient\ntraps, and defeat Warden Malakor.", 12, TextMuted, font, new Vector2(0f, -50f), new Vector2(326f, 44f)).raycastTarget = false;
 
-            // Realm Hero Card 2: Contested Frontier (auto-joins Official Dedicated Linux Server)
-            GameObject frontCard = CreateRectPanel(card, "Btn_Frontier", new Color(0.16f, 0.08f, 0.12f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(188f, 38f), new Vector2(362f, 204f));
+            // Realm Hero Card 2: Contested Frontier (auto-joins Official Dedicated Server or opens Custom IP Fallback)
+            GameObject frontCard = CreateRectPanel(card, "Btn_Frontier", new Color(0.16f, 0.08f, 0.12f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(188f, 52f), new Vector2(362f, 186f));
             Button frontierBtn = frontCard.AddComponent<Button>();
             ConfigureButtonColors(frontierBtn, new Color(0.16f, 0.08f, 0.12f, 0.98f));
             AddFrameOutline(frontCard, GoldTrim, 1.5f);
@@ -618,17 +618,23 @@ namespace Eldoria.UI.Editor
 
             if (emberSprite != null)
             {
-                GameObject fIco = CreateRectPanel(frontCard, "Icon", Color.white, emberSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 56f), new Vector2(48f, 48f));
+                GameObject fIco = CreateRectPanel(frontCard, "Icon", Color.white, emberSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 54f), new Vector2(46f, 46f));
                 Image fi = fIco.GetComponent<Image>();
                 fi.type = Image.Type.Simple;
                 fi.preserveAspect = true;
                 fi.raycastTarget = false;
             }
-            CreateLabel(frontCard, "Title", "CONTESTED FRONTIER", 17, AccentGold, boldFont, new Vector2(0f, 10f), new Vector2(330f, 26f)).raycastTarget = false;
-            CreateLabel(frontCard, "Tag", $"DEDICATED SERVER · {NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort}", 11, new Color(0.56f, 0.84f, 1f, 1f), boldFont, new Vector2(0f, -14f), new Vector2(330f, 18f)).raycastTarget = false;
-            CreateLabel(frontCard, "Body", "Auto-joins Official Server for World Boss\nIgnis-Vahl, elites, and Faction PvP.", 12, TextMuted, font, new Vector2(0f, -54f), new Vector2(326f, 48f)).raycastTarget = false;
+            CreateLabel(frontCard, "Title", "CONTESTED FRONTIER", 17, AccentGold, boldFont, new Vector2(0f, 12f), new Vector2(330f, 26f)).raycastTarget = false;
+            CreateLabel(frontCard, "Tag", $"DEDICATED SERVER · {NetworkSessionController.OfficialDedicatedAddress}:{NetworkSessionController.OfficialDedicatedPort}", 11, new Color(0.56f, 0.84f, 1f, 1f), boldFont, new Vector2(0f, -12f), new Vector2(330f, 18f)).raycastTarget = false;
+            CreateLabel(frontCard, "Body", "Auto-joins Official Server for World Boss\nIgnis-Vahl, elites, and Faction PvP.", 12, TextMuted, font, new Vector2(0f, -50f), new Vector2(326f, 44f)).raycastTarget = false;
 
-            CreateDividerLine(card, -82f, 750f, new Color(0.45f, 0.36f, 0.18f, 0.7f));
+            Button customServerQuickBtn = CreateButton(card, "Btn_HubCustomServerIp", "Self-Host / Custom Server IP...", new Color(0.09f, 0.12f, 0.18f, 0.98f), boldFont, null, new Vector2(188f, -61f), new Vector2(362f, 28f));
+            Text csQuickTxt = customServerQuickBtn.GetComponentInChildren<Text>();
+            if (csQuickTxt != null) { csQuickTxt.fontSize = 12; csQuickTxt.color = new Color(0.62f, 0.86f, 1f, 1f); }
+            AddFrameOutline(customServerQuickBtn.gameObject, BronzeTrim, 1.1f);
+            UnityEventTools.AddVoidPersistentListener(customServerQuickBtn.onClick, flow.OpenCustomServerFromHubClicked);
+
+            CreateDividerLine(card, -85f, 750f, new Color(0.45f, 0.36f, 0.18f, 0.7f));
 
             Button ashfallBtn = CreateButton(card, "Btn_Ashfall", "The Great Ashfall", new Color(0.45f, 0.30f, 0.08f, 1f), boldFont, null, new Vector2(-190f, -132f), new Vector2(340f, 46f));
             AddFrameOutline(ashfallBtn.gameObject, BronzeTrim, 1.2f);
@@ -685,9 +691,58 @@ namespace Eldoria.UI.Editor
 
             dungeonModal.SetActive(false);
 
+            // Modal Sub-Panel for Custom / Self-Hosted Server IP Fallback (opens when Official Server is unreachable)
+            GameObject customModal = CreatePanel(panel, "SubPanel_CustomServerFallback", new Color(0f, 0f, 0f, 0.84f), null);
+            GameObject customCard = CreateAnchoredBox(customModal, "CustomServerCard", new Vector2(620f, 430f), PanelCard, null);
+            AddFrameOutline(customCard, GoldTrim, 1.8f);
+
+            Text customTitle = CreateLabel(customCard, "Title", "CONTESTED FRONTIER — CUSTOM SERVER IP", 19, AccentGold, boldFont, new Vector2(0f, 174f), new Vector2(560f, 30f));
+            CreateDividerLine(customCard, 150f, 560f, BronzeTrim);
+
+            GameObject customStatusWell = CreateRectPanel(customCard, "CustomServerStatusWell", new Color(0.05f, 0.06f, 0.09f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 108f), new Vector2(556f, 58f));
+            AddFrameOutline(customStatusWell, BronzeTrim, 1.1f);
+            Text customStatus = CreateLabel(customStatusWell, "Txt_CustomServerStatus", "Default server unreachable. Enter your self-hosted Server IP & Port below.", 12, TextLight, font, Vector2.zero, new Vector2(532f, 48f));
+            customStatus.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            Text ipHdr = CreateLabel(customCard, "Lbl_CustomServerIp", "SELF-HOST SERVER IP / HOSTNAME", 11, AccentGold, boldFont, new Vector2(-104f, 58f), new Vector2(340f, 18f));
+            ipHdr.alignment = TextAnchor.MiddleLeft;
+            Text portHdr = CreateLabel(customCard, "Lbl_CustomServerPort", "PORT", 11, AccentGold, boldFont, new Vector2(126f, 58f), new Vector2(108f, 18f));
+            portHdr.alignment = TextAnchor.MiddleLeft;
+
+            InputField customIpInput = CreateInputField(customCard, "Input_CustomServerIp", "", "e.g. 127.0.0.1 or 192.168.1.50...", font, null, new Vector2(-104f, 26f), new Vector2(340f, 40f));
+            AddFrameOutline(customIpInput.gameObject, BronzeTrim, 1.2f);
+            InputField customPortInput = CreateInputField(customCard, "Input_CustomServerPort", "", "7777", font, null, new Vector2(126f, 26f), new Vector2(108f, 40f));
+            AddFrameOutline(customPortInput.gameObject, BronzeTrim, 1.2f);
+            Button localhostBtn = CreateButton(customCard, "Btn_FillLocalhost", "127.0.0.1", BtnSecondary, boldFont, null, new Vector2(232f, 26f), new Vector2(92f, 40f));
+            Text lhTxt = localhostBtn.GetComponentInChildren<Text>();
+            if (lhTxt != null) lhTxt.fontSize = 12;
+            AddFrameOutline(localhostBtn.gameObject, BronzeTrim, 1.1f);
+            UnityEventTools.AddVoidPersistentListener(localhostBtn.onClick, flow.FillLocalhostCustomServerClicked);
+
+            Button csConnectBtn = CreateButton(customCard, "Btn_CustomServerConnect", "Connect to Server", BtnPrimary, boldFont, null, new Vector2(-140f, -38f), new Vector2(270f, 46f));
+            AddFrameOutline(csConnectBtn.gameObject, GoldTrim, 1.5f);
+            UnityEventTools.AddVoidPersistentListener(csConnectBtn.onClick, flow.ConnectCustomServerClicked);
+
+            Button csRetryBtn = CreateButton(customCard, "Btn_CustomServerRetry", "Retry Official Server", BtnSecondary, boldFont, null, new Vector2(140f, -38f), new Vector2(270f, 46f));
+            AddFrameOutline(csRetryBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(csRetryBtn.onClick, flow.RetryOfficialServerClicked);
+
+            Button csSoloBtn = CreateButton(customCard, "Btn_CustomServerSoloP2P", "Play Solo / P2P Instead", BtnPlaySolo, boldFont, null, new Vector2(-140f, -98f), new Vector2(270f, 44f));
+            AddFrameOutline(csSoloBtn.gameObject, GoldTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(csSoloBtn.onClick, flow.SwitchToSoloOrP2PFromFallbackClicked);
+
+            Button csCancelBtn = CreateButton(customCard, "Btn_CustomServerCancel", "Cancel", BtnSecondary, boldFont, null, new Vector2(140f, -98f), new Vector2(270f, 44f));
+            AddFrameOutline(csCancelBtn.gameObject, BronzeTrim, 1.2f);
+            UnityEventTools.AddVoidPersistentListener(csCancelBtn.onClick, flow.CloseCustomServerFallbackClicked);
+
+            CreateLabel(customCard, "Txt_CustomServerHint", "Tip: Launch a self-hosted Eldoria server or switch to Play Solo / P2P without an external server.", 11, TextMuted, font, new Vector2(0f, -156f), new Vector2(560f, 34f)).horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            customModal.SetActive(false);
+
             flow.ConfigureHubRestrictions(null, ashfallBtn, hubTitle, hubSub, frontierBtn);
             flow.ConfigureHostIpBanner(hostIpBar, hostIpText, copyIpLabel);
             flow.ConfigureHubDungeonUi(dungeonModal, dungeonJoinInput, dungeonStatus, dungeonModalTitle);
+            flow.ConfigureCustomServerFallbackUi(customModal, customIpInput, customPortInput, customStatus, customTitle);
             return panel;
         }
 
@@ -701,12 +756,20 @@ namespace Eldoria.UI.Editor
             GameObject panel = CreatePanel(canvas, "Screen_Combat", new Color(0.05f, 0.05f, 0.07f, 0.35f), null);
             Sprite barSprite = ResolveSolidWhiteSprite();
 
-            // Top Zone + PvP + Party Bar (aligned horizontally with Sanctuary / Settings buttons at y = -45)
-            GameObject topBar = CreateRectPanel(panel, "TopBar", new Color(0.06f, 0.07f, 0.10f, 0.94f), null, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(110f, -45f), new Vector2(880f, 42f));
+            // Top Zone + Session Mode + PvP + Party Bar (aligned horizontally with Sanctuary / Settings buttons at y = -45)
+            GameObject topBar = CreateRectPanel(panel, "TopBar", new Color(0.06f, 0.07f, 0.10f, 0.94f), null, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(45f, -45f), new Vector2(1010f, 42f));
             AddFrameOutline(topBar, BronzeTrim, 1.3f);
-            Text zoneTimer = CreateLabel(topBar, "ZoneTimer", "Forgotten Crypt | Rift: 15:00", 14, AccentGold, boldFont, new Vector2(-260f, 0f), new Vector2(330f, 28f));
-            Text pvpBadge = CreateLabel(topBar, "PvPBadge", "PvP: OFF", 13, new Color(1f, 0.55f, 0.45f, 1f), boldFont, new Vector2(-15f, 0f), new Vector2(130f, 28f));
-            Text partyRoster = CreateLabel(topBar, "PartyRoster", "Party: Solo", 13, TextLight, font, new Vector2(240f, 0f), new Vector2(350f, 34f));
+
+            GameObject sessionBadgeBgGo = CreateRectPanel(topBar, "SessionModeBadge", new Color(0.11f, 0.12f, 0.16f, 0.95f), barSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-418f, 0f), new Vector2(152f, 26f));
+            AddFrameOutline(sessionBadgeBgGo, BronzeTrim, 1f);
+            Image sessionBadgeBg = sessionBadgeBgGo.GetComponent<Image>();
+            sessionBadgeBg.raycastTarget = false;
+            Text sessionBadgeText = CreateLabel(sessionBadgeBgGo, "SessionModeText", "SOLO OFFLINE", 11, TextLight, boldFont, Vector2.zero, new Vector2(144f, 22f));
+            sessionBadgeText.raycastTarget = false;
+
+            Text zoneTimer = CreateLabel(topBar, "ZoneTimer", "Forgotten Crypt | Rift: 15:00", 14, AccentGold, boldFont, new Vector2(-178f, 0f), new Vector2(300f, 28f));
+            Text pvpBadge = CreateLabel(topBar, "PvPBadge", "PvP: OFF", 13, new Color(1f, 0.55f, 0.45f, 1f), boldFont, new Vector2(45f, 0f), new Vector2(126f, 28f));
+            Text partyRoster = CreateLabel(topBar, "PartyRoster", "Party: Solo", 13, TextLight, font, new Vector2(304f, 0f), new Vector2(370f, 34f));
 
             // Boss Bar (Top-Center below header)
             GameObject bossRoot = CreateRectPanel(panel, "BossBarRoot", new Color(0.06f, 0.07f, 0.10f, 0.95f), null, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -108f), new Vector2(760f, 64f));
@@ -975,6 +1038,7 @@ namespace Eldoria.UI.Editor
                 hpFill, hpTrail, shieldFill, emberFill, vitalsText, potionText, skillLabels,
                 zoneTimer, pvpBadge, partyRoster, bossRoot, bossHpFill, bossPoiseFill, bossTitle,
                 chatLog, chatInput, channelLabel, router, pvp, chat, settingsMgr, avatar, party);
+            hud.ConfigureSessionBadge(sessionBadgeText, sessionBadgeBg);
             hud.ConfigureChatScrollRect(chatScroll);
             hud.ConfigureBarValueLabels(hpBarValue, emberBarValue);
             hud.ConfigureSkillSlotVisuals(skillBgs, skillCdFills, skillCdTexts, skillCostTexts);

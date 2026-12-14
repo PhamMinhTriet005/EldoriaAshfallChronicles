@@ -839,5 +839,94 @@ namespace Eldoria.M3.Tests
                 Object.DestroyImmediate(rootGo);
             }
         }
+
+        [Test]
+        public void ScreenFlowController_OfficialServerFailure_OpensCustomServerIpFallbackModalAndSwitchesToSoloP2P()
+        {
+            var rootGo = new GameObject("CustomServerFallbackTestRoot");
+            try
+            {
+                var nmGo = new GameObject("TestNetworkManager");
+                nmGo.transform.SetParent(rootGo.transform, false);
+                var session = nmGo.AddComponent<NetworkSessionController>();
+
+                var loginGo = new GameObject("Screen_Login");
+                loginGo.transform.SetParent(rootGo.transform, false);
+                var charSelectGo = new GameObject("Screen_CharacterSelect");
+                charSelectGo.transform.SetParent(rootGo.transform, false);
+                var hubGo = new GameObject("Screen_Hub");
+                hubGo.transform.SetParent(rootGo.transform, false);
+                var combatGo = new GameObject("Screen_Combat");
+                combatGo.transform.SetParent(rootGo.transform, false);
+                var rewardGo = new GameObject("Screen_RewardSummary");
+                rewardGo.transform.SetParent(rootGo.transform, false);
+
+                var dungeonModalGo = new GameObject("SubPanel_DungeonConnect");
+                dungeonModalGo.transform.SetParent(hubGo.transform, false);
+                dungeonModalGo.SetActive(false);
+                var dungeonJoinInput = new GameObject("Input_DungeonJoin", typeof(RectTransform), typeof(InputField)).GetComponent<InputField>();
+                dungeonJoinInput.transform.SetParent(dungeonModalGo.transform, false);
+                var dungeonStatus = new GameObject("Txt_DungeonStatus", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                dungeonStatus.transform.SetParent(dungeonModalGo.transform, false);
+                var dungeonTitle = new GameObject("Txt_DungeonTitle", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                dungeonTitle.transform.SetParent(dungeonModalGo.transform, false);
+
+                var customModalGo = new GameObject("SubPanel_CustomServerFallback");
+                customModalGo.transform.SetParent(hubGo.transform, false);
+                customModalGo.SetActive(false);
+                var ipInput = new GameObject("Input_CustomIp", typeof(RectTransform), typeof(InputField)).GetComponent<InputField>();
+                ipInput.transform.SetParent(customModalGo.transform, false);
+                var portInput = new GameObject("Input_CustomPort", typeof(RectTransform), typeof(InputField)).GetComponent<InputField>();
+                portInput.transform.SetParent(customModalGo.transform, false);
+                var statusLbl = new GameObject("Txt_CustomStatus", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                statusLbl.transform.SetParent(customModalGo.transform, false);
+                var titleLbl = new GameObject("Txt_CustomTitle", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                titleLbl.transform.SetParent(customModalGo.transform, false);
+
+                var flow = rootGo.AddComponent<ScreenFlowController>();
+                flow.Configure(loginGo, charSelectGo, hubGo, combatGo, rewardGo, session, null, null, null, null, null, null, null, null);
+                flow.ConfigureHubDungeonUi(dungeonModalGo, dungeonJoinInput, dungeonStatus, dungeonTitle);
+                flow.ConfigureCustomServerFallbackUi(customModalGo, ipInput, portInput, statusLbl, titleLbl);
+                flow.ShowScreen(GameScreenId.Hub);
+
+                // In EditMode (no active NetworkManager singleton), RequestEnterContestedFrontierFromHub fails immediately and must open Custom Server IP modal.
+                flow.RequestEnterContestedFrontierFromHub();
+                Assert.IsTrue(flow.IsCustomServerModalOpen);
+                Assert.IsTrue(flow.IsAnySubModalOpen);
+                StringAssert.Contains("CONTESTED FRONTIER", titleLbl.text);
+
+                // Quick localhost fill populates 127.0.0.1:7777
+                ipInput.text = "10.0.0.5";
+                portInput.text = "8888";
+                flow.FillLocalhostCustomServerClicked();
+                Assert.That(ipInput.text, Is.EqualTo("127.0.0.1"));
+                Assert.That(portInput.text, Is.EqualTo("7777"));
+
+                // ESC/CloseTopSubModal closes Custom Server modal cleanly
+                Assert.IsTrue(flow.CloseTopSubModal());
+                Assert.IsFalse(flow.IsCustomServerModalOpen);
+                Assert.IsFalse(flow.IsAnySubModalOpen);
+
+                // Switching to Solo / P2P from fallback unlocks offline open map and opens SubPanel_DungeonConnect
+                flow.OpenCustomServerFromHubClicked();
+                Assert.IsTrue(flow.IsCustomServerModalOpen);
+                flow.SwitchToSoloOrP2PFromFallbackClicked();
+                Assert.IsFalse(flow.IsCustomServerModalOpen);
+                Assert.IsTrue(session.AllowOfflineOpenMap);
+                Assert.IsTrue(dungeonModalGo.activeSelf);
+
+                // ConnectToCustomDedicatedServer parses host:port and persists custom endpoint even if NGO isn't active in EditMode
+                session.ConnectToCustomDedicatedServer("192.168.1.50:7788");
+                Assert.That(NetworkSessionController.SavedCustomServerIp, Is.EqualTo("192.168.1.50"));
+                Assert.That(NetworkSessionController.SavedCustomServerPort, Is.EqualTo((ushort)7788));
+            }
+            finally
+            {
+                PlayerPrefs.DeleteKey("Eldoria_CustomServerIp");
+                PlayerPrefs.DeleteKey("Eldoria_CustomServerPort");
+                PlayerPrefs.Save();
+                Object.DestroyImmediate(rootGo);
+            }
+        }
     }
 }

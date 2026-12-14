@@ -63,6 +63,8 @@ namespace Eldoria.UI
         [SerializeField] private Text zoneTimerText;
         [SerializeField] private Text pvpBadgeText;
         [SerializeField] private Text partyRosterText;
+        [SerializeField] private Text sessionModeBadgeText;
+        [SerializeField] private Image sessionModeBadgeBg;
 
         [Header("Boss Bar")]
         [SerializeField] private GameObject bossBarRoot;
@@ -97,6 +99,9 @@ namespace Eldoria.UI
         private bool wasChatFocusedLastFrame;
         private int lastSubmitFrame = -1;
         private bool pendingScrollToBottom;
+        private NetworkSessionController cachedSessionController;
+        private ScreenFlowController cachedScreenFlow;
+        private string lastSessionBadgeLabel;
 
         public ScrollRect ChatScrollRect => chatScrollRect;
 
@@ -282,6 +287,13 @@ namespace Eldoria.UI
         public void ConfigureChatScrollRect(ScrollRect scrollRect)
         {
             chatScrollRect = scrollRect;
+        }
+
+        public void ConfigureSessionBadge(Text badgeText, Image badgeBg)
+        {
+            sessionModeBadgeText = badgeText;
+            sessionModeBadgeBg = badgeBg;
+            lastSessionBadgeLabel = null;
         }
 
         private void LateUpdate()
@@ -573,6 +585,74 @@ namespace Eldoria.UI
                 else
                     pvpBadgeText.text = pvpController.IsPvPEnabled ? "PvP: ON" : "PvP: OFF";
             }
+
+            RefreshSessionBadge();
+        }
+
+        private void RefreshSessionBadge()
+        {
+            if (sessionModeBadgeText == null)
+                return;
+
+            if (cachedSessionController == null)
+                cachedSessionController = FindFirstObjectByType<NetworkSessionController>(FindObjectsInactive.Include);
+            if (cachedScreenFlow == null)
+                cachedScreenFlow = FindFirstObjectByType<ScreenFlowController>(FindObjectsInactive.Include);
+
+            string label;
+            Color bgColor;
+            Color textColor;
+
+            if (cachedScreenFlow != null && cachedScreenFlow.IsTutorialSimulationActive)
+            {
+                label = "TUTORIAL";
+                bgColor = new Color(0.24f, 0.17f, 0.06f, 0.96f);
+                textColor = new Color(0.98f, 0.80f, 0.36f, 1f);
+            }
+            else if (cachedSessionController != null && cachedSessionController.IsConnectedToOfficialDedicatedServer)
+            {
+                label = "OFFICIAL SERVER";
+                bgColor = new Color(0.08f, 0.16f, 0.24f, 0.96f);
+                textColor = new Color(0.55f, 0.86f, 1f, 1f);
+            }
+            else if (cachedSessionController != null && cachedSessionController.IsConnectedToCustomDedicatedServer)
+            {
+                label = $"CUSTOM · {cachedSessionController.CurrentAddress}";
+                bgColor = new Color(0.08f, 0.20f, 0.16f, 0.96f);
+                textColor = new Color(0.45f, 0.94f, 0.72f, 1f);
+            }
+            else if (cachedSessionController != null && cachedSessionController.IsP2POrRelaySession)
+            {
+                if (cachedSessionController.IsServer)
+                {
+                    label = string.IsNullOrEmpty(cachedSessionController.ActiveJoinCode)
+                        ? "P2P HOST"
+                        : $"HOST · {cachedSessionController.ActiveJoinCode}";
+                    bgColor = new Color(0.22f, 0.16f, 0.06f, 0.96f);
+                    textColor = new Color(0.96f, 0.80f, 0.34f, 1f);
+                }
+                else
+                {
+                    label = "P2P CO-OP";
+                    bgColor = new Color(0.10f, 0.14f, 0.24f, 0.96f);
+                    textColor = new Color(0.64f, 0.82f, 1f, 1f);
+                }
+            }
+            else
+            {
+                label = "SOLO OFFLINE";
+                bgColor = new Color(0.11f, 0.12f, 0.16f, 0.94f);
+                textColor = new Color(0.76f, 0.79f, 0.84f, 1f);
+            }
+
+            if (string.Equals(lastSessionBadgeLabel, label, System.StringComparison.Ordinal))
+                return;
+
+            lastSessionBadgeLabel = label;
+            sessionModeBadgeText.text = label;
+            sessionModeBadgeText.color = textColor;
+            if (sessionModeBadgeBg != null)
+                sessionModeBadgeBg.color = bgColor;
         }
 
         private void RefreshSkillKeyLabels()

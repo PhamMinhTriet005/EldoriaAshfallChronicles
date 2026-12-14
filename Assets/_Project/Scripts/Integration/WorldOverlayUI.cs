@@ -544,8 +544,15 @@ namespace Eldoria.Integration
         private void DrawBanner()
         {
             if (bannerTimer <= 0f || string.IsNullOrEmpty(bannerText)) return;
-            Rect bannerRect = new Rect((Screen.width - 620f) * 0.5f, 152f, 620f, 34f);
+            EnsureThemeTextures();
+            float alpha = Mathf.Clamp01(bannerTimer / 0.6f);
+            Color prev = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            Rect bannerRect = new Rect((Screen.width - 660f) * 0.5f, 148f, 660f, 36f);
             DrawObsidianBox(bannerRect, bannerText, goldBorder: true);
+            GUI.DrawTexture(new Rect(bannerRect.x + 2f, bannerRect.y + 4f, 3f, bannerRect.height - 8f), goldBorderTex);
+            GUI.DrawTexture(new Rect(bannerRect.xMax - 5f, bannerRect.y + 4f, 3f, bannerRect.height - 8f), goldBorderTex);
+            GUI.color = prev;
         }
 
         private void DrawLootPopup()
