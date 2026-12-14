@@ -147,6 +147,11 @@ namespace Eldoria.AI
         public Sprite DragonBody1Sprite;
         public Sprite DragonBody2Sprite;
         public Sprite DragonTailSprite;
+        public Sprite GreenDragonHeadSprite;
+        public Sprite GreenDragonWingSprite;
+        public Sprite GreenDragonBody1Sprite;
+        public Sprite GreenDragonBody2Sprite;
+        public Sprite GreenDragonTailSprite;
 
         [Header("Tier 1 & Tier 2 Enemy Directional Walk Sheets")]
         public ArchetypeAnimSet[] EnemyWalkAnims;

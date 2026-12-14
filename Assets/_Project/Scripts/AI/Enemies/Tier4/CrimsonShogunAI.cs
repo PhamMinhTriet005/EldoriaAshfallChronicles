@@ -55,12 +55,23 @@ namespace Eldoria.AI
 
         protected override float FacingFlipThreshold => 0.25f;
 
+        protected virtual DragonVariant RigVariant => DragonVariant.Azure;
+        protected virtual string DefaultBossName => "Ryujin, the Tempest Dragon";
+        protected virtual string Phase1Subtitle => "Azure Tempest";
+        protected virtual string Phase2Subtitle => "Eye of the Maelstrom";
+        protected virtual string Phase2Banner => "Ryujin, the Tempest Dragon awakens the Eye of the Maelstrom!";
+        protected virtual string PrimaryCleaveWarning => "TEMPEST WING CLEAVE!";
+        protected virtual string WaveWarning => "BAROMETRIC CRUSH WAVE!";
+        protected virtual string DashWarning => "SKYBREAKER DIVE — EVADE!";
+        protected virtual string BarrageWarning => "STORM MAELSTROM — CROSS BARRAGE!";
+        protected virtual Color TelegraphTint => GroundTelegraph2D.WarningRed;
+
         public int Phase => phase;
         public bool IsShieldActive => false;
         public string ActiveWarningText { get; private set; }
-        public string BossName => Data != null ? Data.DisplayName : "Ryujin, the Tempest Dragon";
+        public string BossName => Data != null ? Data.DisplayName : DefaultBossName;
         public Transform Transform => transform;
-        public string StatusSubtitle => IsStaggered ? "STAGGERED (+30% DMG)" : (phase >= 2 ? "Eye of the Maelstrom" : "Crimson Tempest");
+        public string StatusSubtitle => IsStaggered ? "STAGGERED (+30% DMG)" : (phase >= 2 ? Phase2Subtitle : Phase1Subtitle);
 
         public byte CurrentAnimStateByte
         {
@@ -88,7 +99,7 @@ namespace Eldoria.AI
             if (spriteRenderer != null)
             {
                 dragonRig = gameObject.AddComponent<DragonRig2D>();
-                dragonRig.Initialize(spriteRenderer, 10);
+                dragonRig.Initialize(spriteRenderer, 10, RigVariant);
             }
 
             Damaged += OnBossDamaged;
@@ -155,12 +166,33 @@ namespace Eldoria.AI
         {
             if (phase >= 2) return;
             phase = 2;
-            ActiveWarningText = "EYE OF THE MAELSTROM — RYUJIN UNLEASHED!";
-            CombatEvents.RaiseStatusBanner("Ryujin, the Tempest Dragon awakens the Eye of the Maelstrom!");
+            ActiveWarningText = Phase2Subtitle.ToUpperInvariant();
+            CombatEvents.RaiseStatusBanner(Phase2Banner);
 
             Vector2 origin = motor != null ? motor.Position : (Vector2)transform.position;
+            OnPhase2ImpactFx(origin);
+        }
+
+        protected virtual void OnPhase2ImpactFx(Vector2 origin)
+        {
             M2VfxHelper.PlayConvergenceRune(origin, 2.2f);
             M2VfxHelper.PlayThunderStrike(origin, 2.0f);
+        }
+
+        protected virtual void OnWaveImpactFx(Vector2 curOrigin)
+        {
+            M2VfxHelper.PlayConvergenceRune(curOrigin, 2.0f);
+            for (int i = 0; i < 6; i++)
+            {
+                float ang = (60f * i) * Mathf.Deg2Rad;
+                M2VfxHelper.PlayRockSpike(curOrigin + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 3.8f, 1.35f);
+            }
+        }
+
+        protected virtual void OnBarrageImpactFx(Vector2 center)
+        {
+            M2VfxHelper.PlayThunderStrike(center, 1.75f);
+            M2VfxHelper.PlayExplosion(center, 1.35f);
         }
 
         private void UpdateBossAnimation()
@@ -209,9 +241,9 @@ namespace Eldoria.AI
             switch (skill)
             {
                 case ShogunSkillKind.TwinCrescentCleave:
-                    ActiveWarningText = "TEMPEST WING CLEAVE!";
+                    ActiveWarningText = PrimaryCleaveWarning;
                     PlayChargeAnim();
-                    activeSkillTelegraph = GroundTelegraph2D.SpawnCone(origin, dir, 6.8f, 130f, 0.75f / (AttackRateMultiplier * speedScale), GroundTelegraph2D.WarningRed, () =>
+                    activeSkillTelegraph = GroundTelegraph2D.SpawnCone(origin, dir, 6.8f, 130f, 0.75f / (AttackRateMultiplier * speedScale), TelegraphTint, () =>
                     {
                         FinishPrimaryTelegraph();
                         if (IsDead || IsStaggered) return;
@@ -227,20 +259,15 @@ namespace Eldoria.AI
 
                 case ShogunSkillKind.BarometricCrushWave:
                     waveCooldownTimer = 7.5f / speedScale;
-                    ActiveWarningText = "BAROMETRIC CRUSH WAVE!";
+                    ActiveWarningText = WaveWarning;
                     PlayChargeAnim();
-                    activeSkillTelegraph = GroundTelegraph2D.SpawnCircle(origin, 6.0f, 0.90f / (AttackRateMultiplier * speedScale), GroundTelegraph2D.WarningRed, () =>
+                    activeSkillTelegraph = GroundTelegraph2D.SpawnCircle(origin, 6.0f, 0.90f / (AttackRateMultiplier * speedScale), TelegraphTint, () =>
                     {
                         FinishPrimaryTelegraph();
                         if (IsDead || IsStaggered) return;
                         PlayAttackAnim();
                         Vector2 curOrigin = motor != null ? motor.Position : (Vector2)transform.position;
-                        M2VfxHelper.PlayConvergenceRune(curOrigin, 2.0f);
-                        for (int i = 0; i < 6; i++)
-                        {
-                            float ang = (60f * i) * Mathf.Deg2Rad;
-                            M2VfxHelper.PlayRockSpike(curOrigin + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 3.8f, 1.35f);
-                        }
+                        OnWaveImpactFx(curOrigin);
                         EnemyHitQuery2D.Circle(curOrigin, 6.0f, BuildEnemyPayload(1.45f, DamageType.Arcane, 18f), Data.KnockbackImpulse, requireLoS: true,
                             (dmg, victim) => NotifyDamageDealt(dmg, Target));
                         skillCooldownTimer = 1.85f / speedScale;
@@ -249,11 +276,11 @@ namespace Eldoria.AI
 
                 case ShogunSkillKind.IaijutsuGaleDash:
                     dashCooldownTimer = 6.5f / speedScale;
-                    ActiveWarningText = "SKYBREAKER DIVE — EVADE!";
+                    ActiveWarningText = DashWarning;
                     PlayChargeAnim();
                     float dashLen = Mathf.Clamp(Vector2.Distance(origin, targetPos) + 1.5f, 4.5f, 9.5f);
                     Vector2 dashEnd = origin + dir * dashLen;
-                    activeSkillTelegraph = GroundTelegraph2D.SpawnCircle(dashEnd, 2.6f, 0.75f / (AttackRateMultiplier * speedScale), GroundTelegraph2D.WarningRed, () =>
+                    activeSkillTelegraph = GroundTelegraph2D.SpawnCircle(dashEnd, 2.6f, 0.75f / (AttackRateMultiplier * speedScale), TelegraphTint, () =>
                     {
                         FinishPrimaryTelegraph();
                         if (IsDead || IsStaggered) return;
@@ -271,7 +298,7 @@ namespace Eldoria.AI
 
                 case ShogunSkillKind.CrimsonMaelstrom:
                     maelstromCooldownTimer = 8.5f;
-                    ActiveWarningText = "STORM MAELSTROM — CROSS BARRAGE!";
+                    ActiveWarningText = BarrageWarning;
                     PlayAttackAnim();
                     Vector2 center = Target != null ? (Vector2)Target.position : origin + dir * 3.5f;
                     pendingStrikes.Add(new PendingMaelstromStrike { Delay = 0.05f, Position = center + new Vector2(-3.0f, 0f) });
@@ -306,12 +333,11 @@ namespace Eldoria.AI
         {
             const float radius = 2.4f;
             GroundTelegraph2D tele = null;
-            tele = GroundTelegraph2D.SpawnCircle(center, radius, 0.85f, GroundTelegraph2D.WarningRed, () =>
+            tele = GroundTelegraph2D.SpawnCircle(center, radius, 0.85f, TelegraphTint, () =>
             {
                 activeSubTelegraphs.Remove(tele);
                 if (IsDead || IsStaggered) return;
-                M2VfxHelper.PlayThunderStrike(center, 1.75f);
-                M2VfxHelper.PlayExplosion(center, 1.35f);
+                OnBarrageImpactFx(center);
                 EnemyHitQuery2D.Circle(center, radius, BuildEnemyPayload(1.30f, DamageType.Arcane, 12f), 9f, requireLoS: true,
                     (dmg, victim) => NotifyDamageDealt(dmg, Target));
             });

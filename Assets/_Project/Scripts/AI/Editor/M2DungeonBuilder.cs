@@ -45,6 +45,7 @@ namespace Eldoria.AI.Editor
             (ZoneEnemyArchetype.StormTengu, "storm_tengu", @"Actor\Boss\TenguBlue\Idle.png", "StormTengu", 68, 68, 28f),
             (ZoneEnemyArchetype.BambooColossus, "bamboo_colossus", @"Actor\Boss\GiantBamboo\Idle.png", "BambooColossus", 62, 62, 26f),
             (ZoneEnemyArchetype.CrimsonShogun, "crimson_shogun", @"Actor\Boss\DragonBlue\Head.png", "CrimsonShogun", 44, 46, 22f),
+            (ZoneEnemyArchetype.JadeDragon, "jade_dragon", @"Actor\Boss\DragonGreen\Head.png", "JadeDragon", 44, 46, 22f),
             (ZoneEnemyArchetype.TempestDrake, "tempest_drake", @"Actor\Monster\Dragon\SpriteSheet.png", "TempestDrake", 16, 16, 16f),
             (ZoneEnemyArchetype.StormWisp, "storm_wisp", @"Actor\Monster\Spirit\SpriteSheet.png", "StormWisp", 16, 16, 16f)
         };
@@ -231,6 +232,7 @@ namespace Eldoria.AI.Editor
                 (ZoneEnemyArchetype.StormTengu, EnemyCatalogFactory.StormTengu()),
                 (ZoneEnemyArchetype.BambooColossus, EnemyCatalogFactory.BambooColossus()),
                 (ZoneEnemyArchetype.CrimsonShogun, EnemyCatalogFactory.CrimsonShogun()),
+                (ZoneEnemyArchetype.JadeDragon, EnemyCatalogFactory.JadeDragon()),
                 (ZoneEnemyArchetype.TempestDrake, EnemyCatalogFactory.TempestDrake()),
                 (ZoneEnemyArchetype.StormWisp, EnemyCatalogFactory.StormWisp())
             };
@@ -273,6 +275,7 @@ namespace Eldoria.AI.Editor
             CreateEnemyPrefab<StormTenguAI>("StormTengu_M2", ZoneEnemyArchetype.StormTengu, sprites);
             CreateEnemyPrefab<BambooColossusAI>("BambooColossus_M2", ZoneEnemyArchetype.BambooColossus, sprites);
             CreateEnemyPrefab<CrimsonShogunAI>("CrimsonShogun_M2", ZoneEnemyArchetype.CrimsonShogun, sprites);
+            CreateEnemyPrefab<JadeDragonAI>("JadeDragon_M2", ZoneEnemyArchetype.JadeDragon, sprites);
             CreateEnemyPrefab<TempestDrakeAI>("TempestDrake_M2", ZoneEnemyArchetype.TempestDrake, sprites);
             CreateEnemyPrefab<StormWispAI>("StormWisp_M2", ZoneEnemyArchetype.StormWisp, sprites);
         }
@@ -284,7 +287,7 @@ namespace Eldoria.AI.Editor
             bool isIgnis = typeof(T) == typeof(IgnisVahlAI);
             bool isTengu = typeof(T) == typeof(StormTenguAI);
             bool isBamboo = typeof(T) == typeof(BambooColossusAI);
-            bool isShogun = typeof(T) == typeof(CrimsonShogunAI);
+            bool isShogun = typeof(T) == typeof(CrimsonShogunAI) || typeof(T) == typeof(JadeDragonAI);
             bool isMalakor = typeof(T) == typeof(WardenMalakorAI);
             go.AddComponent<CircleCollider2D>().radius = isIgnis ? 0.85f : (isShogun ? 0.90f : ((isTengu || isBamboo) ? 0.80f : (isMalakor ? 0.7f : 0.38f)));
             var sr = go.AddComponent<SpriteRenderer>();
@@ -603,6 +606,24 @@ namespace Eldoria.AI.Editor
             pendingImports.Add((dragB2Path, 22f, new Vector2(0.5f, 0.5f)));
             pendingImports.Add((dragTailPath, 22f, new Vector2(0.5f, 0.80f)));
 
+            // Seiryu, the Jade Maelstrom modular sprite parts from Ninja Adventure DragonGreen
+            string jadeDragRoot = IoPath.Combine(NinjaPackRoot, @"Actor\Boss\DragonGreen");
+            string jadeDragHeadPath = $"{EnemyArtRoot}/JadeDragon/Dragon/Head.png";
+            string jadeDragWingPath = $"{EnemyArtRoot}/JadeDragon/Dragon/Wing.png";
+            string jadeDragB1Path = $"{EnemyArtRoot}/JadeDragon/Dragon/Body1.png";
+            string jadeDragB2Path = $"{EnemyArtRoot}/JadeDragon/Dragon/Body2.png";
+            string jadeDragTailPath = $"{EnemyArtRoot}/JadeDragon/Dragon/BodyEnd.png";
+            CopyOverwrite(IoPath.Combine(jadeDragRoot, "Head.png"), IoPath.Combine(projectRoot, jadeDragHeadPath));
+            CopyOverwrite(IoPath.Combine(jadeDragRoot, "Wing.png"), IoPath.Combine(projectRoot, jadeDragWingPath));
+            CopyOverwrite(IoPath.Combine(jadeDragRoot, "Body1.png"), IoPath.Combine(projectRoot, jadeDragB1Path));
+            CopyOverwrite(IoPath.Combine(jadeDragRoot, "Body2.png"), IoPath.Combine(projectRoot, jadeDragB2Path));
+            CopyOverwrite(IoPath.Combine(jadeDragRoot, "BodyEnd.png"), IoPath.Combine(projectRoot, jadeDragTailPath));
+            pendingImports.Add((jadeDragHeadPath, 22f, new Vector2(0.5f, 0.5f)));
+            pendingImports.Add((jadeDragWingPath, 22f, new Vector2(0.12f, 0.22f)));
+            pendingImports.Add((jadeDragB1Path, 22f, new Vector2(0.5f, 0.5f)));
+            pendingImports.Add((jadeDragB2Path, 22f, new Vector2(0.5f, 0.5f)));
+            pendingImports.Add((jadeDragTailPath, 22f, new Vector2(0.5f, 0.80f)));
+
             // 3. VFX strips
             var expPaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Explosion.png")), 9, 40, 40, $"{VfxArtRoot}/Clips/Explosion", 20f, new Vector2(0.5f, 0.5f), projectRoot, pendingImports);
             var flamePaths = SliceHorizontalStrip(LoadDiskTexture(IoPath.Combine(projectRoot, $"{VfxArtRoot}/Flame.png")), 8, 25, 30, $"{VfxArtRoot}/Clips/Flame", 16f, new Vector2(0.5f, 0.35f), projectRoot, pendingImports);
@@ -777,6 +798,11 @@ namespace Eldoria.AI.Editor
             hub.DragonBody1Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(dragB1Path);
             hub.DragonBody2Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(dragB2Path);
             hub.DragonTailSprite = AssetDatabase.LoadAssetAtPath<Sprite>(dragTailPath);
+            hub.GreenDragonHeadSprite = AssetDatabase.LoadAssetAtPath<Sprite>(jadeDragHeadPath);
+            hub.GreenDragonWingSprite = AssetDatabase.LoadAssetAtPath<Sprite>(jadeDragWingPath);
+            hub.GreenDragonBody1Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(jadeDragB1Path);
+            hub.GreenDragonBody2Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(jadeDragB2Path);
+            hub.GreenDragonTailSprite = AssetDatabase.LoadAssetAtPath<Sprite>(jadeDragTailPath);
 
             var walkSets = new List<M2VisualAssets.ArchetypeAnimSet>();
             foreach (var kvp in walkPathTable)

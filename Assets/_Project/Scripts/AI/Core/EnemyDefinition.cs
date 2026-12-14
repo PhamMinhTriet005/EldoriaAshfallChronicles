@@ -394,6 +394,32 @@ namespace Eldoria.AI
             LootTable = ItemCatalogFactory.CreateBossLootTable()
         };
 
+        public static EnemyData JadeDragon() => new EnemyData
+        {
+            Id = "jade_dragon",
+            DisplayName = "Seiryu, the Jade Maelstrom",
+            Tier = EnemyTier.Tier4Boss,
+            Role = EnemyRole.Boss,
+            BaseHP = 7800f,
+            BaseATK = 64f,
+            Armor = 60f,
+            ElementalResistance = 55f,
+            MoveSpeed = 4.25f,
+            Mass = KinematicMotor2D.MassImmune,
+            Tenacity = 1.0f,
+            MaxPoise = 200f,
+            AggroRange = 20f,
+            AttackRange = 3.8f,
+            AttackCooldown = 1.55f,
+            TelegraphTime = 0.70f,
+            KnockbackImpulse = 14f,
+            PrimaryDamageType = DamageType.Arcane,
+            ZoneLevel = 6,
+            XpReward = 1800,
+            Scale = 1.35f,
+            LootTable = ItemCatalogFactory.CreateBossLootTable()
+        };
+
         public static EnemyData TempestDrake() => new EnemyData
         {
             Id = "tempest_drake",

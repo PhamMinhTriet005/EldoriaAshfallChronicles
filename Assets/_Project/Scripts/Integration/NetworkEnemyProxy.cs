@@ -54,7 +54,8 @@ namespace Eldoria.Integration
             || archetype == ZoneEnemyArchetype.IgnisVahl
             || archetype == ZoneEnemyArchetype.StormTengu
             || archetype == ZoneEnemyArchetype.BambooColossus
-            || archetype == ZoneEnemyArchetype.CrimsonShogun;
+            || archetype == ZoneEnemyArchetype.CrimsonShogun
+            || archetype == ZoneEnemyArchetype.JadeDragon;
         public byte AnimStateByte => animStateByte;
         public bool IsShieldActive => isShieldActive;
         public string BossName => archetype switch
@@ -63,6 +64,7 @@ namespace Eldoria.Integration
             ZoneEnemyArchetype.StormTengu => "Kurokaze, the Storm Tengu",
             ZoneEnemyArchetype.BambooColossus => "Takekage, the Bamboo Colossus",
             ZoneEnemyArchetype.CrimsonShogun => "Ryujin, the Tempest Dragon",
+            ZoneEnemyArchetype.JadeDragon => "Seiryu, the Jade Maelstrom",
             _ => "Warden Malakor"
         };
         public int Phase { get; private set; } = 1;
@@ -90,7 +92,9 @@ namespace Eldoria.Integration
                 case ZoneEnemyArchetype.IgnisVahl: baseScale = 2.25f; break;
                 case ZoneEnemyArchetype.StormTengu: baseScale = 2.30f; break;
                 case ZoneEnemyArchetype.BambooColossus: baseScale = 2.45f; break;
-                case ZoneEnemyArchetype.CrimsonShogun: baseScale = 1.35f; break;
+                case ZoneEnemyArchetype.CrimsonShogun:
+                case ZoneEnemyArchetype.JadeDragon:
+                    baseScale = 1.35f; break;
                 case ZoneEnemyArchetype.AzureOni: baseScale = 1.25f; break;
                 case ZoneEnemyArchetype.TempestDrake: baseScale = 1.18f; break;
                 case ZoneEnemyArchetype.StormWisp: baseScale = 1.16f; break;
@@ -101,14 +105,15 @@ namespace Eldoria.Integration
                 || archetype == ZoneEnemyArchetype.IgnisVahl
                 || archetype == ZoneEnemyArchetype.StormTengu
                 || archetype == ZoneEnemyArchetype.BambooColossus
-                || archetype == ZoneEnemyArchetype.CrimsonShogun;
+                || archetype == ZoneEnemyArchetype.CrimsonShogun
+                || archetype == ZoneEnemyArchetype.JadeDragon;
             return (!isBoss && isElite) ? baseScale * 1.3f : baseScale;
         }
 
         public void Initialize(NetworkEnemyState state, Sprite archetypeSprite = null)
         {
             EnemyId = state.EnemyId;
-            archetype = (ZoneEnemyArchetype)Mathf.Clamp(state.ArchetypeByte, 0, (int)ZoneEnemyArchetype.StormWisp);
+            archetype = (ZoneEnemyArchetype)Mathf.Clamp(state.ArchetypeByte, 0, (int)ZoneEnemyArchetype.JadeDragon);
             ZoneByte = state.ZoneByte;
             IsElite = state.IsElite;
 
@@ -127,7 +132,7 @@ namespace Eldoria.Integration
             if (hurtbox == null)
                 hurtbox = gameObject.AddComponent<CircleCollider2D>();
             hurtbox.isTrigger = false;
-            hurtbox.radius = (archetype == ZoneEnemyArchetype.CrimsonShogun)
+            hurtbox.radius = (archetype == ZoneEnemyArchetype.CrimsonShogun || archetype == ZoneEnemyArchetype.JadeDragon)
                 ? 0.90f
                 : ((archetype == ZoneEnemyArchetype.IgnisVahl || archetype == ZoneEnemyArchetype.StormTengu || archetype == ZoneEnemyArchetype.BambooColossus)
                     ? 0.82f
@@ -136,7 +141,7 @@ namespace Eldoria.Integration
             spriteRenderer = GetComponent<SpriteRenderer>();
             if (spriteRenderer == null)
                 spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
-            bool isDragon = archetype == ZoneEnemyArchetype.CrimsonShogun;
+            bool isDragon = archetype == ZoneEnemyArchetype.CrimsonShogun || archetype == ZoneEnemyArchetype.JadeDragon;
             if (isDragon)
             {
                 M2VisualHelper.ApplyAirborneSorting(spriteRenderer, 10);
@@ -359,7 +364,7 @@ namespace Eldoria.Integration
                 return;
             }
 
-            if (archetype == ZoneEnemyArchetype.CrimsonShogun)
+            if (archetype == ZoneEnemyArchetype.CrimsonShogun || archetype == ZoneEnemyArchetype.JadeDragon)
             {
                 if (dragonRig != null)
                     dragonRig.SetAnimState(animStateByte, Phase >= 2);
@@ -415,7 +420,7 @@ namespace Eldoria.Integration
                 return;
             }
 
-            if (archetype == ZoneEnemyArchetype.CrimsonShogun)
+            if (archetype == ZoneEnemyArchetype.CrimsonShogun || archetype == ZoneEnemyArchetype.JadeDragon)
             {
                 if (dragonRig != null)
                     dragonRig.SetAnimState(animStateByte, Phase >= 2);
@@ -456,7 +461,7 @@ namespace Eldoria.Integration
                 return;
             }
 
-            if (archetype == ZoneEnemyArchetype.CrimsonShogun)
+            if (archetype == ZoneEnemyArchetype.CrimsonShogun || archetype == ZoneEnemyArchetype.JadeDragon)
             {
                 if (dragonRig != null)
                     dragonRig.SetAnimState(animStateByte, Phase >= 2);
@@ -555,15 +560,17 @@ namespace Eldoria.Integration
                     return;
                 }
 
-                if (archetype == ZoneEnemyArchetype.CrimsonShogun)
+                if (archetype == ZoneEnemyArchetype.CrimsonShogun || archetype == ZoneEnemyArchetype.JadeDragon)
                 {
-                    if (assets.DragonHeadSprite != null)
-                        spriteRenderer.sprite = assets.DragonHeadSprite;
+                    bool jade = archetype == ZoneEnemyArchetype.JadeDragon;
+                    Sprite head = jade && assets.GreenDragonHeadSprite != null ? assets.GreenDragonHeadSprite : assets.DragonHeadSprite;
+                    if (head != null)
+                        spriteRenderer.sprite = head;
                     baseColor = Color.white;
                     spriteRenderer.color = baseColor;
                     if (dragonRig == null)
                         dragonRig = gameObject.GetComponent<DragonRig2D>() ?? gameObject.AddComponent<DragonRig2D>();
-                    dragonRig.Initialize(spriteRenderer, 10);
+                    dragonRig.Initialize(spriteRenderer, 10, jade ? DragonVariant.Jade : DragonVariant.Azure);
                     return;
                 }
 

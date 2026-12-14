@@ -2,11 +2,17 @@ using UnityEngine;
 
 namespace Eldoria.AI
 {
+    public enum DragonVariant : byte
+    {
+        Azure = 0,
+        Jade = 1
+    }
+
     /// <summary>
-    /// Articulated 2D Eastern Sky Dragon renderer for Ryujin, the Tempest Dragon ("DragonBlue").
-    /// Renders hovering head, dual shoulder-mirrored flapping wings, and a 4-segment + tail-spike
-    /// serpentine trailing body that weaves dynamically behind flight motion.
-    /// Shared by both <see cref="CrimsonShogunAI"/> and client-side networked proxies.
+    /// Articulated 2D Eastern Sky Dragon renderer shared by Ryujin ("DragonBlue") and
+    /// Seiryu ("DragonGreen"). Renders hovering head, dual shoulder-mirrored flapping wings,
+    /// and a 4-segment + tail-spike serpentine trailing body on the WalkBehind sorting layer.
+    /// Shared by both <see cref="CrimsonShogunAI"/> / <see cref="JadeDragonAI"/> and client-side networked proxies.
     /// </summary>
     public sealed class DragonRig2D : MonoBehaviour
     {
@@ -32,9 +38,11 @@ namespace Eldoria.AI
 
         public bool IsRigBuilt { get; private set; }
         public int SegmentCount => BodySegmentCount;
+        public DragonVariant Variant { get; private set; }
 
-        public void Initialize(SpriteRenderer sourceRootRenderer, int sortingOrder = 10)
+        public void Initialize(SpriteRenderer sourceRootRenderer, int sortingOrder = 10, DragonVariant variant = DragonVariant.Azure)
         {
+            Variant = variant;
             rootRenderer = sourceRootRenderer != null ? sourceRootRenderer : GetComponent<SpriteRenderer>();
             sortingLayerId = M2VisualHelper.AirborneSortingLayerId;
             if (rootRenderer != null)
@@ -48,11 +56,12 @@ namespace Eldoria.AI
                 return;
 
             M2VisualAssets assets = M2VisualAssets.Active;
-            Sprite headSp = assets != null ? assets.DragonHeadSprite : null;
-            Sprite wingSp = assets != null ? assets.DragonWingSprite : null;
-            Sprite b1Sp = assets != null ? assets.DragonBody1Sprite : null;
-            Sprite b2Sp = assets != null ? assets.DragonBody2Sprite : null;
-            Sprite tailSp = assets != null ? assets.DragonTailSprite : null;
+            bool jade = Variant == DragonVariant.Jade;
+            Sprite headSp = assets != null ? (jade && assets.GreenDragonHeadSprite != null ? assets.GreenDragonHeadSprite : assets.DragonHeadSprite) : null;
+            Sprite wingSp = assets != null ? (jade && assets.GreenDragonWingSprite != null ? assets.GreenDragonWingSprite : assets.DragonWingSprite) : null;
+            Sprite b1Sp = assets != null ? (jade && assets.GreenDragonBody1Sprite != null ? assets.GreenDragonBody1Sprite : assets.DragonBody1Sprite) : null;
+            Sprite b2Sp = assets != null ? (jade && assets.GreenDragonBody2Sprite != null ? assets.GreenDragonBody2Sprite : assets.DragonBody2Sprite) : null;
+            Sprite tailSp = assets != null ? (jade && assets.GreenDragonTailSprite != null ? assets.GreenDragonTailSprite : assets.DragonTailSprite) : null;
 
             headRenderer = CreatePart("Dragon_Head", headSp, baseSortingOrder, Vector3.zero, Vector3.one);
             wingLeftRenderer = CreatePart("Dragon_WingLeft", wingSp, baseSortingOrder - 1, new Vector3(-0.42f, 0.16f, 0f), new Vector3(-1f, 1f, 1f));

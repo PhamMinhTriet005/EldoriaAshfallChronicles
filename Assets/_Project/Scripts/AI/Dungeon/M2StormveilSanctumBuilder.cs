@@ -10,7 +10,9 @@ namespace Eldoria.AI.Dungeon
     {
         Calm = 0,
         RisingPressure = 1,
-        CrimsonTempest = 2
+        CrimsonTempest = 2,  // Ryujin (Blue Dragon)
+        JadeMaelstrom = 3,   // Seiryu (Green Dragon)
+        TwinConvergence = 4  // BOTH Ryujin + Seiryu (<= 5s synchronized kill)
     }
 
     /// <summary>
@@ -36,6 +38,7 @@ namespace Eldoria.AI.Dungeon
         public const float EliteRespawnSeconds = 60f;
         public const float BossRespawnSeconds = 120f;
         public const float SealHoldWindowSeconds = 180f;
+        public const float TwinKillWindowSeconds = 5.0f;
         public const float ConvergenceTimeoutSeconds = 600f;
 
         private sealed class PackTracker
@@ -75,6 +78,7 @@ namespace Eldoria.AI.Dungeon
         private bool kurokazeSealBroken;
         private bool takekageSealBroken;
         private float sealHoldTimer = -1f;
+        private float firstSealElapsedSeconds;
         private float convergenceTimer = -1f;
 
         public static event System.Action<StormveilAtmosphereState, byte> AtmosphereChanged;
@@ -89,8 +93,24 @@ namespace Eldoria.AI.Dungeon
         public StormTenguAI StormBoss { get; private set; }
         public BambooColossusAI BambooBoss { get; private set; }
         public CrimsonShogunAI ConvergenceBoss { get; private set; }
+        public JadeDragonAI JadeConvergenceBoss { get; private set; }
         public StormveilAtmosphereState AtmosphereState { get; private set; } = StormveilAtmosphereState.Calm;
         public byte BrokenSealsCount => (byte)((kurokazeSealBroken ? 1 : 0) + (takekageSealBroken ? 1 : 0));
+        public float FirstSealElapsedSeconds => firstSealElapsedSeconds;
+        public float TwinKillWindowRemaining => AtmosphereState == StormveilAtmosphereState.RisingPressure
+            ? Mathf.Max(0f, TwinKillWindowSeconds - firstSealElapsedSeconds)
+            : 0f;
+
+        public static bool IsActiveConvergenceState(StormveilAtmosphereState state) =>
+            state == StormveilAtmosphereState.CrimsonTempest
+            || state == StormveilAtmosphereState.JadeMaelstrom
+            || state == StormveilAtmosphereState.TwinConvergence;
+
+        public void AdvanceTwinSealTimerForTest(float dt)
+        {
+            if (AtmosphereState == StormveilAtmosphereState.RisingPressure)
+                firstSealElapsedSeconds += Mathf.Max(0f, dt);
+        }
         public bool IsRealmActive => realmRoot != null && realmRoot.activeSelf;
         public bool RespawnEnabled { get; set; } = true;
         public IReadOnlyList<EnemyBase> SpawnedEnemies => spawnedEnemies;
@@ -134,6 +154,7 @@ namespace Eldoria.AI.Dungeon
             if (StormBoss != null) StormBoss.BossDefeated -= OnKurokazeDefeated;
             if (BambooBoss != null) BambooBoss.BossDefeated -= OnTakekageDefeated;
             if (ConvergenceBoss != null) ConvergenceBoss.BossDefeated -= OnShogunDefeated;
+            if (JadeConvergenceBoss != null) JadeConvergenceBoss.BossDefeated -= OnJadeDragonDefeated;
             if (realmRoot != null)
                 Destroy(realmRoot);
             realmRoot = null;
@@ -141,11 +162,13 @@ namespace Eldoria.AI.Dungeon
             StormBoss = null;
             BambooBoss = null;
             ConvergenceBoss = null;
+            JadeConvergenceBoss = null;
             bossRespawnTimer = -1f;
             bambooBossRespawnTimer = -1f;
             kurokazeSealBroken = false;
             takekageSealBroken = false;
             sealHoldTimer = -1f;
+            firstSealElapsedSeconds = 0f;
             convergenceTimer = -1f;
             SetAtmosphereState(StormveilAtmosphereState.Calm);
             packTrackers.Clear();
@@ -161,6 +184,7 @@ namespace Eldoria.AI.Dungeon
             if (StormBoss != null) StormBoss.BossDefeated -= OnKurokazeDefeated;
             if (BambooBoss != null) BambooBoss.BossDefeated -= OnTakekageDefeated;
             if (ConvergenceBoss != null) ConvergenceBoss.BossDefeated -= OnShogunDefeated;
+            if (JadeConvergenceBoss != null) JadeConvergenceBoss.BossDefeated -= OnJadeDragonDefeated;
         }
 
         private void Update()
@@ -593,9 +617,11 @@ namespace Eldoria.AI.Dungeon
             if (StormBoss != null) StormBoss.BossDefeated -= OnKurokazeDefeated;
             if (BambooBoss != null) BambooBoss.BossDefeated -= OnTakekageDefeated;
             if (ConvergenceBoss != null) ConvergenceBoss.BossDefeated -= OnShogunDefeated;
+            if (JadeConvergenceBoss != null) JadeConvergenceBoss.BossDefeated -= OnJadeDragonDefeated;
             StormBoss = null;
             BambooBoss = null;
             ConvergenceBoss = null;
+            JadeConvergenceBoss = null;
 
             // 8 Roaming Tier-1 Packs (32 monsters) across the 140x120 world
             AddPackTracker(new Vector2(-24f, -30f), 3); // SW Meadow
@@ -635,7 +661,7 @@ namespace Eldoria.AI.Dungeon
         private void SpawnPackInto(PackTracker tracker)
         {
             tracker.Units.Clear();
-            ZoneEnemyArchetype packType = AtmosphereState == StormveilAtmosphereState.CrimsonTempest
+            ZoneEnemyArchetype packType = IsActiveConvergenceState(AtmosphereState)
                 ? ZoneEnemyArchetype.TempestDrake
                 : ZoneEnemyArchetype.JadeStalker;
             Vector2[] offsets =
@@ -666,7 +692,7 @@ namespace Eldoria.AI.Dungeon
         {
             tracker.Units.Clear();
             var board = new SquadBlackboard(tracker.SquadId);
-            bool mutated = AtmosphereState == StormveilAtmosphereState.CrimsonTempest;
+            bool mutated = IsActiveConvergenceState(AtmosphereState);
             EnemyBase lead = ZoneEncounterController.CreateEnemy(mutated ? ZoneEnemyArchetype.TempestDrake : ZoneEnemyArchetype.AzureOni, tracker.Center + new Vector2(-1.6f, 0f), tracker.ZoneLevel);
             if (mutated && lead != null) CorruptedEliteDecorator.Promote(lead);
             EnemyBase ranged = ZoneEncounterController.CreateEnemy(mutated ? ZoneEnemyArchetype.StormWisp : ZoneEnemyArchetype.CursedLantern, tracker.Center + new Vector2(1.6f, 1.2f), tracker.ZoneLevel);
@@ -729,33 +755,67 @@ namespace Eldoria.AI.Dungeon
             }
         }
 
-        private void SpawnConvergenceBossUnit()
+        private void SpawnConvergenceDragon(ZoneEnemyArchetype dragonType, Vector2 spawnPos)
         {
-            EnemyBase boss = ZoneEncounterController.CreateEnemy(ZoneEnemyArchetype.CrimsonShogun, new Vector2(0f, -1f), 6);
-            if (boss != null)
+            EnemyBase boss = ZoneEncounterController.CreateEnemy(dragonType, spawnPos, 6);
+            if (boss == null) return;
+            boss.transform.SetParent(realmRoot.transform, true);
+
+            if (boss is JadeDragonAI jade)
             {
-                boss.transform.SetParent(realmRoot.transform, true);
-                if (boss is CrimsonShogunAI shogun)
-                {
-                    if (ConvergenceBoss != null) ConvergenceBoss.BossDefeated -= OnShogunDefeated;
-                    ConvergenceBoss = shogun;
-                    ConvergenceBoss.BossDefeated += OnShogunDefeated;
-                }
-                spawnedEnemies.Add(boss);
-                Vector2 center = new Vector2(0f, -1f);
-                M2VfxHelper.PlayConvergenceRune(center, 2.5f);
-                M2VfxHelper.PlayThunderStrike(center, 2.2f);
-                M2VfxHelper.PlayExplosion(center, 2.0f);
+                if (JadeConvergenceBoss != null) JadeConvergenceBoss.BossDefeated -= OnJadeDragonDefeated;
+                JadeConvergenceBoss = jade;
+                JadeConvergenceBoss.BossDefeated += OnJadeDragonDefeated;
+                M2VfxHelper.PlayRootBurst(spawnPos, 2.5f);
+                M2VfxHelper.PlayGreenHeal(spawnPos, 2.2f);
             }
+            else if (boss is CrimsonShogunAI shogun)
+            {
+                if (ConvergenceBoss != null) ConvergenceBoss.BossDefeated -= OnShogunDefeated;
+                ConvergenceBoss = shogun;
+                ConvergenceBoss.BossDefeated += OnShogunDefeated;
+                M2VfxHelper.PlayConvergenceRune(spawnPos, 2.5f);
+                M2VfxHelper.PlayThunderStrike(spawnPos, 2.2f);
+                M2VfxHelper.PlayExplosion(spawnPos, 2.0f);
+            }
+
+            spawnedEnemies.Add(boss);
         }
 
         private void OnKurokazeDefeated(StormTenguAI _) => NotifyRegionalBossSlain(isKurokaze: true);
         private void OnTakekageDefeated(BambooColossusAI _) => NotifyRegionalBossSlain(isKurokaze: false);
-        private void OnShogunDefeated(CrimsonShogunAI _) => ResolveConvergenceEnded(timedOut: false);
+        private void OnShogunDefeated(CrimsonShogunAI _) => EvaluateActiveDragonsAfterDeath();
+        private void OnJadeDragonDefeated(CrimsonShogunAI _) => EvaluateActiveDragonsAfterDeath();
+
+        private void EvaluateActiveDragonsAfterDeath()
+        {
+            bool blueAlive = ConvergenceBoss != null && !ConvergenceBoss.IsDead;
+            bool greenAlive = JadeConvergenceBoss != null && !JadeConvergenceBoss.IsDead;
+
+            if (!blueAlive && !greenAlive)
+            {
+                ResolveConvergenceEnded(timedOut: false);
+                return;
+            }
+
+            if (AtmosphereState == StormveilAtmosphereState.TwinConvergence)
+            {
+                if (blueAlive && !greenAlive)
+                {
+                    SetAtmosphereState(StormveilAtmosphereState.CrimsonTempest);
+                    CombatEvents.RaiseStatusBanner("Seiryu has fallen! Only Ryujin's Azure Tempest remains!");
+                }
+                else if (!blueAlive && greenAlive)
+                {
+                    SetAtmosphereState(StormveilAtmosphereState.JadeMaelstrom);
+                    CombatEvents.RaiseStatusBanner("Ryujin has fallen! Only Seiryu's Jade Maelstrom remains!");
+                }
+            }
+        }
 
         public void NotifyRegionalBossSlain(bool isKurokaze)
         {
-            if (AtmosphereState == StormveilAtmosphereState.CrimsonTempest)
+            if (IsActiveConvergenceState(AtmosphereState))
                 return;
 
             bool newlyBroken = isKurokaze ? !kurokazeSealBroken : !takekageSealBroken;
@@ -767,22 +827,44 @@ namespace Eldoria.AI.Dungeon
 
             if (kurokazeSealBroken && takekageSealBroken)
             {
+                bool twinSynchronized = firstSealElapsedSeconds <= TwinKillWindowSeconds;
                 sealHoldTimer = -1f;
+                firstSealElapsedSeconds = 0f;
                 bossRespawnTimer = -1f;
                 bambooBossRespawnTimer = -1f;
                 convergenceTimer = ConvergenceTimeoutSeconds;
-                SetAtmosphereState(StormveilAtmosphereState.CrimsonTempest);
-                MutateEnvironmentForTempest();
-                SpawnConvergenceBossUnit();
-                CombatEvents.RaiseStatusBanner("THE SKY SHATTERS! Ryujin, the Tempest Dragon descends — Stormveil's wildlife mutates into Tempest Drakes & Storm Wisps!");
+
+                if (twinSynchronized)
+                {
+                    SetAtmosphereState(StormveilAtmosphereState.TwinConvergence);
+                    MutateEnvironmentForTempest();
+                    SpawnConvergenceDragon(ZoneEnemyArchetype.CrimsonShogun, new Vector2(-4.5f, -1f));
+                    SpawnConvergenceDragon(ZoneEnemyArchetype.JadeDragon, new Vector2(4.5f, -1f));
+                    CombatEvents.RaiseStatusBanner("TWIN CONVERGENCE! Both bosses fell within 5s — Ryujin (Blue) & Seiryu (Green) descend together!");
+                }
+                else if (isKurokaze)
+                {
+                    SetAtmosphereState(StormveilAtmosphereState.CrimsonTempest);
+                    MutateEnvironmentForTempest();
+                    SpawnConvergenceDragon(ZoneEnemyArchetype.CrimsonShogun, new Vector2(0f, -1f));
+                    CombatEvents.RaiseStatusBanner("THE SKY SHATTERS! Ryujin, the Tempest Dragon descends (-10% Spd / +15% Crit) — Stormveil mutates!");
+                }
+                else
+                {
+                    SetAtmosphereState(StormveilAtmosphereState.JadeMaelstrom);
+                    MutateEnvironmentForTempest();
+                    SpawnConvergenceDragon(ZoneEnemyArchetype.JadeDragon, new Vector2(0f, -1f));
+                    CombatEvents.RaiseStatusBanner("EMERALD GALES ERUPT! Seiryu, the Jade Maelstrom descends (-15% Armor / +15% Spd & Haste) — Stormveil mutates!");
+                }
             }
             else
             {
                 sealHoldTimer = SealHoldWindowSeconds;
+                firstSealElapsedSeconds = 0f;
                 SetAtmosphereState(StormveilAtmosphereState.RisingPressure);
                 string slain = isKurokaze ? "Kurokaze, the Storm Tengu" : "Takekage, the Bamboo Colossus";
                 string remaining = isKurokaze ? "Takekage" : "Kurokaze";
-                CombatEvents.RaiseStatusBanner($"Seal Broken (1/2): {slain} has fallen — Stormveil's air grows heavy! Slay {remaining} to awaken the Convergence.");
+                CombatEvents.RaiseStatusBanner($"Seal Broken (1/2): {slain} has fallen — Slay {remaining} within 5s for TWIN CONVERGENCE!");
             }
         }
 
@@ -795,10 +877,18 @@ namespace Eldoria.AI.Dungeon
                     Destroy(ConvergenceBoss.gameObject);
                 ConvergenceBoss = null;
             }
+            if (JadeConvergenceBoss != null)
+            {
+                JadeConvergenceBoss.BossDefeated -= OnJadeDragonDefeated;
+                if (timedOut && !JadeConvergenceBoss.IsDead)
+                    Destroy(JadeConvergenceBoss.gameObject);
+                JadeConvergenceBoss = null;
+            }
 
             kurokazeSealBroken = false;
             takekageSealBroken = false;
             sealHoldTimer = -1f;
+            firstSealElapsedSeconds = 0f;
             convergenceTimer = -1f;
             bossRespawnTimer = BossRespawnSeconds;
             bambooBossRespawnTimer = BossRespawnSeconds;
@@ -806,8 +896,8 @@ namespace Eldoria.AI.Dungeon
             RevertEnvironmentFromTempest();
 
             CombatEvents.RaiseStatusBanner(timedOut
-                ? "The barometric tempest subsides as Ryujin vanishes into the storm."
-                : "THE TEMPEST BREAKS! Ryujin is vanquished — Stormveil's skies and wildlife return to calm!");
+                ? "The storm subsides as the Convergence Dragons vanish into the clouds."
+                : "THE CONVERGENCE BREAKS! The Sky Dragons are vanquished — Stormveil returns to calm!");
         }
 
         private void MutateEnvironmentForTempest()
@@ -967,14 +1057,17 @@ namespace Eldoria.AI.Dungeon
                 }
             }
 
-            if (AtmosphereState == StormveilAtmosphereState.CrimsonTempest)
+            if (IsActiveConvergenceState(AtmosphereState))
             {
-                if (ConvergenceBoss == null || ConvergenceBoss.IsDead)
+                bool blueAlive = ConvergenceBoss != null && !ConvergenceBoss.IsDead;
+                bool greenAlive = JadeConvergenceBoss != null && !JadeConvergenceBoss.IsDead;
+                if (!blueAlive && !greenAlive)
                 {
                     ResolveConvergenceEnded(timedOut: false);
                 }
                 else
                 {
+                    EvaluateActiveDragonsAfterDeath();
                     convergenceTimer -= dt;
                     if (convergenceTimer <= 0f)
                         ResolveConvergenceEnded(timedOut: true);
@@ -984,10 +1077,12 @@ namespace Eldoria.AI.Dungeon
 
             if (AtmosphereState == StormveilAtmosphereState.RisingPressure && sealHoldTimer > 0f)
             {
+                firstSealElapsedSeconds += dt;
                 sealHoldTimer -= dt;
                 if (sealHoldTimer <= 0f)
                 {
                     sealHoldTimer = -1f;
+                    firstSealElapsedSeconds = 0f;
                     kurokazeSealBroken = false;
                     takekageSealBroken = false;
                     SetAtmosphereState(StormveilAtmosphereState.Calm);
@@ -1001,7 +1096,7 @@ namespace Eldoria.AI.Dungeon
                 if (!kurokazeSealBroken && StormBoss != null && StormBoss.IsDead)
                     NotifyRegionalBossSlain(isKurokaze: true);
 
-                if (AtmosphereState != StormveilAtmosphereState.CrimsonTempest && !(AtmosphereState == StormveilAtmosphereState.RisingPressure && kurokazeSealBroken))
+                if (!IsActiveConvergenceState(AtmosphereState) && !(AtmosphereState == StormveilAtmosphereState.RisingPressure && kurokazeSealBroken))
                 {
                     if (bossRespawnTimer < 0f) bossRespawnTimer = BossRespawnSeconds;
                     else
@@ -1023,7 +1118,7 @@ namespace Eldoria.AI.Dungeon
                 if (!takekageSealBroken && BambooBoss != null && BambooBoss.IsDead)
                     NotifyRegionalBossSlain(isKurokaze: false);
 
-                if (AtmosphereState != StormveilAtmosphereState.CrimsonTempest && !(AtmosphereState == StormveilAtmosphereState.RisingPressure && takekageSealBroken))
+                if (!IsActiveConvergenceState(AtmosphereState) && !(AtmosphereState == StormveilAtmosphereState.RisingPressure && takekageSealBroken))
                 {
                     if (bambooBossRespawnTimer < 0f) bambooBossRespawnTimer = BossRespawnSeconds;
                     else

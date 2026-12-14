@@ -1085,6 +1085,24 @@ namespace Eldoria.Integration.Tests
         [Test]
         public void StormveilAtmosphereAndShogunProxy_SyncsStateAndAppliesTempestModifiers()
         {
+            M2VisualAssets prevAssets = M2VisualAssets.Active;
+            var testAssets = ScriptableObject.CreateInstance<M2VisualAssets>();
+            var tex = new Texture2D(16, 16);
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, 16, 16), new Vector2(0.5f, 0.5f), 16f);
+            testAssets.DragonHeadSprite = sp;
+            testAssets.DragonWingSprite = sp;
+            testAssets.DragonBody1Sprite = sp;
+            testAssets.DragonBody2Sprite = sp;
+            testAssets.DragonTailSprite = sp;
+            testAssets.GreenDragonHeadSprite = sp;
+            testAssets.GreenDragonWingSprite = sp;
+            testAssets.GreenDragonBody1Sprite = sp;
+            testAssets.GreenDragonBody2Sprite = sp;
+            testAssets.GreenDragonTailSprite = sp;
+            M2VisualAssets.Active = testAssets;
+
+            try
+            {
             var router = rootGo.AddComponent<ZoneRouter>();
             router.TravelToZone(ZoneId.StormveilSanctum);
 
@@ -1121,29 +1139,96 @@ namespace Eldoria.Integration.Tests
             Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.TempestDrake, false), Is.EqualTo(1.18f).Within(0.01f));
             Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.StormWisp, false), Is.EqualTo(1.16f).Within(0.01f));
 
-            // Verify StormveilAtmosphereController applies -8% MoveSpeed / +10% Crit ONLY in CrimsonTempest in StormveilSanctum
+            // Verify Seiryu (JadeDragon) proxy + DragonVariant.Jade
+            var jadeGo = new GameObject("JadeDragonProxy");
+            jadeGo.transform.SetParent(rootGo.transform, false);
+            var jadeProxy = jadeGo.AddComponent<NetworkEnemyProxy>();
+            jadeProxy.Initialize(new NetworkEnemyState
+            {
+                EnemyId = 1002,
+                ArchetypeByte = (byte)ZoneEnemyArchetype.JadeDragon,
+                ZoneByte = (byte)ZoneId.StormveilSanctum,
+                Position = new Vector2(4.5f, -1f),
+                CurrentHp = 7800,
+                MaxHp = 7800,
+                Phase = 1
+            });
+            Assert.IsTrue(jadeProxy.IsBoss);
+            Assert.That(jadeProxy.BossName, Is.EqualTo("Seiryu, the Jade Maelstrom"));
+            Assert.That(NetworkEnemyProxy.ResolveTargetScale(ZoneEnemyArchetype.JadeDragon, false), Is.EqualTo(1.35f).Within(0.01f));
+            Assert.AreEqual(DragonVariant.Jade, jadeGo.GetComponent<DragonRig2D>().Variant);
+
+            // Verify sync for JadeMaelstrom (3) and TwinConvergence (4)
+            sync.ApplyWorldFxBatch(new NetworkWorldFxBatch
+            {
+                ZoneByte = (byte)ZoneId.StormveilSanctum,
+                AtmosphereStateByte = (byte)StormveilAtmosphereState.JadeMaelstrom,
+                BrokenSealsByte = 2
+            });
+            Assert.AreEqual((byte)StormveilAtmosphereState.JadeMaelstrom, sync.SyncedAtmosphereStateByte);
+
+            sync.ApplyWorldFxBatch(new NetworkWorldFxBatch
+            {
+                ZoneByte = (byte)ZoneId.StormveilSanctum,
+                AtmosphereStateByte = (byte)StormveilAtmosphereState.TwinConvergence,
+                BrokenSealsByte = 2
+            });
+            Assert.AreEqual((byte)StormveilAtmosphereState.TwinConvergence, sync.SyncedAtmosphereStateByte);
+
+            // Verify StormveilAtmosphereController distinct buff/debuff sets per Dragon state
             var playerGo = new GameObject("PlayerAtmTest",
                 typeof(Eldoria.PhysicsSystems.KinematicMotor2D),
                 typeof(Eldoria.Gameplay.PlayerCombatant));
             playerGo.transform.SetParent(rootGo.transform, false);
             var motor = playerGo.GetComponent<Eldoria.PhysicsSystems.KinematicMotor2D>();
             var combatant = playerGo.GetComponent<Eldoria.Gameplay.PlayerCombatant>();
+            float baseArmor = combatant.Armor;
 
             var atm = rootGo.AddComponent<StormveilAtmosphereController>();
             atm.Configure(null, router, null, sync);
             atm.BindPlayer(combatant);
 
+            // 1. Azure Tempest (Ryujin): -10% MoveSpeed / +15% Crit
             atm.EvaluateAtmosphereStateForTest(ZoneId.StormveilSanctum, StormveilAtmosphereState.CrimsonTempest, 2);
-            Assert.That(motor.ExternalMoveSpeedMultiplier, Is.EqualTo(0.92f).Within(0.001f));
-            Assert.That(combatant.ExternalCritChanceBonus, Is.EqualTo(0.10f).Within(0.001f));
+            Assert.That(motor.ExternalMoveSpeedMultiplier, Is.EqualTo(0.90f).Within(0.001f));
+            Assert.That(combatant.ExternalCritChanceBonus, Is.EqualTo(0.15f).Within(0.001f));
+            Assert.That(combatant.ExternalArmorMultiplier, Is.EqualTo(1.00f).Within(0.001f));
+            Assert.That(combatant.ExternalCooldownRateMultiplier, Is.EqualTo(1.00f).Within(0.001f));
 
+            // 2. Jade Maelstrom (Seiryu): -15% Armor / +15% MoveSpeed & +15% Cooldown Haste
+            atm.EvaluateAtmosphereStateForTest(ZoneId.StormveilSanctum, StormveilAtmosphereState.JadeMaelstrom, 2);
+            Assert.That(motor.ExternalMoveSpeedMultiplier, Is.EqualTo(1.15f).Within(0.001f));
+            Assert.That(combatant.ExternalCritChanceBonus, Is.EqualTo(0f).Within(0.001f));
+            Assert.That(combatant.ExternalArmorMultiplier, Is.EqualTo(0.85f).Within(0.001f));
+            Assert.That(combatant.Armor, Is.EqualTo(baseArmor * 0.85f).Within(0.05f));
+            Assert.That(combatant.ExternalCooldownRateMultiplier, Is.EqualTo(1.15f).Within(0.001f));
+
+            // 3. Twin Convergence (Ryujin + Seiryu): Both buffs & debuffs active together
+            atm.EvaluateAtmosphereStateForTest(ZoneId.StormveilSanctum, StormveilAtmosphereState.TwinConvergence, 2);
+            Assert.That(motor.ExternalMoveSpeedMultiplier, Is.EqualTo(0.90f * 1.15f).Within(0.001f));
+            Assert.That(combatant.ExternalCritChanceBonus, Is.EqualTo(0.15f).Within(0.001f));
+            Assert.That(combatant.ExternalArmorMultiplier, Is.EqualTo(0.85f).Within(0.001f));
+            Assert.That(combatant.ExternalCooldownRateMultiplier, Is.EqualTo(1.15f).Within(0.001f));
+
+            // 4. Calm / Out of zone resets all modifiers cleanly
             atm.EvaluateAtmosphereStateForTest(ZoneId.StormveilSanctum, StormveilAtmosphereState.Calm, 0);
             Assert.That(motor.ExternalMoveSpeedMultiplier, Is.EqualTo(1f).Within(0.001f));
             Assert.That(combatant.ExternalCritChanceBonus, Is.EqualTo(0f).Within(0.001f));
+            Assert.That(combatant.ExternalArmorMultiplier, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(combatant.ExternalCooldownRateMultiplier, Is.EqualTo(1f).Within(0.001f));
 
-            atm.EvaluateAtmosphereStateForTest(ZoneId.SanctuaryOfCinders, StormveilAtmosphereState.CrimsonTempest, 2);
+            atm.EvaluateAtmosphereStateForTest(ZoneId.SanctuaryOfCinders, StormveilAtmosphereState.TwinConvergence, 2);
             Assert.That(motor.ExternalMoveSpeedMultiplier, Is.EqualTo(1f).Within(0.001f));
             Assert.That(combatant.ExternalCritChanceBonus, Is.EqualTo(0f).Within(0.001f));
+            Assert.That(combatant.ExternalArmorMultiplier, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(combatant.ExternalCooldownRateMultiplier, Is.EqualTo(1f).Within(0.001f));
+            }
+            finally
+            {
+                M2VisualAssets.Active = prevAssets;
+                Object.DestroyImmediate(testAssets);
+                Object.DestroyImmediate(tex);
+            }
         }
 
         [Test]

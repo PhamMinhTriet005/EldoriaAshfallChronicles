@@ -58,15 +58,21 @@ namespace Eldoria.Gameplay
         public float MaxEmber => classDefinition != null ? classDefinition.MaxEmber : 0f;
         public float Shield => shield;
         public float BaseArmor => classDefinition != null ? classDefinition.ArmorAt(level) : 0f;
-        public float Armor => BaseArmor + armorBuff;
+        public float Armor => (BaseArmor + armorBuff) * Mathf.Clamp(ExternalArmorMultiplier, 0.25f, 2.0f);
         public float ArmorBuff => armorBuff;
         public float ArmorBuffRemaining => Mathf.Max(0f, armorBuffTimer);
         public float Attack => classDefinition != null ? classDefinition.ATKAt(level) : 0f;
         public int PotionCharges => potionCharges;
         public bool IsInvulnerable => invulnerableTimer > 0f;
 
-        /// <summary>External critical strike chance bonus (e.g. from Stormveil Barometric Tempest).</summary>
+        /// <summary>External critical strike chance bonus (e.g. from Ryujin's Azure Tempest).</summary>
         public float ExternalCritChanceBonus { get; set; } = 0f;
+
+        /// <summary>External armor multiplier (e.g. 0.85f = -15% Armor during Seiryu's Jade Maelstrom).</summary>
+        public float ExternalArmorMultiplier { get; set; } = 1f;
+
+        /// <summary>External cooldown/attack haste rate multiplier (e.g. 1.15f = +15% Haste during Seiryu's Jade Maelstrom).</summary>
+        public float ExternalCooldownRateMultiplier { get; set; } = 1f;
 
         // IDamageable
         public int CurrentHP => Mathf.CeilToInt(hp);

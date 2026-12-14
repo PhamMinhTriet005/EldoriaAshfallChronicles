@@ -469,6 +469,11 @@ MonoBehaviour:
   DragonBody1Sprite: {fileID: 21300000, guid: 35fe235bf54450b4d951d6dc6e137bc2, type: 3}
   DragonBody2Sprite: {fileID: 21300000, guid: 535ee4cab4eb9c547b5b88df5d33d70b, type: 3}
   DragonTailSprite: {fileID: 21300000, guid: 1a6cc3b977b29f147af2a0d532013b8a, type: 3}
+  GreenDragonHeadSprite: {fileID: 21300000, guid: f2be88a498dfe3f40a8610e3c325ee05, type: 3}
+  GreenDragonWingSprite: {fileID: 21300000, guid: 4c27e61419ef07b44a5f774d81189fe2, type: 3}
+  GreenDragonBody1Sprite: {fileID: 21300000, guid: 850d76e450dd60443b758717f9d94c0e, type: 3}
+  GreenDragonBody2Sprite: {fileID: 21300000, guid: 308c732fdb136f6439ccc09ad80bc1e5, type: 3}
+  GreenDragonTailSprite: {fileID: 21300000, guid: 689a556d9ce784c4d9d11f10ab71364a, type: 3}
   EnemyWalkAnims:
   - ArchetypeIndex: 1
     Walk:

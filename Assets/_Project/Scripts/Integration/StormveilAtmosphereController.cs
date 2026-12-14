@@ -10,15 +10,22 @@ using UnityEngine;
 namespace Eldoria.Integration
 {
     /// <summary>
-    /// Drives Stormveil Sanctum's visual and mechanical barometric "air-pressure" atmosphere
-    /// when Kurokaze &amp; Takekage fall (Calm -> RisingPressure -> CrimsonTempest).
-    /// Renders screen-space tint, pulsing pressure vignette, drifting Fog.png, diagonal rain,
-    /// lightning flashes, and applies -8% MoveSpeed / +10% CritChance during CrimsonTempest.
+    /// Drives Stormveil Sanctum's visual and mechanical barometric/gale atmosphere
+    /// when Kurokaze &amp; Takekage fall (Calm -> RisingPressure -> CrimsonTempest / JadeMaelstrom / TwinConvergence).
+    /// - CrimsonTempest (Ryujin, Blue): -10% MoveSpeed, +15% Crit Chance, indigo storm + rain + lightning.
+    /// - JadeMaelstrom (Seiryu, Green): -15% Armor, +15% MoveSpeed &amp; +15% Cooldown Haste, emerald gale mist.
+    /// - TwinConvergence (&lt;=5s kill): BOTH Ryujin &amp; Seiryu auras active simultaneously.
     /// </summary>
     public sealed class StormveilAtmosphereController : MonoBehaviour
     {
-        public const float TempestMoveSpeedMultiplier = 0.92f;
-        public const float TempestCritChanceBonus = 0.10f;
+        public const float AzureMoveSpeedMultiplier = 0.90f;
+        public const float AzureCritChanceBonus = 0.15f;
+        public const float JadeArmorMultiplier = 0.85f;
+        public const float JadeMoveSpeedMultiplier = 1.15f;
+        public const float JadeCooldownRateMultiplier = 1.15f;
+
+        public const float TempestMoveSpeedMultiplier = AzureMoveSpeedMultiplier;
+        public const float TempestCritChanceBonus = AzureCritChanceBonus;
 
         private ScreenFlowController screenFlow;
         private ZoneRouter zoneRouter;
@@ -78,23 +85,21 @@ namespace Eldoria.Integration
             ResolveDependencies();
             EvaluateAtmosphereState();
 
-            float target = currentState switch
-            {
-                StormveilAtmosphereState.RisingPressure => 0.45f,
-                StormveilAtmosphereState.CrimsonTempest => 1.0f,
-                _ => 0f
-            };
+            float target = M2StormveilSanctumBuilder.IsActiveConvergenceState(currentState)
+                ? 1.0f
+                : (currentState == StormveilAtmosphereState.RisingPressure ? 0.45f : 0f);
 
             float dt = Time.deltaTime;
             pressureIntensity = Mathf.MoveTowards(pressureIntensity, target, dt * 0.85f);
 
             if (pressureIntensity > 0.01f)
             {
-                fogOffsetX = (fogOffsetX + dt * (0.045f + 0.055f * pressureIntensity)) % 1f;
-                fogOffsetY = (fogOffsetY + dt * (0.015f + 0.025f * pressureIntensity)) % 1f;
-                rainTimer += dt * 14f;
+                float windFactor = (currentState == StormveilAtmosphereState.JadeMaelstrom || currentState == StormveilAtmosphereState.TwinConvergence) ? 1.5f : 1.0f;
+                fogOffsetX = (fogOffsetX + dt * (0.045f + 0.055f * pressureIntensity) * windFactor) % 1f;
+                fogOffsetY = (fogOffsetY + dt * (0.015f + 0.025f * pressureIntensity) * windFactor) % 1f;
+                rainTimer += dt * 14f * windFactor;
 
-                if (currentState == StormveilAtmosphereState.CrimsonTempest)
+                if (currentState == StormveilAtmosphereState.CrimsonTempest || currentState == StormveilAtmosphereState.TwinConvergence)
                 {
                     lightningCooldown -= dt;
                     if (lightningCooldown <= 0f)
@@ -156,7 +161,7 @@ namespace Eldoria.Integration
 
             if (enemySync != null)
             {
-                currentState = (StormveilAtmosphereState)Mathf.Clamp(enemySync.SyncedAtmosphereStateByte, 0, 2);
+                currentState = (StormveilAtmosphereState)Mathf.Clamp(enemySync.SyncedAtmosphereStateByte, 0, 4);
                 currentBrokenSeals = enemySync.SyncedBrokenSealsByte;
                 return;
             }
@@ -167,13 +172,23 @@ namespace Eldoria.Integration
 
         private void ApplyPlayerPressureModifiers()
         {
-            bool activeTempest = currentState == StormveilAtmosphereState.CrimsonTempest &&
-                (zoneRouter == null || zoneRouter.CurrentZone == ZoneId.StormveilSanctum);
+            bool inStormveil = zoneRouter == null || zoneRouter.CurrentZone == ZoneId.StormveilSanctum;
+            bool hasAzure = inStormveil && (currentState == StormveilAtmosphereState.CrimsonTempest || currentState == StormveilAtmosphereState.TwinConvergence);
+            bool hasJade = inStormveil && (currentState == StormveilAtmosphereState.JadeMaelstrom || currentState == StormveilAtmosphereState.TwinConvergence);
+
+            float moveMult = (hasAzure ? AzureMoveSpeedMultiplier : 1f) * (hasJade ? JadeMoveSpeedMultiplier : 1f);
+            float critBonus = hasAzure ? AzureCritChanceBonus : 0f;
+            float armorMult = hasJade ? JadeArmorMultiplier : 1f;
+            float hasteMult = hasJade ? JadeCooldownRateMultiplier : 1f;
 
             if (playerMotor != null)
-                playerMotor.ExternalMoveSpeedMultiplier = activeTempest ? TempestMoveSpeedMultiplier : 1f;
+                playerMotor.ExternalMoveSpeedMultiplier = moveMult;
             if (playerCombatant != null)
-                playerCombatant.ExternalCritChanceBonus = activeTempest ? TempestCritChanceBonus : 0f;
+            {
+                playerCombatant.ExternalCritChanceBonus = critBonus;
+                playerCombatant.ExternalArmorMultiplier = armorMult;
+                playerCombatant.ExternalCooldownRateMultiplier = hasteMult;
+            }
         }
 
         private void ClearPlayerPressureModifiers()
@@ -181,15 +196,27 @@ namespace Eldoria.Integration
             if (playerMotor != null)
                 playerMotor.ExternalMoveSpeedMultiplier = 1f;
             if (playerCombatant != null)
+            {
                 playerCombatant.ExternalCritChanceBonus = 0f;
+                playerCombatant.ExternalArmorMultiplier = 1f;
+                playerCombatant.ExternalCooldownRateMultiplier = 1f;
+            }
         }
 
         public string GetHudStatusLabel()
         {
             if (currentState == StormveilAtmosphereState.RisingPressure)
+            {
+                if (stormveilBuilder != null && stormveilBuilder.TwinKillWindowRemaining > 0.05f)
+                    return $"<color=#FFE066><b>Stormveil Seal ({currentBrokenSeals}/2) — Twin Convergence Window: {stormveilBuilder.TwinKillWindowRemaining:0.0}s!</b></color>";
                 return $"<color=#99D6FF><b>Stormveil Seals ({currentBrokenSeals}/2) — Air Pressure Rising</b></color>";
+            }
             if (currentState == StormveilAtmosphereState.CrimsonTempest)
-                return "<color=#FF5566><b>BAROMETRIC TEMPEST — Ryujin at Central Island (-8% Spd / +10% Crit)</b></color>";
+                return "<color=#66B3FF><b>AZURE TEMPEST — Ryujin at Central Island (-10% Spd / +15% Crit)</b></color>";
+            if (currentState == StormveilAtmosphereState.JadeMaelstrom)
+                return "<color=#4DFF99><b>JADE MAELSTROM — Seiryu at Central Island (-15% Armor / +15% Spd & Haste)</b></color>";
+            if (currentState == StormveilAtmosphereState.TwinConvergence)
+                return "<color=#FF66CC><b>TWIN CONVERGENCE — Ryujin & Seiryu Awaken! (-15% Armor / +15% Crit & Haste)</b></color>";
             return string.Empty;
         }
 
@@ -208,10 +235,15 @@ namespace Eldoria.Integration
             Color prev = GUI.color;
             Rect full = new Rect(0f, 0f, Screen.width, Screen.height);
 
-            // 1. Atmospheric barometric tint (cool slate at 1/2 seals -> deep crimson-indigo tempest at 2/2)
+            // 1. Atmospheric barometric tint tailored per active dragon event
             float stormLerp = Mathf.InverseLerp(0.45f, 1.0f, pressureIntensity);
             Color mistColor = new Color(0.12f, 0.16f, 0.28f, 0.16f);
-            Color tempestColor = new Color(0.18f, 0.05f, 0.14f, 0.34f);
+            Color tempestColor = currentState switch
+            {
+                StormveilAtmosphereState.JadeMaelstrom => new Color(0.05f, 0.22f, 0.14f, 0.30f),
+                StormveilAtmosphereState.TwinConvergence => new Color(0.14f, 0.10f, 0.22f, 0.34f),
+                _ => new Color(0.18f, 0.05f, 0.14f, 0.34f)
+            };
             GUI.color = Color.Lerp(mistColor, tempestColor, stormLerp) * new Color(1f, 1f, 1f, Mathf.Clamp01(pressureIntensity * 1.4f));
             GUI.DrawTexture(full, solidTintTex);
 
@@ -219,7 +251,10 @@ namespace Eldoria.Integration
             Texture2D fogTex = M2VisualAssets.Active != null ? M2VisualAssets.Active.StormFogTexture : null;
             if (fogTex != null)
             {
-                GUI.color = new Color(0.85f, 0.88f, 1f, 0.10f + 0.14f * pressureIntensity);
+                Color fogTint = currentState == StormveilAtmosphereState.JadeMaelstrom
+                    ? new Color(0.68f, 1f, 0.80f, 0.12f + 0.16f * pressureIntensity)
+                    : new Color(0.85f, 0.88f, 1f, 0.10f + 0.14f * pressureIntensity);
+                GUI.color = fogTint;
                 GUI.DrawTextureWithTexCoords(full, fogTex, new Rect(fogOffsetX, fogOffsetY, 1.5f, 1.2f), alphaBlend: true);
             }
 
@@ -227,11 +262,17 @@ namespace Eldoria.Integration
             if (vignetteEdgeTex != null)
             {
                 float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 3.2f);
-                GUI.color = Color.Lerp(new Color(0.30f, 0.55f, 0.85f, 0.25f), new Color(0.75f, 0.12f, 0.25f, 0.55f), stormLerp) * new Color(1f, 1f, 1f, pressureIntensity * pulse);
+                Color activeVignette = currentState switch
+                {
+                    StormveilAtmosphereState.JadeMaelstrom => new Color(0.14f, 0.78f, 0.42f, 0.50f),
+                    StormveilAtmosphereState.TwinConvergence => new Color(0.55f, 0.24f, 0.78f, 0.56f),
+                    _ => new Color(0.75f, 0.12f, 0.25f, 0.55f)
+                };
+                GUI.color = Color.Lerp(new Color(0.30f, 0.55f, 0.85f, 0.25f), activeVignette, stormLerp) * new Color(1f, 1f, 1f, pressureIntensity * pulse);
                 GUI.DrawTexture(full, vignetteEdgeTex);
             }
 
-            // 4. Slanted animated storm rain during CrimsonTempest
+            // 4. Slanted animated storm rain / emerald squall streaks during active convergence
             if (stormLerp > 0.1f)
             {
                 Sprite[] rainFrames = M2VisualAssets.Active != null ? M2VisualAssets.Active.StormRainFrames : null;
@@ -243,7 +284,9 @@ namespace Eldoria.Integration
                         Texture2D rt = sp.texture;
                         Rect r = sp.textureRect;
                         Rect uv = new Rect(r.x / rt.width, r.y / rt.height, r.width / rt.width, r.height / rt.height);
-                        GUI.color = new Color(0.78f, 0.88f, 1f, 0.24f * stormLerp);
+                        GUI.color = currentState == StormveilAtmosphereState.JadeMaelstrom
+                            ? new Color(0.62f, 1f, 0.76f, 0.22f * stormLerp)
+                            : new Color(0.78f, 0.88f, 1f, 0.24f * stormLerp);
                         for (int col = 0; col < 10; col++)
                         for (int row = 0; row < 5; row++)
                         {

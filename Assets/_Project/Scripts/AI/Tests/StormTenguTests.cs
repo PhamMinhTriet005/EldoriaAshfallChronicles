@@ -103,7 +103,7 @@ namespace Eldoria.AI.Tests
         }
 
         [UnityTest]
-        public IEnumerator StormveilConvergence_KillingBothBosses_TriggersCrimsonTempestAndSummonsShogunAkuma_ThenDefeatingClears()
+        public IEnumerator StormveilConvergence_TwinKillWithin5sSpawnsBoth_AndKillOrderAfter5sSelectsLastSlainDragon()
         {
             arenaGo = new GameObject("StormveilConvergenceHost");
             var builder = arenaGo.AddComponent<M2StormveilSanctumBuilder>();
@@ -114,8 +114,9 @@ namespace Eldoria.AI.Tests
             Assert.AreEqual(StormveilAtmosphereState.Calm, builder.AtmosphereState);
             Assert.AreEqual(0, builder.BrokenSealsCount);
             Assert.IsNull(builder.ConvergenceBoss);
+            Assert.IsNull(builder.JadeConvergenceBoss);
 
-            // Kill Boss 1 (Kurokaze) -> RisingPressure (1/2 seals)
+            // 1. Synchronized Kill (<= 5s): Kill Kurokaze -> RisingPressure, then immediately kill Takekage -> TwinConvergence (BOTH dragons!)
             builder.StormBoss.ReceiveDamageServer(new DamagePayload
             {
                 AttackerLevel = 15,
@@ -129,9 +130,8 @@ namespace Eldoria.AI.Tests
             Assert.IsTrue(builder.StormBoss.IsDead);
             Assert.AreEqual(StormveilAtmosphereState.RisingPressure, builder.AtmosphereState);
             Assert.AreEqual(1, builder.BrokenSealsCount);
-            Assert.IsNull(builder.ConvergenceBoss);
+            Assert.Greater(builder.TwinKillWindowRemaining, 4.0f);
 
-            // Kill Boss 2 (Takekage) -> CrimsonTempest (2/2 seals), Ryujin descends & environment mutates into Tempest Drakes + Storm Wisps
             builder.BambooBoss.ReceiveDamageServer(new DamagePayload
             {
                 AttackerLevel = 15,
@@ -143,16 +143,31 @@ namespace Eldoria.AI.Tests
             yield return null;
 
             Assert.IsTrue(builder.BambooBoss.IsDead);
-            Assert.AreEqual(StormveilAtmosphereState.CrimsonTempest, builder.AtmosphereState);
+            Assert.AreEqual(StormveilAtmosphereState.TwinConvergence, builder.AtmosphereState);
             Assert.AreEqual(2, builder.BrokenSealsCount);
             Assert.IsNotNull(builder.ConvergenceBoss);
+            Assert.IsNotNull(builder.JadeConvergenceBoss);
             Assert.That(builder.ConvergenceBoss.BossName, Is.EqualTo("Ryujin, the Tempest Dragon"));
-            Assert.IsNotNull(builder.ConvergenceBoss.GetComponent<DragonRig2D>());
-            Assert.That(Vector2.Distance(builder.ConvergenceBoss.transform.position, new Vector2(0f, -1f)), Is.LessThan(2.5f));
+            Assert.That(builder.JadeConvergenceBoss.BossName, Is.EqualTo("Seiryu, the Jade Maelstrom"));
+            Assert.AreEqual(DragonVariant.Azure, builder.ConvergenceBoss.GetComponent<DragonRig2D>().Variant);
+            Assert.AreEqual(DragonVariant.Jade, builder.JadeConvergenceBoss.GetComponent<DragonRig2D>().Variant);
             Assert.GreaterOrEqual(Object.FindObjectsByType<TempestDrakeAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length, 4);
             Assert.GreaterOrEqual(Object.FindObjectsByType<StormWispAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length, 2);
 
-            // Kill Ryujin -> Atmosphere clears back to Calm & mutated wildlife reverts
+            // Slay Seiryu first during TwinConvergence -> atmosphere transitions cleanly to CrimsonTempest (Ryujin only)
+            builder.JadeConvergenceBoss.ReceiveDamageServer(new DamagePayload
+            {
+                AttackerLevel = 15,
+                WeaponDamage = builder.JadeConvergenceBoss.MaxHP + 500,
+                SkillMultiplier = 1f,
+                Type = DamageType.TrueDamage,
+                PoiseDamage = 50f
+            }, out _, out _);
+            yield return null;
+            Assert.AreEqual(StormveilAtmosphereState.CrimsonTempest, builder.AtmosphereState);
+            Assert.IsFalse(builder.ConvergenceBoss.IsDead);
+
+            // Slay remaining Ryujin -> Calm & wildlife reverts
             builder.ConvergenceBoss.ReceiveDamageServer(new DamagePayload
             {
                 AttackerLevel = 15,
@@ -166,9 +181,63 @@ namespace Eldoria.AI.Tests
             Assert.AreEqual(StormveilAtmosphereState.Calm, builder.AtmosphereState);
             Assert.AreEqual(0, builder.BrokenSealsCount);
             Assert.IsNull(builder.ConvergenceBoss);
+            Assert.IsNull(builder.JadeConvergenceBoss);
             Assert.AreEqual(0, Object.FindObjectsByType<TempestDrakeAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length);
             Assert.AreEqual(0, Object.FindObjectsByType<StormWispAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length);
             Assert.GreaterOrEqual(Object.FindObjectsByType<JadeStalkerAI>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length, 4);
+
+            // 2. Sequential Kill (> 5s) Option A: Kurokaze first, wait >5s, Takekage last -> JadeMaelstrom (Seiryu only!)
+            builder.Rebuild();
+            yield return null;
+            builder.StormBoss.ReceiveDamageServer(new DamagePayload
+            {
+                AttackerLevel = 15,
+                WeaponDamage = builder.StormBoss.MaxHP + 500,
+                SkillMultiplier = 1f,
+                Type = DamageType.TrueDamage,
+                PoiseDamage = 50f
+            }, out _, out _);
+            yield return null;
+            builder.AdvanceTwinSealTimerForTest(5.5f);
+            Assert.AreEqual(0f, builder.TwinKillWindowRemaining, 0.001f);
+            builder.BambooBoss.ReceiveDamageServer(new DamagePayload
+            {
+                AttackerLevel = 15,
+                WeaponDamage = builder.BambooBoss.MaxHP + 500,
+                SkillMultiplier = 1f,
+                Type = DamageType.TrueDamage,
+                PoiseDamage = 50f
+            }, out _, out _);
+            yield return null;
+            Assert.AreEqual(StormveilAtmosphereState.JadeMaelstrom, builder.AtmosphereState);
+            Assert.IsNull(builder.ConvergenceBoss);
+            Assert.IsNotNull(builder.JadeConvergenceBoss);
+
+            // 3. Sequential Kill (> 5s) Option A: Takekage first, wait >5s, Kurokaze last -> CrimsonTempest (Ryujin only!)
+            builder.Rebuild();
+            yield return null;
+            builder.BambooBoss.ReceiveDamageServer(new DamagePayload
+            {
+                AttackerLevel = 15,
+                WeaponDamage = builder.BambooBoss.MaxHP + 500,
+                SkillMultiplier = 1f,
+                Type = DamageType.TrueDamage,
+                PoiseDamage = 50f
+            }, out _, out _);
+            yield return null;
+            builder.AdvanceTwinSealTimerForTest(5.5f);
+            builder.StormBoss.ReceiveDamageServer(new DamagePayload
+            {
+                AttackerLevel = 15,
+                WeaponDamage = builder.StormBoss.MaxHP + 500,
+                SkillMultiplier = 1f,
+                Type = DamageType.TrueDamage,
+                PoiseDamage = 50f
+            }, out _, out _);
+            yield return null;
+            Assert.AreEqual(StormveilAtmosphereState.CrimsonTempest, builder.AtmosphereState);
+            Assert.IsNotNull(builder.ConvergenceBoss);
+            Assert.IsNull(builder.JadeConvergenceBoss);
         }
 
         [UnityTest]
