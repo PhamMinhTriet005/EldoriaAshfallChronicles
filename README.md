@@ -25,7 +25,12 @@
 
 ## 3. MVP & Current Feature Scope
 
-* **Playable Classes:** 2 Base Classes (*Ash-Warden*, *Flame-Weaver*) + 1 Hybrid Class (*Hellblade*, unlocked at Level 15) with 4–5 active skills and dodge-roll i-frames.
+* **Playable Classes & Optional Fusion (Max Level 20):** Create new heroes from 2 Base Classes (*Ash-Warden*, *Flame-Weaver*), level up cleanly to **Level 20 MAX**, and optionally evolve into **Hellblade** at **Lv.15+** via **Archon Soryu** in Sanctuary (players can choose to stay a Pure Base Class all the way to Lv.20 or revert back to a Base Class for 100 Ash Shards). All Base and Fusion classes share Level 20 Max Cap.
+* **Sanctuary Hub NPCs, Upgrades, Exchange & Skill Tree (`[K]`):**
+  * **Goro, Ember Forgemaster (Blacksmith):** Upgrade equipment from **`+0` to `+10`** (`+8%` base stats per tier, up to `+80%`), Reroll affixes, Upgrade Rare → Ember-Forged, and Ascend Ember-Forged → Prismatic.
+  * **Elder Ren, Ash Alchemist (Material Exchange):** Two-way currency conversion (`Ash Shards ↔ Unstable Ember ↔ Ember Sparks`) cleanly in Sanctuary.
+  * **Master Kuro, Mastery Sage (`[K]` Skill Tree):** 3-branch, 9-node Mastery Skill Tree (**Path of Ember** Offense, **Path of Iron** Defense & Life-on-Kill, **Path of Tempest** Agility, Cooldown Haste & Bonus XP/Ash), powered by Level 1–20 Mastery Points + Ember Spark bonus points + 50 Ash Respec.
+  * **Archon Soryu, Fusion Oracle:** Optional Lv.15+ Class Fusion (`Hellblade`) and `100 Ash Shards` Revert.
 * **Playable Realms:**
   * **Sanctuary of Cinders (Ashen Sanctuary)** — `36m × 28m` *Ninja Adventure* layered courtyard hub with temple plaza medallion, central Koi fountain, Torii North Gate, Dojo/Shrine/Watchtower buildings, Ember Shrine, Ember Forge Anvil, 3 Realm Portals, and Y-sorted stone pillars & walkable archways.
   * **Forgotten Crypt** — 5-Zone PvE Dungeon (`15:00` Rift) with animated spike traps, Iron Gates, shrines, Ember Chests, and multi-phase boss *Warden Malakor* (Solo Offline or P2P/Relay Co-op).
@@ -53,7 +58,7 @@
 | Interact / Loot | `G` / `Left Click` | Pick up loot, interact with shrines/NPCs |
 | PvP Flag Toggle | `Alt + P` | Toggle Faction Hostility in contested zones |
 | Multi-Channel Chat | `Enter` / `Tab` | Focus/send chat; cycle `[All]`, `[Zone]`, `[Party]`, `[Whisper]` |
-| Settings / Menus | `ESC` / `I` / `K` / `M` | Settings, Inventory, Skill Tree, World Map |
+| Settings / Menus | `ESC` / `I` / `K` / `M` | Settings, Inventory, Mastery Skill Tree `[K]`, World Map |
 
 ## 5. Getting Started & Running the Build
 
@@ -117,6 +122,8 @@ Every design or scope change made during implementation and playtesting is logge
 | `CHG-007` (2026-12-14) | §5.2 & §6.3 (Events & World Sync) | Single open-world boss encounters | Added **5-Second Dual-Boss Twin Convergence** spawning articulated Sky Dragons **Ryujin** (`DragonBlue`) & **Seiryu** (`DragonGreen`), barometric Buff/Debuff auras, and Tempest monster mutations (`Tempest Drake`, `Storm Wisp`), plus Ninja Adventure **Ashen Sanctuary** overhaul | Rewards coordinated raid groups who synchronize boss kills within 5 seconds while transforming the surrounding world dynamically. |
 | `CHG-008` (2026-12-14) | §4.4 & §4.5 (Rarity & Chase Gear) | `Ember-Forged` top rarity across 15 item bases | Added **Prismatic (Rainbow) Mythic Tier**, expanded catalog to **31 Ninja Adventure bases**, added **4 signature chase Prismatic uniques** with active combat/reactive effects, and wired Ember Forge Ascension (`EmberForged -> Prismatic` for 60 Unstable Ember) | Gives endgame dungeon and Twin-Convergence hunters animated chase gear and an Unstable Ember sink in the Ember Forge. |
 | `CHG-009` (2026-12-14) | §6.1, §7 & Release `v0.0.0` | Auto-party on join & plain remote labels | Disabled server auto-party (opt-in invites on server; auto-party on P2P/Relay Host), added **emerald-green teammate glow/foot-ring + off-screen directional edge pointers + left party HUD cards + emerald minimap dots**, and set **`Eldoria_App_Icon.png`** + **`v0.0.0`** build metadata | Prevents accidental parties on public servers while making true party/co-op teammates unmistakable in chaotic fights ahead of the `v0.0.0` release. |
+| `CHG-010` (2026-12-14) | §3 & §4 (Hub NPCs, Skill Tree & Evolution) | Single Legacy Speed perk & free Hellblade start | Added 4 Sanctuary NPCs (**Goro** `+0..+10` upgrade, **Elder Ren** `Ash ↔ Ember ↔ Sparks` exchange, **Master Kuro** 3-branch 9-node `[K]` Skill Tree, **Archon Soryu** optional Lv.15+ Hellblade Fusion / `100 Ash` Revert with Lv.20 Max cap across all classes) | Deepens Sanctuary Hub gameplay loop, material utility, build customization, and meaningful Lv.15 Soul-Binding choice. |
+| `CHG-011` (2026-12-14) | §6.2 & UI Polish | Plain Login card & Credits dialog | Added animated **Ashfall Sanctuary Twilight** login backdrop, persistent bottom-right `v0.0.0` watermark, and startup **Developer Notice** dialog with credits & `phamtriet15@gmail.com` copy button | Welcomes first-time testers cleanly, surfaces current version & dev contact, and gives the title screen cohesive dark-fantasy atmosphere. |
 
 ## 8. External Asset Credits & Licenses
 
@@ -148,6 +155,11 @@ Third-party sprites, tilesets, visual effects, and audio packs used in *Eldoria:
 
 * **Pre-Release Baseline (`v0.0.0`):**
   * **Realms & Bosses:** Playable *Ashen Sanctuary*, *Forgotten Crypt* (*Warden Malakor*), *Contested Frontier* (*Ignis-Vahl*), *Stormveil Sanctum* (*Kurokaze*, *Takekage*, and Dual-Boss Convergence *Ryujin* & *Seiryu*), plus the 8-stage interactive *Proving Grounds of Ash* tutorial simulation.
-  * **Gear & Mythic Progression:** 31 equipment bases including **Prismatic (Rainbow)** chase items with active effects and Ember Forge Ascension.
+  * **Gear & Mythic Progression:** 31 equipment bases including **Prismatic (Rainbow)** chase items with active effects, `+0..+10` Blacksmith Enhancement, 3-branch Mastery Skill Tree `[K]`, Material Exchange, and optional Lv.15+ Class Fusion.
   * **Networking & Co-op Readability:** Dedicated Server (`Eldoria_Server.unity`), Custom IP Fallback, Unity Relay P2P Host/Join, opt-in Party invites, and emerald-green teammate highlight glow, foot halo rings, off-screen directional indicators, and Party HUD cards.
-  * **Build Identity:** Custom **Eldoria: Ashfall Chronicles** application icon (`Assets/_Project/Art/UI/Eldoria_App_Icon.png`) and unified `v0.0.0` build version metadata.
+  * **Build Identity & Onboarding:** Custom **Eldoria: Ashfall Chronicles** application icon (`Assets/_Project/Art/UI/Eldoria_App_Icon.png`), animated Ashfall Login Backdrop, persistent bottom-right `v0.0.0` version display, and Startup Developer Notice dialog.
+
+## 11. Contact & Feedback
+
+Have bug reports, balance suggestions, or feature ideas for *Eldoria: Ashfall Chronicles*? Reach out directly at:
+* **Developer Email:** `phamtriet15@gmail.com`

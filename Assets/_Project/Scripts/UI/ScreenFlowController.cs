@@ -47,6 +47,7 @@ namespace Eldoria.UI
         [SerializeField] private Text selectionSummaryLabel;
         [SerializeField] private Text rewardSummaryLabel;
         [SerializeField] private Text versionLabel;
+        [SerializeField] private WelcomeNoticeOverlayUI welcomeNotice;
 
         [Header("Account Auth UI")]
         [SerializeField] private GameObject accountAuthPanel;
@@ -189,12 +190,17 @@ namespace Eldoria.UI
             RefreshVersionLabel();
         }
 
+        public void ConfigureWelcomeNotice(WelcomeNoticeOverlayUI notice)
+        {
+            welcomeNotice = notice;
+        }
+
         private void RefreshVersionLabel()
         {
             if (versionLabel != null)
             {
                 string ver = string.IsNullOrWhiteSpace(Application.version) ? "0.0.0" : Application.version.Trim();
-                versionLabel.text = $"v{ver}";
+                versionLabel.text = $"Eldoria: Ashfall Chronicles · v{ver}";
             }
         }
 
@@ -387,6 +393,7 @@ namespace Eldoria.UI
             if (serverAddressInput != null && string.IsNullOrEmpty(serverAddressInput.text) && !string.IsNullOrEmpty(NetworkSessionController.SavedLastServerAddress))
                 serverAddressInput.text = NetworkSessionController.SavedLastServerAddress;
             RefreshLoginPanels();
+            welcomeNotice?.TryAutoShowOnStartup(isDedicatedServer: false);
             if (NetworkSessionController.HasRememberedLogin)
                 _ = TryRestoreRememberedAccountAndLoadAsync();
         }

@@ -25,7 +25,9 @@ namespace Eldoria.UI
                 "- Pixel Dungeon & Undead Tileset Packs (CraftPix Free License)\n" +
                 "- Free Effect and Bullet 16x16 VFX (BDragon1727)\n" +
                 "- Unity NGO, UGS & A* Pathfinding Free (Aron Granberg)\n" +
-                "- Inter Typeface (Rasmus Andersson — SIL OFL 1.1)";
+                "- Inter Typeface (Rasmus Andersson — SIL OFL 1.1)\n\n" +
+                "CONTACT & FEEDBACK\n" +
+                "- Bug reports, ideas & suggestions: phamtriet15@gmail.com";
         }
 
         public void Configure(GameObject root, Text body)

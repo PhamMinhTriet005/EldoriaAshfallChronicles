@@ -118,6 +118,7 @@ namespace Eldoria.UI.Editor
             var settingsOverlay = mgrRoot.AddComponent<SettingsOverlayUI>();
             var creditsOverlay = mgrRoot.AddComponent<CreditsOverlayUI>();
             var tutorialOverlay = mgrRoot.AddComponent<TutorialOverlayUI>();
+            var welcomeNoticeOverlay = mgrRoot.AddComponent<WelcomeNoticeOverlayUI>();
             var seasonOverlay = mgrRoot.AddComponent<SeasonalResetPanelUI>();
             var demoDriver = mgrRoot.AddComponent<M3SandboxDemoDriver>();
 
@@ -134,12 +135,12 @@ namespace Eldoria.UI.Editor
 
             // 5 Screens
             GameObject loginScreen = BuildLoginScreen(
-                canvasGo, font, boldFont, screenFlow, settingsOverlay, creditsOverlay, tutorialOverlay,
+                canvasGo, font, boldFont, screenFlow, settingsOverlay, creditsOverlay, tutorialOverlay, welcomeNoticeOverlay,
                 out Text sessionStatus,
                 out GameObject authPanel, out GameObject roomPanel,
                 out GameObject mainPlaySubPanel, out GameObject selfHostSubPanel,
                 out InputField userInput, out InputField passInput, out InputField selfHostAddressInput,
-                out Text accountSummary, out Text versionLabel);
+                out Text accountSummary);
             GameObject selectScreen = BuildSelectScreen(
                 canvasGo, font, boldFont, screenFlow,
                 out InputField createNameInput, out Text selectSummary);
@@ -154,7 +155,6 @@ namespace Eldoria.UI.Editor
                 session, avatar, zoneRouter, pvp, createNameInput, null, sessionStatus, selectSummary, rewardLabel);
             screenFlow.ConfigureAccountAuthUi(authPanel, roomPanel, userInput, passInput, accountSummary);
             screenFlow.ConfigureSelfHostLoginUi(mainPlaySubPanel, selfHostSubPanel, selfHostAddressInput);
-            screenFlow.ConfigureVersionLabel(versionLabel);
 
             // Overlays (always on top, inactive at rest)
             hubScreen.transform.SetSiblingIndex(combatScreen.transform.GetSiblingIndex());
@@ -162,6 +162,24 @@ namespace Eldoria.UI.Editor
             BuildSeasonalOverlay(canvasGo, font, boldFont, seasonOverlay, seasonMgr, avatar);
             BuildCreditsOverlay(canvasGo, font, boldFont, creditsOverlay);
             BuildTutorialOverlay(canvasGo, font, boldFont, ResolveSolidWhiteSprite(), tutorialOverlay, screenFlow);
+            BuildWelcomeNoticeOverlay(canvasGo, font, boldFont, ResolveSolidWhiteSprite(), welcomeNoticeOverlay);
+            screenFlow.ConfigureWelcomeNotice(welcomeNoticeOverlay);
+
+            // Persistent Bottom-Right Game Version Watermark
+            string ver = string.IsNullOrWhiteSpace(UnityEditor.PlayerSettings.bundleVersion) ? "0.0.0" : UnityEditor.PlayerSettings.bundleVersion;
+            Text versionLabel = CreateLabel(canvasGo, "Lbl_GameVersion", $"Eldoria: Ashfall Chronicles · v{ver}", 12, new Color(0.84f, 0.86f, 0.90f, 0.88f), font, Vector2.zero, new Vector2(320f, 22f));
+            RectTransform verRt = versionLabel.GetComponent<RectTransform>();
+            verRt.anchorMin = new Vector2(1f, 0f);
+            verRt.anchorMax = new Vector2(1f, 0f);
+            verRt.pivot = new Vector2(1f, 0f);
+            verRt.anchoredPosition = new Vector2(-14f, 10f);
+            verRt.sizeDelta = new Vector2(320f, 22f);
+            versionLabel.alignment = TextAnchor.MiddleRight;
+            versionLabel.raycastTarget = false;
+            Shadow verShadow = versionLabel.gameObject.AddComponent<Shadow>();
+            verShadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            verShadow.effectDistance = new Vector2(1f, -1f);
+            screenFlow.ConfigureVersionLabel(versionLabel);
 
             selectScreen.SetActive(false);
             hubScreen.SetActive(false);
@@ -179,18 +197,42 @@ namespace Eldoria.UI.Editor
         private static GameObject BuildLoginScreen(
             GameObject canvas, Font font, Font boldFont, ScreenFlowController flow,
             SettingsOverlayUI settings, CreditsOverlayUI credits, TutorialOverlayUI tutorial,
+            WelcomeNoticeOverlayUI welcomeNotice,
             out Text statusLabel,
             out GameObject authPanel, out GameObject roomPanel,
             out GameObject mainPlaySubPanel, out GameObject selfHostSubPanel,
             out InputField userInput, out InputField passInput, out InputField selfHostAddressInput,
-            out Text accountSummaryLabel, out Text versionLabel)
+            out Text accountSummaryLabel)
         {
             Sprite logoSprite = EnsureAndLoadUiSprite("Assets/_Project/Art/UI/Eldoria_Logo.png", pointFilter: true);
+            Sprite backdropSprite = EnsureAndLoadUiSprite("Assets/_Project/Art/UI/Eldoria_Login_Backdrop.png", pointFilter: true);
             bool hasLogo = logoSprite != null;
 
             GameObject panel = CreatePanel(canvas, "Screen_Login", BgDark, null);
-            GameObject card = CreateAnchoredBox(panel, "LoginCard", new Vector2(680f, hasLogo ? 710f : 620f), PanelCard, null);
+
+            // Animated Ashfall Twilight Pixel-Art Backdrop behind LoginCard
+            GameObject backdropGo = new GameObject("LoginBackdrop", typeof(RectTransform), typeof(Image), typeof(LoginBackdropAnimator));
+            backdropGo.transform.SetParent(panel.transform, false);
+            RectTransform bdRt = backdropGo.GetComponent<RectTransform>();
+            bdRt.anchorMin = Vector2.zero;
+            bdRt.anchorMax = Vector2.one;
+            bdRt.offsetMin = Vector2.zero;
+            bdRt.offsetMax = Vector2.zero;
+            Image bdImg = backdropGo.GetComponent<Image>();
+            bdImg.sprite = backdropSprite;
+            bdImg.color = backdropSprite != null ? new Color(0.92f, 0.90f, 0.94f, 1f) : new Color(0.06f, 0.05f, 0.08f, 1f);
+            bdImg.type = Image.Type.Simple;
+            bdImg.preserveAspect = false;
+            bdImg.raycastTarget = false;
+
+            GameObject card = CreateAnchoredBox(panel, "LoginCard", new Vector2(680f, hasLogo ? 710f : 620f), new Color(0.08f, 0.09f, 0.13f, 0.94f), null);
             AddFrameOutline(card, GoldTrim, 1.8f);
+
+            Button noticeBtn = CreateButton(card, "Btn_Notice", "Notice", BtnSecondary, boldFont, null, new Vector2(282f, hasLogo ? 324f : 278f), new Vector2(88f, 26f));
+            Text noticeBtnTxt = noticeBtn.GetComponentInChildren<Text>();
+            if (noticeBtnTxt != null) noticeBtnTxt.fontSize = 11;
+            AddFrameOutline(noticeBtn.gameObject, BronzeTrim, 1f);
+            UnityEventTools.AddVoidPersistentListener(noticeBtn.onClick, welcomeNotice.Open);
 
             float panelsCenterY;
             float statusY;
@@ -333,9 +375,6 @@ namespace Eldoria.UI.Editor
             roomPanel.SetActive(false);
 
             statusLabel = CreateLabel(card, "SessionStatus", "", 13, AccentGold, font, new Vector2(0f, statusY), new Vector2(580f, 36f));
-            string ver = string.IsNullOrWhiteSpace(UnityEditor.PlayerSettings.bundleVersion) ? "0.0.0" : UnityEditor.PlayerSettings.bundleVersion;
-            versionLabel = CreateLabel(card, "Lbl_GameVersion", $"v{ver}", 11, TextMuted, font, new Vector2(276f, hasLogo ? -340f : -294f), new Vector2(104f, 18f));
-            versionLabel.alignment = TextAnchor.MiddleRight;
             return panel;
         }
 
@@ -1264,6 +1303,69 @@ namespace Eldoria.UI.Editor
             AddFrameOutline(closeBtn.gameObject, GoldTrim, 1.4f);
             UnityEventTools.AddVoidPersistentListener(closeBtn.onClick, credits.Close);
             credits.Configure(panel, body);
+            panel.SetActive(false);
+        }
+
+        private static void BuildWelcomeNoticeOverlay(
+            GameObject canvas, Font font, Font boldFont, Sprite solidSprite, WelcomeNoticeOverlayUI notice)
+        {
+            Sprite logoSprite = EnsureAndLoadUiSprite("Assets/_Project/Art/UI/Eldoria_Logo.png", pointFilter: true);
+            GameObject panel = CreatePanel(canvas, "Overlay_WelcomeNotice", new Color(0.02f, 0.03f, 0.05f, 0.88f), null);
+            GameObject card = CreateAnchoredBox(panel, "WelcomeNoticeCard", new Vector2(760f, 590f), PanelCard, null);
+            AddFrameOutline(card, GoldTrim, 1.8f);
+
+            if (logoSprite != null)
+            {
+                GameObject logoFrame = CreateRectPanel(card, "LogoBanner", new Color(0.06f, 0.07f, 0.09f, 1f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 224f), new Vector2(210f, 118f));
+                AddFrameOutline(logoFrame, GoldTrim, 1.2f);
+                GameObject logoImgGo = CreateRectPanel(logoFrame, "LogoImage", Color.white, logoSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(204f, 112f));
+                Image logoImg = logoImgGo.GetComponent<Image>();
+                logoImg.type = Image.Type.Simple;
+                logoImg.preserveAspect = true;
+                logoImg.raycastTarget = false;
+            }
+            else
+            {
+                CreateLabel(card, "Title", "ELDORIA: ASHFALL CHRONICLES — NOTICE", 20, AccentGold, boldFont, new Vector2(0f, 240f), new Vector2(700f, 32f));
+            }
+
+            CreateDividerLine(card, 152f, 690f, BronzeTrim);
+
+            GameObject bodyWell = CreateRectPanel(card, "NoticeWell", new Color(0.045f, 0.055f, 0.085f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -14f), new Vector2(690f, 306f));
+            AddFrameOutline(bodyWell, BronzeTrim, 1.2f);
+            Text body = CreateLabel(bodyWell, "NoticeBody", "", 13, TextLight, font, Vector2.zero, new Vector2(656f, 286f));
+            body.alignment = TextAnchor.UpperLeft;
+
+            // Checkbox Toggle: Don't show again for this version
+            GameObject toggleGo = new GameObject("Toggle_DontShowAgain", typeof(RectTransform), typeof(Toggle));
+            toggleGo.transform.SetParent(card.transform, false);
+            var tRt = toggleGo.GetComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0.5f, 0.5f);
+            tRt.anchorMax = new Vector2(0.5f, 0.5f);
+            tRt.anchoredPosition = new Vector2(-190f, -196f);
+            tRt.sizeDelta = new Vector2(300f, 28f);
+
+            GameObject cbBg = CreateRectPanel(toggleGo, "Background", new Color(0.06f, 0.07f, 0.11f, 1f), solidSprite, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(20f, 20f));
+            AddFrameOutline(cbBg, BronzeTrim, 1f);
+            GameObject cbCheck = CreateRectPanel(cbBg, "Checkmark", AccentGold, solidSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(12f, 12f));
+            Text cbLbl = CreateLabel(toggleGo, "Label", "Don't show again for this version", 12, TextMuted, font, new Vector2(16f, 0f), new Vector2(260f, 24f));
+            cbLbl.alignment = TextAnchor.MiddleLeft;
+
+            Toggle tComp = toggleGo.GetComponent<Toggle>();
+            tComp.targetGraphic = cbBg.GetComponent<Image>();
+            tComp.graphic = cbCheck.GetComponent<Image>();
+            tComp.isOn = false;
+
+            Button copyBtn = CreateButton(card, "Btn_CopyEmail", "Copy Email", BtnSecondary, boldFont, null, new Vector2(64f, -244f), new Vector2(180f, 44f));
+            AddFrameOutline(copyBtn.gameObject, BronzeTrim, 1.3f);
+            Text copyLbl = copyBtn.GetComponentInChildren<Text>();
+            UnityEventTools.AddVoidPersistentListener(copyBtn.onClick, notice.CopyContactEmailClicked);
+
+            Button continueBtn = CreateButton(card, "Btn_ContinueNotice", "Continue", BtnPrimary, boldFont, null, new Vector2(258f, -244f), new Vector2(174f, 44f));
+            AddFrameOutline(continueBtn.gameObject, GoldTrim, 1.5f);
+            UnityEventTools.AddVoidPersistentListener(continueBtn.onClick, notice.Close);
+
+            notice.Configure(panel, body, tComp, copyLbl);
             panel.SetActive(false);
         }
 

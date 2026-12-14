@@ -1596,5 +1596,47 @@ namespace Eldoria.Integration.Tests
                 Object.DestroyImmediate(dstRoot);
             }
         }
+
+        [Test]
+        public void WelcomeNoticeOverlay_AutoShowLogic_RespectsVersionKeyAndContactEmail()
+        {
+            Assert.AreEqual("phamtriet15@gmail.com", WelcomeNoticeOverlayUI.ContactEmail);
+            Assert.IsTrue(WelcomeNoticeOverlayUI.ShouldAutoShowForVersion("0.0.0", string.Empty));
+            Assert.IsFalse(WelcomeNoticeOverlayUI.ShouldAutoShowForVersion("0.0.0", "0.0.0"));
+            Assert.IsTrue(WelcomeNoticeOverlayUI.ShouldAutoShowForVersion("0.0.1", "0.0.0"), "New version must re-show notice");
+
+            StringAssert.Contains("phamtriet15@gmail.com", WelcomeNoticeOverlayUI.BuildNoticeText());
+
+            var noticeRoot = new GameObject("NoticeOverlayRoot");
+            var body = new GameObject("Body", typeof(Text)).GetComponent<Text>();
+            var copyLbl = new GameObject("CopyLbl", typeof(Text)).GetComponent<Text>();
+            noticeRoot.transform.SetParent(rootGo.transform, false);
+            body.transform.SetParent(noticeRoot.transform, false);
+            copyLbl.transform.SetParent(noticeRoot.transform, false);
+
+            var overlay = rootGo.AddComponent<WelcomeNoticeOverlayUI>();
+            overlay.Configure(noticeRoot, body, null, copyLbl);
+            noticeRoot.SetActive(false);
+
+            overlay.Open();
+            Assert.IsTrue(overlay.IsOpen);
+            overlay.CopyContactEmailClicked();
+            Assert.AreEqual("Copied!", copyLbl.text);
+            overlay.Close();
+            Assert.IsFalse(overlay.IsOpen);
+        }
+
+        [Test]
+        public void LoginBackdrop_AssetExists_AndVersionLabelFormatsBottomRight()
+        {
+            string backdropPath = System.IO.Path.Combine(Application.dataPath, "_Project/Art/UI/Eldoria_Login_Backdrop.png");
+            Assert.IsTrue(System.IO.File.Exists(backdropPath), $"Expected Ashfall login backdrop at {backdropPath}");
+
+            var flow = rootGo.AddComponent<ScreenFlowController>();
+            var lbl = new GameObject("VerLbl", typeof(Text)).GetComponent<Text>();
+            lbl.transform.SetParent(rootGo.transform, false);
+            flow.ConfigureVersionLabel(lbl);
+            Assert.AreEqual("Eldoria: Ashfall Chronicles · v0.0.0", lbl.text);
+        }
     }
 }
