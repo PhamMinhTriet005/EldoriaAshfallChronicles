@@ -1606,20 +1606,25 @@ namespace Eldoria.Integration.Tests
             Assert.IsTrue(WelcomeNoticeOverlayUI.ShouldAutoShowForVersion("0.0.1", "0.0.0"), "New version must re-show notice");
 
             StringAssert.Contains("phamtriet15@gmail.com", WelcomeNoticeOverlayUI.BuildNoticeText());
+            StringAssert.Contains("If you have any problem, idea about the game, or something else, please contact:", WelcomeNoticeOverlayUI.BuildContactBannerText());
+            StringAssert.Contains("phamtriet15@gmail.com", WelcomeNoticeOverlayUI.BuildContactBannerText());
 
             var noticeRoot = new GameObject("NoticeOverlayRoot");
             var body = new GameObject("Body", typeof(Text)).GetComponent<Text>();
             var copyLbl = new GameObject("CopyLbl", typeof(Text)).GetComponent<Text>();
+            var contactLbl = new GameObject("ContactLbl", typeof(Text)).GetComponent<Text>();
             noticeRoot.transform.SetParent(rootGo.transform, false);
             body.transform.SetParent(noticeRoot.transform, false);
             copyLbl.transform.SetParent(noticeRoot.transform, false);
+            contactLbl.transform.SetParent(noticeRoot.transform, false);
 
             var overlay = rootGo.AddComponent<WelcomeNoticeOverlayUI>();
-            overlay.Configure(noticeRoot, body, null, copyLbl);
+            overlay.Configure(noticeRoot, body, null, copyLbl, contactLbl);
             noticeRoot.SetActive(false);
 
             overlay.Open();
             Assert.IsTrue(overlay.IsOpen);
+            StringAssert.Contains("phamtriet15@gmail.com", contactLbl.text);
             overlay.CopyContactEmailClicked();
             Assert.AreEqual("Copied!", copyLbl.text);
             overlay.Close();

@@ -17,6 +17,7 @@ namespace Eldoria.UI
 
         [SerializeField] private GameObject panelRoot;
         [SerializeField] private Text bodyText;
+        [SerializeField] private Text contactBannerText;
         [SerializeField] private Toggle dontShowAgainToggle;
         [SerializeField] private Text copyEmailButtonLabel;
 
@@ -30,14 +31,17 @@ namespace Eldoria.UI
 
         public bool IsOpen => panelRoot != null && panelRoot.activeSelf;
 
-        public void Configure(GameObject root, Text body, Toggle dontShowToggle, Text copyBtnLabel)
+        public void Configure(GameObject root, Text body, Toggle dontShowToggle, Text copyBtnLabel, Text contactBanner = null)
         {
             panelRoot = root;
             bodyText = body;
+            contactBannerText = contactBanner;
             dontShowAgainToggle = dontShowToggle;
             copyEmailButtonLabel = copyBtnLabel;
             if (bodyText != null)
                 bodyText.text = BuildNoticeText();
+            if (contactBannerText != null)
+                contactBannerText.text = BuildContactBannerText();
         }
 
         public static bool ShouldAutoShowForVersion(string currentVersion, string savedDismissedVersion)
@@ -63,6 +67,8 @@ namespace Eldoria.UI
         {
             if (bodyText != null)
                 bodyText.text = BuildNoticeText();
+            if (contactBannerText != null)
+                contactBannerText.text = BuildContactBannerText();
             if (copyEmailButtonLabel != null)
                 copyEmailButtonLabel.text = "Copy Email";
             if (panelRoot != null)
@@ -103,25 +109,26 @@ namespace Eldoria.UI
         private static string GetSafeVersion() =>
             string.IsNullOrWhiteSpace(Application.version) ? "0.0.0" : Application.version.Trim();
 
+        public static string BuildContactBannerText() =>
+            "If you have any problem, idea about the game, or something else, please contact:\n" +
+            $"<color=#F4C430><b>{ContactEmail}</b></color>";
+
         public static string BuildNoticeText()
         {
             string ver = GetSafeVersion();
             return
-                $"WELCOME TO ELDORIA: ASHFALL CHRONICLES (v{ver} Pre-Release)\n\n" +
-                "ABOUT THIS BUILD\n" +
+                $"<color=#F4C430><b>WELCOME TO ELDORIA: ASHFALL CHRONICLES (v{ver} Pre-Release)</b></color>\n\n" +
+                "<color=#F4C430><b>ABOUT THIS BUILD</b></color>\n" +
                 "Explore Ashen Sanctuary, delve the 5-Zone Forgotten Crypt, clash in Contested Frontier PvPvE, " +
-                "or brave Stormveil Sanctum (25+ players, Kurokaze, Takekage & the Twin Convergence Sky Dragons). " +
+                "or brave Stormveil Sanctum (25+ players, Kurokaze, Takekage & Twin Convergence Sky Dragons). " +
                 "Upgrade gear to +10, hunt animated Prismatic Mythics, allocate 3 Mastery Skill Tree branches [K], " +
                 "and optionally fuse into Hellblade at Lv.15+ (Max Level 20 for all classes).\n\n" +
-                "DEVELOPMENT TEAM (HCMUT)\n" +
+                "<color=#F4C430><b>DEVELOPMENT TEAM (HCMUT)</b></color>\n" +
                 "• Pham Minh Triet — AI, Bosses, Combat Math, Loot & Level Design\n" +
                 "• Nguyen Hoang Thong — Gameplay, 2D Physics, Classes & VFX\n" +
                 "• Nguyen Le Duc Phu — Networking, UI/UX, Audio & Seasonal Systems\n\n" +
-                "CREDITS & LICENSES\n" +
-                "Ninja Adventure (Pixel-Boy & AAA — CC0), Pixel Dungeon & Undead Tileset (CraftPix), " +
-                "Free Effect 16x16 (BDragon1727), Unity NGO/UGS, A* Pathfinding, and Inter Font.\n\n" +
-                "BUG REPORTS, IDEAS & CONTACT\n" +
-                $"Have feedback, ideas, or found an issue? Reach the developer directly at: {ContactEmail}";
+                "<color=#F4C430><b>CREDITS & LICENSES</b></color>\n" +
+                $"Ninja Adventure (CC0), CraftPix Pixel Dungeon & Undead Tilesets, BDragon1727 16x16 VFX, Unity NGO/UGS, A* Pathfinding, Inter Font · Contact: {ContactEmail}";
         }
     }
 }

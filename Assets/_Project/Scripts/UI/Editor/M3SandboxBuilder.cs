@@ -1275,31 +1275,31 @@ namespace Eldoria.UI.Editor
             bool hasLogo = logoSprite != null;
 
             GameObject panel = CreatePanel(canvas, "Overlay_Credits", new Color(0.02f, 0.03f, 0.05f, 0.88f), null);
-            GameObject card = CreateAnchoredBox(panel, "CreditsCard", new Vector2(700f, hasLogo ? 560f : 490f), PanelCard, null);
+            GameObject card = CreateAnchoredBox(panel, "CreditsCard", new Vector2(720f, hasLogo ? 600f : 520f), PanelCard, null);
             AddFrameOutline(card, GoldTrim, 1.8f);
 
             if (hasLogo)
             {
-                GameObject logoFrame = CreateRectPanel(card, "LogoBanner", new Color(0.06f, 0.07f, 0.09f, 1f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 194f), new Vector2(240f, 134f));
+                GameObject logoFrame = CreateRectPanel(card, "LogoBanner", new Color(0.06f, 0.07f, 0.09f, 1f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 214f), new Vector2(240f, 134f));
                 AddFrameOutline(logoFrame, GoldTrim, 1.3f);
                 GameObject logoImgGo = CreateRectPanel(logoFrame, "LogoImage", Color.white, logoSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(236f, 130f));
                 Image logoImg = logoImgGo.GetComponent<Image>();
                 logoImg.type = Image.Type.Simple;
                 logoImg.preserveAspect = true;
                 logoImg.raycastTarget = false;
-                CreateDividerLine(card, 114f, 620f, BronzeTrim);
+                CreateDividerLine(card, 134f, 640f, BronzeTrim);
             }
             else
             {
-                CreateLabel(card, "Title", "CREDITS", 22, AccentGold, boldFont, new Vector2(0f, 198f), new Vector2(640f, 32f));
-                CreateDividerLine(card, 172f, 620f, BronzeTrim);
+                CreateLabel(card, "Title", "CREDITS", 22, AccentGold, boldFont, new Vector2(0f, 214f), new Vector2(640f, 32f));
+                CreateDividerLine(card, 186f, 640f, BronzeTrim);
             }
 
-            GameObject bodyWell = CreateRectPanel(card, "CreditsWell", new Color(0.05f, 0.06f, 0.09f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, hasLogo ? -28f : 6f), new Vector2(620f, hasLogo ? 256f : 286f));
+            GameObject bodyWell = CreateRectPanel(card, "CreditsWell", new Color(0.05f, 0.06f, 0.09f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, hasLogo ? -28f : 4f), new Vector2(640f, hasLogo ? 304f : 320f));
             AddFrameOutline(bodyWell, BronzeTrim, 1.1f);
-            Text body = CreateLabel(bodyWell, "CreditsBody", "", 14, TextLight, font, Vector2.zero, new Vector2(580f, hasLogo ? 236f : 260f));
+            Text body = CreateLabel(bodyWell, "CreditsBody", "", 13, TextLight, font, Vector2.zero, new Vector2(604f, hasLogo ? 284f : 300f));
 
-            Button closeBtn = CreateButton(card, "Btn_CloseCredits", "Close", BtnPrimary, boldFont, null, new Vector2(0f, hasLogo ? -216f : -186f), new Vector2(190f, 44f));
+            Button closeBtn = CreateButton(card, "Btn_CloseCredits", "Close", BtnPrimary, boldFont, null, new Vector2(0f, hasLogo ? -238f : -204f), new Vector2(190f, 44f));
             AddFrameOutline(closeBtn.gameObject, GoldTrim, 1.4f);
             UnityEventTools.AddVoidPersistentListener(closeBtn.onClick, credits.Close);
             credits.Configure(panel, body);
@@ -1311,12 +1311,12 @@ namespace Eldoria.UI.Editor
         {
             Sprite logoSprite = EnsureAndLoadUiSprite("Assets/_Project/Art/UI/Eldoria_Logo.png", pointFilter: true);
             GameObject panel = CreatePanel(canvas, "Overlay_WelcomeNotice", new Color(0.02f, 0.03f, 0.05f, 0.88f), null);
-            GameObject card = CreateAnchoredBox(panel, "WelcomeNoticeCard", new Vector2(760f, 590f), PanelCard, null);
+            GameObject card = CreateAnchoredBox(panel, "WelcomeNoticeCard", new Vector2(780f, 650f), PanelCard, null);
             AddFrameOutline(card, GoldTrim, 1.8f);
 
             if (logoSprite != null)
             {
-                GameObject logoFrame = CreateRectPanel(card, "LogoBanner", new Color(0.06f, 0.07f, 0.09f, 1f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 224f), new Vector2(210f, 118f));
+                GameObject logoFrame = CreateRectPanel(card, "LogoBanner", new Color(0.06f, 0.07f, 0.09f, 1f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 250f), new Vector2(210f, 118f));
                 AddFrameOutline(logoFrame, GoldTrim, 1.2f);
                 GameObject logoImgGo = CreateRectPanel(logoFrame, "LogoImage", Color.white, logoSprite, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(204f, 112f));
                 Image logoImg = logoImgGo.GetComponent<Image>();
@@ -1326,15 +1326,23 @@ namespace Eldoria.UI.Editor
             }
             else
             {
-                CreateLabel(card, "Title", "ELDORIA: ASHFALL CHRONICLES — NOTICE", 20, AccentGold, boldFont, new Vector2(0f, 240f), new Vector2(700f, 32f));
+                CreateLabel(card, "Title", "ELDORIA: ASHFALL CHRONICLES — NOTICE", 20, AccentGold, boldFont, new Vector2(0f, 266f), new Vector2(700f, 32f));
             }
 
-            CreateDividerLine(card, 152f, 690f, BronzeTrim);
+            CreateDividerLine(card, 180f, 710f, BronzeTrim);
 
-            GameObject bodyWell = CreateRectPanel(card, "NoticeWell", new Color(0.045f, 0.055f, 0.085f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -14f), new Vector2(690f, 306f));
+            GameObject bodyWell = CreateRectPanel(card, "NoticeWell", new Color(0.045f, 0.055f, 0.085f, 0.96f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 34f), new Vector2(710f, 276f));
             AddFrameOutline(bodyWell, BronzeTrim, 1.2f);
-            Text body = CreateLabel(bodyWell, "NoticeBody", "", 13, TextLight, font, Vector2.zero, new Vector2(656f, 286f));
+            Text body = CreateLabel(bodyWell, "NoticeBody", "", 13, TextLight, font, Vector2.zero, new Vector2(676f, 256f));
             body.alignment = TextAnchor.UpperLeft;
+            body.supportRichText = true;
+
+            // Dedicated prominent gold-bordered Contact & Feedback banner (never clipped)
+            GameObject contactWell = CreateRectPanel(card, "ContactBanner", new Color(0.08f, 0.07f, 0.05f, 0.98f), null, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -146f), new Vector2(710f, 68f));
+            AddFrameOutline(contactWell, GoldTrim, 1.4f);
+            Text contactLbl = CreateLabel(contactWell, "ContactBannerText", "", 13, TextLight, font, Vector2.zero, new Vector2(680f, 56f));
+            contactLbl.alignment = TextAnchor.MiddleCenter;
+            contactLbl.supportRichText = true;
 
             // Checkbox Toggle: Don't show again for this version
             GameObject toggleGo = new GameObject("Toggle_DontShowAgain", typeof(RectTransform), typeof(Toggle));
@@ -1342,7 +1350,7 @@ namespace Eldoria.UI.Editor
             var tRt = toggleGo.GetComponent<RectTransform>();
             tRt.anchorMin = new Vector2(0.5f, 0.5f);
             tRt.anchorMax = new Vector2(0.5f, 0.5f);
-            tRt.anchoredPosition = new Vector2(-190f, -196f);
+            tRt.anchoredPosition = new Vector2(-200f, -206f);
             tRt.sizeDelta = new Vector2(300f, 28f);
 
             GameObject cbBg = CreateRectPanel(toggleGo, "Background", new Color(0.06f, 0.07f, 0.11f, 1f), solidSprite, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(20f, 20f));
@@ -1356,16 +1364,16 @@ namespace Eldoria.UI.Editor
             tComp.graphic = cbCheck.GetComponent<Image>();
             tComp.isOn = false;
 
-            Button copyBtn = CreateButton(card, "Btn_CopyEmail", "Copy Email", BtnSecondary, boldFont, null, new Vector2(64f, -244f), new Vector2(180f, 44f));
+            Button copyBtn = CreateButton(card, "Btn_CopyEmail", "Copy Email", BtnSecondary, boldFont, null, new Vector2(72f, -264f), new Vector2(180f, 44f));
             AddFrameOutline(copyBtn.gameObject, BronzeTrim, 1.3f);
             Text copyLbl = copyBtn.GetComponentInChildren<Text>();
             UnityEventTools.AddVoidPersistentListener(copyBtn.onClick, notice.CopyContactEmailClicked);
 
-            Button continueBtn = CreateButton(card, "Btn_ContinueNotice", "Continue", BtnPrimary, boldFont, null, new Vector2(258f, -244f), new Vector2(174f, 44f));
+            Button continueBtn = CreateButton(card, "Btn_ContinueNotice", "Continue", BtnPrimary, boldFont, null, new Vector2(266f, -264f), new Vector2(174f, 44f));
             AddFrameOutline(continueBtn.gameObject, GoldTrim, 1.5f);
             UnityEventTools.AddVoidPersistentListener(continueBtn.onClick, notice.Close);
 
-            notice.Configure(panel, body, tComp, copyLbl);
+            notice.Configure(panel, body, tComp, copyLbl, contactLbl);
             panel.SetActive(false);
         }
 
