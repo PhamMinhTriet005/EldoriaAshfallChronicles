@@ -1,0 +1,402 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-7443353933117885576
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf6a15d9c056bf14daac98527c3f91dd, type: 3}
+  m_Name: 1_Core_Infernal Slam
+  m_EditorClassIdentifier: Eldoria.Gameplay::Eldoria.Gameplay.SkillDefinition
+  DisplayName: Infernal Slam
+  Slot: 1
+  Delivery: 1
+  DamageType: 1
+  Cooldown: 1
+  EmberCost: 35
+  EmberGainPerHit: 0
+  Windup: 0.25
+  Recovery: 0.15
+  MoveSpeedWhileCasting: 0
+  SkillMultiplier: 2.4
+  PoiseDamage: 22
+  KnockbackImpulse: 8
+  Radius: 2.4
+  ConeAngle: 100
+  ForwardOffset: 1.2
+  DashDistance: 0
+  DashDuration: 0.2
+  ProjectilePrefab: {fileID: 0}
+  Projectile:
+    Speed: 14
+    Radius: 0.15
+    MaxRange: 12
+    PierceCount: 0
+    RicochetCount: 0
+    KnockbackImpulse: 0
+    ExplosionRadius: 0
+    ExplosionDamageScale: 0
+    ExplosionKnockback: 0
+    Tint: {r: 1, g: 0.42, b: 0.1, a: 1}
+    Frames: []
+    FrameRate: 0
+    VisualScale: 0
+  ProjectileCount: 1
+  SpreadAngle: 0
+  ShieldPercentMaxHp: 0
+  AppliesIgnite: 1
+  ShockwaveRadius: 0
+  ShockwaveMultiplier: 0.35
+  CastVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  ImpactVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  DetonateVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  StunDuration: 0
+  DashHitsAtStart: 0
+  DashHitsAtEnd: 0
+  ShieldDuration: 0
+  ArmorBuffPercent: 0
+  ArmorBuffDuration: 0
+  ScreenShake: 0.35
+  HitStop: 0.06
+--- !u!114 &-4080802874266327386
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf6a15d9c056bf14daac98527c3f91dd, type: 3}
+  m_Name: 4_Hybrid_Soulfire Cataclysm
+  m_EditorClassIdentifier: Eldoria.Gameplay::Eldoria.Gameplay.SkillDefinition
+  DisplayName: Soulfire Cataclysm
+  Slot: 4
+  Delivery: 1
+  DamageType: 1
+  Cooldown: 18
+  EmberCost: 50
+  EmberGainPerHit: 0
+  Windup: 0.45
+  Recovery: 0.15
+  MoveSpeedWhileCasting: 0
+  SkillMultiplier: 4
+  PoiseDamage: 40
+  KnockbackImpulse: 12
+  Radius: 4
+  ConeAngle: 100
+  ForwardOffset: 0
+  DashDistance: 0
+  DashDuration: 0.2
+  ProjectilePrefab: {fileID: 0}
+  Projectile:
+    Speed: 14
+    Radius: 0.15
+    MaxRange: 12
+    PierceCount: 0
+    RicochetCount: 0
+    KnockbackImpulse: 0
+    ExplosionRadius: 0
+    ExplosionDamageScale: 0
+    ExplosionKnockback: 0
+    Tint: {r: 1, g: 0.42, b: 0.1, a: 1}
+    Frames: []
+    FrameRate: 0
+    VisualScale: 0
+  ProjectileCount: 1
+  SpreadAngle: 0
+  ShieldPercentMaxHp: 0.15
+  AppliesIgnite: 1
+  ShockwaveRadius: 0
+  ShockwaveMultiplier: 0.35
+  CastVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  ImpactVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  DetonateVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  StunDuration: 0
+  DashHitsAtStart: 0
+  DashHitsAtEnd: 0
+  ShieldDuration: 0
+  ArmorBuffPercent: 0
+  ArmorBuffDuration: 0
+  ScreenShake: 0.6
+  HitStop: 0.1
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6421f54f7e9654a46aea77dd52e94f99, type: 3}
+  m_Name: Class_Hellblade
+  m_EditorClassIdentifier: Eldoria.Gameplay::Eldoria.Gameplay.ClassDefinition
+  ClassType: 3
+  BaseHP: 190
+  HPPerLevel: 29
+  MaxEmber: 140
+  BaseATK: 24
+  ATKPerLevel: 4.2
+  BaseArmor: 45
+  ArmorPerLevel: 9
+  MoveSpeed: 4.5
+  CritChance: 0.05
+  CritDamageBonus: 0
+  Tenacity: 0
+  Skills:
+  - {fileID: 2491914765400915850}
+  - {fileID: -7443353933117885576}
+  - {fileID: 4714241250098901998}
+  - {fileID: 2173586307454813542}
+  - {fileID: -4080802874266327386}
+--- !u!114 &2173586307454813542
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf6a15d9c056bf14daac98527c3f91dd, type: 3}
+  m_Name: 3_Skill2_Ember Crescent
+  m_EditorClassIdentifier: Eldoria.Gameplay::Eldoria.Gameplay.SkillDefinition
+  DisplayName: Ember Crescent
+  Slot: 3
+  Delivery: 2
+  DamageType: 1
+  Cooldown: 7
+  EmberCost: 0
+  EmberGainPerHit: 0
+  Windup: 0.15
+  Recovery: 0.15
+  MoveSpeedWhileCasting: 0.5
+  SkillMultiplier: 1.6
+  PoiseDamage: 0
+  KnockbackImpulse: 0
+  Radius: 1.5
+  ConeAngle: 100
+  ForwardOffset: 0
+  DashDistance: 0
+  DashDuration: 0.2
+  ProjectilePrefab: {fileID: 0}
+  Projectile:
+    Speed: 12
+    Radius: 0.4
+    MaxRange: 16
+    PierceCount: 2
+    RicochetCount: 1
+    KnockbackImpulse: 4
+    ExplosionRadius: 0
+    ExplosionDamageScale: 0
+    ExplosionKnockback: 0
+    Tint: {r: 1, g: 0.5, b: 0.15, a: 1}
+    Frames: []
+    FrameRate: 0
+    VisualScale: 0
+  ProjectileCount: 1
+  SpreadAngle: 0
+  ShieldPercentMaxHp: 0
+  AppliesIgnite: 0
+  ShockwaveRadius: 0
+  ShockwaveMultiplier: 0.35
+  CastVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  ImpactVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  DetonateVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  StunDuration: 0
+  DashHitsAtStart: 0
+  DashHitsAtEnd: 0
+  ShieldDuration: 0
+  ArmorBuffPercent: 0
+  ArmorBuffDuration: 0
+  ScreenShake: 0.15
+  HitStop: 0
+--- !u!114 &2491914765400915850
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf6a15d9c056bf14daac98527c3f91dd, type: 3}
+  m_Name: 0_Primary_Molten Cleave
+  m_EditorClassIdentifier: Eldoria.Gameplay::Eldoria.Gameplay.SkillDefinition
+  DisplayName: Molten Cleave
+  Slot: 0
+  Delivery: 0
+  DamageType: 1
+  Cooldown: 0.5
+  EmberCost: 0
+  EmberGainPerHit: 5
+  Windup: 0.1
+  Recovery: 0.15
+  MoveSpeedWhileCasting: 0.5
+  SkillMultiplier: 1
+  PoiseDamage: 5
+  KnockbackImpulse: 2
+  Radius: 1.7
+  ConeAngle: 120
+  ForwardOffset: 0
+  DashDistance: 0
+  DashDuration: 0.2
+  ProjectilePrefab: {fileID: 0}
+  Projectile:
+    Speed: 14
+    Radius: 0.15
+    MaxRange: 12
+    PierceCount: 0
+    RicochetCount: 0
+    KnockbackImpulse: 0
+    ExplosionRadius: 0
+    ExplosionDamageScale: 0
+    ExplosionKnockback: 0
+    Tint: {r: 1, g: 0.42, b: 0.1, a: 1}
+    Frames: []
+    FrameRate: 0
+    VisualScale: 0
+  ProjectileCount: 1
+  SpreadAngle: 0
+  ShieldPercentMaxHp: 0
+  AppliesIgnite: 0
+  ShockwaveRadius: 1.2
+  ShockwaveMultiplier: 0.35
+  CastVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  ImpactVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  DetonateVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  StunDuration: 0
+  DashHitsAtStart: 0
+  DashHitsAtEnd: 0
+  ShieldDuration: 0
+  ArmorBuffPercent: 0
+  ArmorBuffDuration: 0
+  ScreenShake: 0.1
+  HitStop: 0.03
+--- !u!114 &4714241250098901998
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf6a15d9c056bf14daac98527c3f91dd, type: 3}
+  m_Name: 2_Skill1_Searing Rush
+  m_EditorClassIdentifier: Eldoria.Gameplay::Eldoria.Gameplay.SkillDefinition
+  DisplayName: Searing Rush
+  Slot: 2
+  Delivery: 3
+  DamageType: 1
+  Cooldown: 7
+  EmberCost: 0
+  EmberGainPerHit: 0
+  Windup: 0.05
+  Recovery: 0.15
+  MoveSpeedWhileCasting: 0.5
+  SkillMultiplier: 1.5
+  PoiseDamage: 10
+  KnockbackImpulse: 4
+  Radius: 0.9
+  ConeAngle: 100
+  ForwardOffset: 0
+  DashDistance: 5
+  DashDuration: 0.25
+  ProjectilePrefab: {fileID: 0}
+  Projectile:
+    Speed: 14
+    Radius: 0.15
+    MaxRange: 12
+    PierceCount: 0
+    RicochetCount: 0
+    KnockbackImpulse: 0
+    ExplosionRadius: 0
+    ExplosionDamageScale: 0
+    ExplosionKnockback: 0
+    Tint: {r: 1, g: 0.42, b: 0.1, a: 1}
+    Frames: []
+    FrameRate: 0
+    VisualScale: 0
+  ProjectileCount: 1
+  SpreadAngle: 0
+  ShieldPercentMaxHp: 0.1
+  AppliesIgnite: 1
+  ShockwaveRadius: 0
+  ShockwaveMultiplier: 0.35
+  CastVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  ImpactVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  DetonateVfx:
+    Frames: []
+    FrameRate: 0
+    Scale: 0
+    AlignToDirection: 0
+  StunDuration: 0
+  DashHitsAtStart: 0
+  DashHitsAtEnd: 0
+  ShieldDuration: 4
+  ArmorBuffPercent: 0
+  ArmorBuffDuration: 0
+  ScreenShake: 0.18
+  HitStop: 0

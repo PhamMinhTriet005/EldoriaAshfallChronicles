@@ -1,0 +1,25 @@
+{
+    "name": "Eldoria.Combat.Tests",
+    "rootNamespace": "Eldoria.Combat.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Eldoria.Core",
+        "Eldoria.PhysicsSystems",
+        "Eldoria.Gameplay",
+        "Eldoria.Combat"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

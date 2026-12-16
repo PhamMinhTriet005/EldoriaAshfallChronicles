@@ -211,8 +211,72 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1418290001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1418290002}
+  - component: {fileID: 1418290003}
+  m_Layer: 0
+  m_Name: PhysicsSandbox
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1418290002
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1418290001}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1418290003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1418290001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b0be20fc6ac7435180f2cc1fb1052b70, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  startingClass: 0
+  arenaSize: {x: 26, y: 16}
+  showHud: 1
+  skillVfx:
+  - {fileID: 11400000, guid: 9d4e3f2a1b0c4d8e7f6a5b4c3d2e1f0a, type: 2}
+  - {fileID: 11400000, guid: 8c3d2e1f0a9b4c7d6e5f4a3b2c1d0e9f, type: 2}
+  - {fileID: 11400000, guid: 0e5f4a3b2c1d4e9f8a7b6c5d4e3f2a1b, type: 2}
+  sharedVfx: {fileID: 11400000, guid: 1f3a5c7e9b2d4f6a8c0e2a4c6e8a0c2e, type: 2}
+  classVisuals:
+  - ClassType: 0
+    Animator: {fileID: 9100000, guid: 566bdd6cc08fc194aac91ab24ddd38f2, type: 2}
+    IdleSprite: {fileID: -1222762170, guid: 140a095d34471294898680d29b386de6, type: 3}
+  - ClassType: 1
+    Animator: {fileID: 9100000, guid: 37a996646bd92a54ba34f2df3658c2a4, type: 2}
+    IdleSprite: {fileID: 5546671543968653177, guid: 1bc28405d9f89f340bd807d747fa88fc, type: 3}
+  - ClassType: 3
+    Animator: {fileID: 9100000, guid: f301a52153bf6cc4a81f5621d4b5938f, type: 2}
+    IdleSprite: {fileID: -41087016, guid: 7ee67febcef80414cab77167a36fbc3a, type: 3}
+  playerSfx: {fileID: 11400000, guid: 5d7f9b1c3e4a4b6c8f0a2d4e6b8c0d13, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 860786977}
+  - {fileID: 1418290002}

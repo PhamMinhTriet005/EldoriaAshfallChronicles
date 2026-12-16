@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f57fdbcec1535ced81de5c83b5b1670a, type: 3}
+  m_Name: Enemy_tempest_drake
+  m_EditorClassIdentifier: Eldoria.AI::Eldoria.AI.EnemyDefinition
+  Data:
+    Id: tempest_drake
+    DisplayName: Tempest Drake
+    Tier: 0
+    Role: 1
+    BaseHP: 145
+    BaseATK: 22
+    Armor: 14
+    ElementalResistance: 20
+    MoveSpeed: 5.3
+    Mass: 1
+    Tenacity: 0.1
+    MaxPoise: 0
+    AggroRange: 12.5
+    AttackRange: 1.85
+    AttackCooldown: 0.95
+    TelegraphTime: 0.35
+    PoiseDamage: 5
+    KnockbackImpulse: 4.5
+    PrimaryDamageType: 2
+    ZoneLevel: 5
+    XpReward: 52
+    Scale: 1.18
+    LootTable:
+      Id: loot_tier2_squad
+      GearDropChance: 0.5
+      MinGearDrops: 0
+      MaxGearDrops: 1
+      CommonWeight: 35
+      MagicWeight: 45
+      RareWeight: 18
+      EmberForgedWeight: 2
+      PrismaticWeight: 0
+      MinAshShards: 8
+      MaxAshShards: 16
+      UnstableEmberChance: 0.3
+      MinUnstableEmber: 2
+      MaxUnstableEmber: 5
+      PotionOrbChance: 0.25
+  LootTableAsset: {fileID: 0}
+  Sprite: {fileID: 21300000, guid: 4bacf01b493ea00489ea7b25f05ca13b, type: 3}

@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 18bf58aba1315f6c82de6e07c1c319b7, type: 3}
+  m_Name: ItemBase_crown_of_the_convergence
+  m_EditorClassIdentifier: Eldoria.Combat::Eldoria.Combat.Loot.ItemBaseDefinition
+  Data:
+    Id: crown_of_the_convergence
+    BaseName: Crown of the Convergence
+    Slot: 2
+    Category: 7
+    MinBaseDamage: 0
+    MaxBaseDamage: 0
+    AttackSpeed: 1
+    BaseArmor: 38
+    BaseHP: 60
+    BaseFireDamagePercent: 0
+    BaseCritChancePercent: 8
+    BasePoiseBonusPercent: 0
+    ForceRarity: 1
+    ForcedRarity: 3
+    UniqueModifier: 3
+    UniqueDescription: 'Unique: Hits exceeding 25% Max HP trigger a knockback nova.'
+    IconResourceKey: TiaraJewelGold
+  Icon: {fileID: 5460556388794143005, guid: ff866caed93a0384d864ec08aaa60759, type: 3}

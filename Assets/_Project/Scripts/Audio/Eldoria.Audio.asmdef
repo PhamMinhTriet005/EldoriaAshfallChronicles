@@ -1,0 +1,17 @@
+{
+    "name": "Eldoria.Audio",
+    "rootNamespace": "Eldoria.Audio",
+    "references": [
+        "Eldoria.Core",
+        "Eldoria.Network"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

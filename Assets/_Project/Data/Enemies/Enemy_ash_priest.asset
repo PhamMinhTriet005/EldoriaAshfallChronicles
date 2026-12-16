@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f57fdbcec1535ced81de5c83b5b1670a, type: 3}
+  m_Name: Enemy_ash_priest
+  m_EditorClassIdentifier: Eldoria.AI::Eldoria.AI.EnemyDefinition
+  Data:
+    Id: ash_priest
+    DisplayName: Ash-Priest
+    Tier: 1
+    Role: 4
+    BaseHP: 110
+    BaseATK: 10
+    Armor: 12
+    ElementalResistance: 30
+    MoveSpeed: 3.7
+    Mass: 1
+    Tenacity: 0
+    MaxPoise: 0
+    AggroRange: 12
+    AttackRange: 9
+    AttackCooldown: 1.5
+    TelegraphTime: 0.4
+    PoiseDamage: 5
+    KnockbackImpulse: 3
+    PrimaryDamageType: 2
+    ZoneLevel: 3
+    XpReward: 65
+    Scale: 1
+    LootTable:
+      Id: loot_tier2_squad
+      GearDropChance: 0.5
+      MinGearDrops: 0
+      MaxGearDrops: 1
+      CommonWeight: 35
+      MagicWeight: 45
+      RareWeight: 18
+      EmberForgedWeight: 2
+      PrismaticWeight: 0
+      MinAshShards: 8
+      MaxAshShards: 16
+      UnstableEmberChance: 0.3
+      MinUnstableEmber: 2
+      MaxUnstableEmber: 5
+      PotionOrbChance: 0.25
+  LootTableAsset: {fileID: 0}
+  Sprite: {fileID: 21300000, guid: c0b96d8f9db5e704b8acd18a75d8b744, type: 3}

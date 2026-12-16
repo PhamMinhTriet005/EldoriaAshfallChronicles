@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32b04f30084457f99509c24f5e6d1fcb, type: 3}
+  m_Name: LootTable_loot_boss_ember_chest
+  m_EditorClassIdentifier: Eldoria.Combat::Eldoria.Combat.Loot.LootTableDefinition
+  Data:
+    Id: loot_boss_ember_chest
+    GearDropChance: 1
+    MinGearDrops: 3
+    MaxGearDrops: 4
+    CommonWeight: 0
+    MagicWeight: 0
+    RareWeight: 56
+    EmberForgedWeight: 36
+    PrismaticWeight: 8
+    MinAshShards: 60
+    MaxAshShards: 100
+    UnstableEmberChance: 1
+    MinUnstableEmber: 30
+    MaxUnstableEmber: 50
+    PotionOrbChance: 1

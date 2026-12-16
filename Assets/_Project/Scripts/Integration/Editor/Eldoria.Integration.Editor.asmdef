@@ -1,0 +1,27 @@
+{
+    "name": "Eldoria.Integration.Editor",
+    "rootNamespace": "Eldoria.Integration.Editor",
+    "references": [
+        "Eldoria.Core",
+        "Eldoria.Gameplay",
+        "Eldoria.Combat",
+        "Eldoria.AI",
+        "Eldoria.Network",
+        "Eldoria.Audio",
+        "Eldoria.UI",
+        "Eldoria.UI.Editor",
+        "Eldoria.Integration",
+        "Unity.Netcode.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

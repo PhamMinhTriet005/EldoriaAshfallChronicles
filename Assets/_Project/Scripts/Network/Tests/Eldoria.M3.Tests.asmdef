@@ -1,0 +1,30 @@
+{
+    "name": "Eldoria.M3.Tests",
+    "rootNamespace": "Eldoria.M3.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Eldoria.Core",
+        "Eldoria.Network",
+        "Eldoria.Audio",
+        "Eldoria.UI",
+        "Unity.Netcode.Runtime",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

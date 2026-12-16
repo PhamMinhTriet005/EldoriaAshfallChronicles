@@ -1,0 +1,40 @@
+{
+    "name": "Eldoria.Integration",
+    "rootNamespace": "Eldoria.Integration",
+    "references": [
+        "Eldoria.Core",
+        "Eldoria.PhysicsSystems",
+        "Eldoria.Gameplay",
+        "Eldoria.Combat",
+        "Eldoria.AI",
+        "Eldoria.Network",
+        "Eldoria.Audio",
+        "Eldoria.UI",
+        "Unity.Netcode.Runtime",
+        "Unity.InputSystem",
+        "UnityEngine.UI",
+        "Unity.Services.Core",
+        "Unity.Services.Authentication",
+        "Unity.Services.CloudSave"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.netcode.gameobjects",
+            "expression": "2.0.0",
+            "define": "ELDORIA_NGO"
+        },
+        {
+            "name": "com.unity.services.cloudsave",
+            "expression": "3.0.0",
+            "define": "ELDORIA_UGS_CLOUDSAVE"
+        }
+    ],
+    "noEngineReferences": false
+}
